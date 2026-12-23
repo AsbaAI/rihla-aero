@@ -44,6 +44,9 @@ def sample_stream(video, engine, publish, idle, active, stop, *, playback=False)
     while not stop.is_set():
         if not video.grab():
             if playback and index:
+                # La dernière image analysée peut précéder la fin du clip d'une
+                # période de veille. Respecter sa durée, sauf arrêt demandé.
+                stop.wait(max(0, start + index / hz - monotonic()))
                 return
             raise OSError("Fin de flux")
         t = index / hz if playback else monotonic() - start

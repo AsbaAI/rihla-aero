@@ -13,6 +13,7 @@ import numpy as np
 import zxingcpp as zx
 
 from services.vision import Capture, Engine
+from services.vision.capture import sample_stream
 from services.vision.detection import Line, Yolo
 from services.vision.ticket import extract_code, read_ticket
 
@@ -70,6 +71,35 @@ class TestVision(unittest.TestCase):
         self.assertEqual(counts, [(0, 0)] * 3 + [(1, 0), (0, 0), (0, 1)])
         line.update([])
         self.assertEqual(line.update([(0.60, 0.5)]), (0, 0))
+
+    def test_line_independent_of_detection_order(self):
+        # Une arrivée près d'un sujet immobile ne doit pas lui voler sa position.
+        fixed, new = (0.58, 0.5), (0.44, 0.5)
+        for current in ([new, fixed], [fixed, new]):
+            with self.subTest(current=current):
+                line = Line()
+                line.update([fixed])
+                self.assertEqual(line.update(current), (0, 0))
+                self.assertEqual(line.update([fixed]), (0, 0))
+                self.assertEqual(line.update([new]), (0, 1))
+
+    def test_ocr_conflicting_candidates_require_manual_selection(self):
+        self.assertIsNone(extract_code("VOL RX102\nRX101", ocr=True))
+        self.assertIsNone(extract_code("RX101\nFLIGHT RX102", ocr=True))
+        self.assertEqual(extract_code("VOL RX102\nRX0102", ocr=True), "RX102")
+
+    def test_multiple_legs_block_ocr_fallback(self):
+        record = ("M2" + "TEST/SPECIMEN".ljust(20) + "E" +
+                  "ABC1234CMNCDGRX 00102001Y001A00001100" +
+                  "DEF5678CDGICNRX 00101002Y001A00001100")
+        qr = zx.create_barcode(record, zx.BarcodeFormat.QRCode)
+        gray = np.asarray(zx.write_barcode_to_image(qr, scale=4))
+        self.assertEqual(zx.read_barcode(gray).text, record)
+        with patch("services.vision.ticket.shutil.which", return_value="tesseract"), \
+                patch("services.vision.ticket.subprocess.run") as ocr:
+            ocr.return_value.stdout = b"VOL RX102"
+            self.assertEqual(read_ticket(gray, ocr=True), (None, None))
+            ocr.assert_not_called()
 
     def test_bcbp_no_personal_fields(self):
         record = "M1" + "TEST/SPECIMEN".ljust(20) + "E" + "ABC1234" + "CMNCDGRX 00102" + "001Y001A00001100"
@@ -167,6 +197,30 @@ class TestVision(unittest.TestCase):
             capture.stop()
         self.assertEqual(capture.status()["status"], "stopped")
         self.assertFalse(capture._thread.is_alive())
+
+    def test_clip_duration_and_no_background_scan(self):
+        # Horloge virtuelle. Les images ignorées à la fin font partie du clip.
+        video = cv.VideoCapture(str(ROOT / "fixtures/videos/02.mp4"))
+        stop, samples, elapsed = Event(), [], 0.0
+
+        def advance(delay):
+            nonlocal elapsed
+            elapsed += delay
+            return stop.is_set()
+
+        try:
+            self.assertTrue(video.isOpened())
+            duration = video.get(cv.CAP_PROP_FRAME_COUNT) / video.get(cv.CAP_PROP_FPS)
+            with patch("services.vision.capture.monotonic", lambda: elapsed), \
+                    patch.object(stop, "wait", advance), \
+                    patch("services.vision.engine.read_ticket") as reader:
+                sample_stream(video, Engine(), samples.append, 1, 2, stop, playback=True)
+                reader.assert_not_called()
+            self.assertTrue(any(item["present"] for item in samples))
+            self.assertTrue(all(item["flight_code"] is None for item in samples))
+            self.assertAlmostEqual(elapsed, duration)
+        finally:
+            video.release()
 
     def test_capture_retries_without_disclosing_url(self):
         with patch.dict(os.environ, RIHLA_RTSP_URL="rtsp://localhost/secret"):

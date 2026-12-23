@@ -36,7 +36,7 @@ def extract_code(text, *, ocr=False):
         return _normalize(text)
     labels = {_normalize(m[1]) for m in _LABEL.finditer(text)}
     lines = {_normalize(line.strip(" \t#*:-.\u201c\u201d")) for line in text.splitlines()}
-    candidates = (labels - {None}) or (lines - {None})
+    candidates = (labels | lines) - {None}
     return candidates.pop() if len(candidates) == 1 else None
 
 
@@ -44,10 +44,20 @@ def read_ticket(gray: np.ndarray, *, ocr=False):
     """Entrée en niveaux de gris, sortie limitée au vol candidat et à la méthode."""
     if zxingcpp is not None:
         try:
-            codes = {extract_code(b.text) for b in zxingcpp.read_barcodes(gray) if b.valid}
+            codes = set()
+            for barcode in zxingcpp.read_barcodes(gray):
+                if not barcode.valid:
+                    continue
+                text = barcode.text
+                code = extract_code(text)
+                if code:
+                    codes.add(code)
+                elif len(text) >= 60 and re.match(r"^M[0-9]", text, re.IGNORECASE):
+                    # Un BCBP multi-tronçon ou inexploitable impose le choix manuel.
+                    # L'OCR d'une seule ligne ne peut pas trancher l'itinéraire.
+                    return None, None
         except (ValueError, RuntimeError, UnicodeError):
             codes = set()
-        codes.discard(None)
         if codes:
             return (codes.pop(), "barcode") if len(codes) == 1 else (None, None)
     if not ocr or not shutil.which("tesseract"):

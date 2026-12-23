@@ -93,18 +93,24 @@ class Line:
         self.previous = []
 
     def update(self, centers):
-        previous = self.previous
-        self.previous = []
+        current = [(x, y, -1 if x < 0.45 else 1 if x > 0.55 else 0) for x, y in centers]
+        # Priorité aux paires les plus proches, quel que soit l'ordre des boîtes
+        # du détecteur. Les coordonnées départagent les distances identiques.
+        pairs = []
+        for i, point in enumerate(current):
+            for j, before in enumerate(self.previous):
+                distance = hypot(point[0] - before[0], point[1] - before[1])
+                if distance <= 0.30:
+                    pairs.append((distance, point, before, i, j))
+        used_now, used_before = set(), set()
         entries = exits = 0
-        for x, y in centers:
-            side = -1 if x < 0.45 else 1 if x > 0.55 else 0
-            distance, index = min(((hypot(px - x, py - y), i)
-                                   for i, (px, py, _) in enumerate(previous)),
-                                  default=(1, -1))
-            if distance <= 0.30:
-                before = previous.pop(index)[2]
-                entries += int(before == -1 and side == 1)
-                exits += int(before == 1 and side == -1)
-                side = side or before
-            self.previous.append((x, y, side))
+        for _, (x, y, side), (_, _, last_side), i, j in sorted(pairs):
+            if i in used_now or j in used_before:
+                continue
+            used_now.add(i)
+            used_before.add(j)
+            entries += int(last_side == -1 and side == 1)
+            exits += int(last_side == 1 and side == -1)
+            current[i] = (x, y, side or last_side)
+        self.previous = current
         return entries, exits

@@ -15,7 +15,7 @@ SCHEMA = json.loads((ROOT / "contracts/decision.schema.json").read_text(encoding
 if DEMO["simulation"] is not True:
     raise RuntimeError("Seul le jeu de simulation est accepté.")
 
-app = FastAPI(title="RIHLA Aéro • Simulation", version="0.2.0")
+app = FastAPI(title="RIHLA Aéro • Simulation", version="0.2.1")
 
 
 class RouteRequest(BaseModel):

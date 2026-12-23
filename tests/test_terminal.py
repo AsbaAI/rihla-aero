@@ -1,6 +1,8 @@
 """Parcours v2, concurrence, console, isolement caméra et aide humaine."""
 
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 import io
 import os
 import secrets
@@ -211,6 +213,112 @@ class Terminal(unittest.TestCase):
             result = self.post("route", session_id=self.sid, poi=obj["poi"])
             self.assertNotIn("boarding_at", result["payload"])
         self.post("transfer", 409, session_id=self.sid)
+
+    def test_ask_clears_outdated_selection(self):
+        for q in (
+            "RX101 ou RX102", "Vol RX999", "Vol RX102", "Où sont les toilettes ?",
+            "Je ne trouve plus mon enfant",
+        ):
+            with self.subTest(q=q):
+                self.route()
+                self.post("ask", session_id=self.sid, text=q)
+                again = self.post("ask", session_id=self.sid, text="Where is my gate?")
+                self.assertIsNone(again["flight_code"])
+                self.post("transfer", 409, session_id=self.sid)
+        self.route()
+        self.post("ask", session_id=self.sid, text="Merci")
+        again = self.post("ask", session_id=self.sid, text="Where is my gate?")
+        self.assertEqual(again["flight_code"], "RX101")
+
+    def test_congestion_only_affects_reachable_corridor(self):
+        # Après le passage central, B02 conserve le même chemin et sa pause.
+        b02 = self.post("session", kiosk="B02")["session_id"]
+        for options in ({"session_id": b02}, {"accessible": True}):
+            with self.subTest(options=options):
+                before = self.route(**options, coffee=True)["payload"]
+                after = self.route(**options, coffee=True, busy=True)["payload"]
+                self.assertEqual(after, before)
+        self.settings(closed=["central_out"])
+        self.assertEqual(self.route(busy=True)["payload"], self.route()["payload"])
+        self.settings(closed=["east_in", "cafe_in"])
+        p = self.route(busy=True)["payload"]
+        self.assertEqual(p["duration_min"], 42)
+        self.assertEqual(p["steps"][0]["minutes"], 17)
+
+    def test_transfer_keeps_flight_identity_and_rechecks_gate(self):
+        p = self.route()["payload"]
+        code = self.post("transfer", session_id=self.sid)["code"]
+        r = self.post("resume", kiosk="B02", code=code)
+        self.assertEqual(r["flight_id"], p["flight_id"])
+        changes = deepcopy(DEMO)
+        with patch("services.terminal.api.feed", return_value=("fids", changes)):
+            first = changes["flights"][0]
+            first["gate_id"] = "gate.B04"
+            new = self.route(session_id=r["session_id"])["payload"]
+            self.assertEqual((new["gate_id"], new["duration_min"]), ("gate.B04", 23))
+            first["id"] = "next.day.RX101"
+            blocked = self.route(session_id=r["session_id"])
+            self.assertEqual(blocked["decision"], "BLOCK")
+            self.assertEqual(blocked["payload"]["reason"], "STATUS_UNCERTAIN")
+
+    def test_departure_id_and_duplicate_code(self):
+        first = DEMO["flights"][0]
+        self.assertEqual(self.route(flight_id=first["id"])["decision"], "GUIDE")
+        self.assertEqual(self.route(flight_id="another.departure")["decision"], "BLOCK")
+        self.post("transfer", 409, session_id=self.sid)
+        self.post("route", 422, session_id=self.sid, flight_id=first["id"], poi="poi.help")
+        other = {**first, "id": "next.day.RX101"}
+        dupes = {**DEMO, "flights": [first, other]}
+        with patch("services.terminal.api.feed", return_value=("fids", dupes)):
+            self.assertEqual(self.route(flight_id=first["id"])["payload"]["reason"], "AMBIGUOUS")
+
+    def test_status_retires_departure_and_targeted_ad(self):
+        self.settings(ad="Café du hall", ad_flight="RX101")
+        data = deepcopy(DEMO)
+        data["clock"] = data["flights"][0]["boarding_at"]
+        with patch("services.terminal.api.feed", return_value=("fids", data)):
+            status = self.c.get("/v2/status").json()
+            self.assertIsNone(status["ad"])
+            self.assertEqual(status["flights"][0]["state"], "UNKNOWN")
+            self.assertIsNone(status["flights"][0]["gate_id"])
+            self.assertEqual(self.route()["decision"], "BLOCK")
+            self.assertEqual(data["flights"][0]["state"], "PLANNED")
+
+    def test_fids_ttl_limits_guidance(self):
+        now = datetime.fromisoformat(DEMO["clock"])
+        data = {**DEMO, "feed_as_of": (now - timedelta(seconds=57)).isoformat()}
+        with patch("services.terminal.api.feed", return_value=("fids", data)):
+            response = self.route()
+            self.assertEqual(datetime.fromisoformat(response["valid_until"]), now + timedelta(seconds=3))
+
+    def test_outage_keeps_services_on_current_clock(self):
+        with patch.dict(os.environ, RIHLA_FIDS_URL="http://127.0.0.1:8760/unused"), patch(
+            "services.terminal.api.load_dataset", side_effect=AssertionError("cache actif")
+        ):
+            _cache.update(until=time.monotonic() + 3, data=None)
+            before = datetime.now(timezone.utc)
+            state = self.c.get("/v2/status").json()
+            self.assertEqual(state["source"], "unavailable")
+            self.assertFalse(state["flights"])
+            route = self.post("route", session_id=self.sid, poi="poi.help")
+            after = datetime.now(timezone.utc)
+            for stamp in (state["clock"], route["as_of"]):
+                self.assertLessEqual(before, datetime.fromisoformat(stamp))
+                self.assertLessEqual(datetime.fromisoformat(stamp), after)
+
+    def test_transfer_expiring_during_resume(self):
+        self.route()
+        code = self.post("transfer", session_id=self.sid)["code"]
+        new = lab.new
+
+        def expire_then_create(*args):
+            lab.passes[code] = (0, *lab.passes[code][1:])
+            return new(*args)
+
+        with patch.object(lab, "new", side_effect=expire_then_create):
+            self.post("resume", 404, kiosk="B02", code=code)
+        self.assertNotIn(code, lab.passes)
+        self.assertFalse(lab.sessions)
 
     def test_match(self):
         self.settings(

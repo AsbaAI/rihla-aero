@@ -42,6 +42,9 @@ def navigate(data, kiosk, flight_code, poi, busy, coffee, accessible, closed):
     if accessible:
         unavailable.update(e["id"] for e in d["edges"] if not e["step_free"])
     d["closed_edges"] = sorted(unavailable)
+    # Dans le graphe v2, seul B01 peut emprunter les deux arcs du passage central.
+    # Une file derrière B02 ou sur un escalier exclu ne change pas la pause.
+    busy = busy and kiosk == "B01" and unavailable.isdisjoint({"central_in", "central_out"})
     durations = {e["id"]: e["minutes"] + (d["delay_busy_min"] if busy and
                  e["id"] == d["busy_edge"] else 0) for e in d["edges"]}
     if poi:
@@ -63,6 +66,9 @@ def navigate(data, kiosk, flight_code, poi, busy, coffee, accessible, closed):
         # Réutiliser exactement le moteur de vol, y compris ses refus et sa réserve.
         result = plan(RouteRequest(flight_code=flight_code, busy=busy, coffee=coffee), d)
         result["version"] = 2
+        if d.get("feed_as_of"):
+            limit = datetime.fromisoformat(d["feed_as_of"]) + timedelta(seconds=60)
+            result["valid_until"] = instant(min(datetime.fromisoformat(result["valid_until"]), limit))
     if result["decision"] == "GUIDE":
         p = result["payload"]
         registry = {e["id"]: e for e in d["edges"]}

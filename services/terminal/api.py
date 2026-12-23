@@ -12,7 +12,7 @@ import time
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from services.agents import FeedError, answer, load_dataset
+from services.agents import FeedError, answer, display_flights, load_dataset
 from services.core.app import DEMO
 from .navigation import EDGES, POIS, navigate
 from .runtime import lab
@@ -28,6 +28,11 @@ _feed_lock = threading.Lock()
 _cache = {}
 
 
+def _unavailable():
+    # L'horloge des services du plan continue même quand le FIDS ne répond plus.
+    return "unavailable", {**DEMO, "flights": [], "clock": datetime.now(timezone.utc).isoformat()}
+
+
 def feed():
     if not os.environ.get("RIHLA_FIDS_URL"):
         return "simulation", DEMO
@@ -36,14 +41,14 @@ def feed():
         if _cache.get("until", 0) > time.monotonic():
             data = _cache.get("data")
             if not data:
-                return "unavailable", {**DEMO, "flights": []}
-            if (now - datetime.fromisoformat(data["feed_as_of"])).total_seconds() <= 60:
+                return _unavailable()
+            if -5 <= (now - datetime.fromisoformat(data["feed_as_of"])).total_seconds() <= 60:
                 return "fids", {**data, "clock": now.isoformat()}
         try:
             data = load_dataset(DEMO)
         except FeedError:
             _cache.update(until=time.monotonic() + 3, data=None)
-            return "unavailable", {**DEMO, "flights": []}
+            return _unavailable()
         _cache.update(until=time.monotonic() + 5, data=data)
         return "fids", data
 
@@ -66,12 +71,13 @@ def status(kiosk: Kiosk = "B01"):
     source, data = feed() if lab.settings.alert == "off" else ("simulation", DEMO)
     c = lab.settings
     carrier = lab.background("kiosk")
+    flights = display_flights(data)
     advertising = c.ad and (
         not c.ad_flight
-        or any(f["code"] == c.ad_flight and f["state"] == "PLANNED" for f in data["flights"])
+        or any(f["code"] == c.ad_flight and f["state"] == "PLANNED" for f in flights)
     )
     return dict(
-        flights=[] if c.alert != "off" else data["flights"],
+        flights=[] if c.alert != "off" else flights,
         clock=data["clock"],
         source=source,
         kiosk=kiosk,
@@ -126,32 +132,53 @@ def route(req: Route):
                 req.accessible,
                 lab.settings.closed,
             )
+            if req.flight_code and result["decision"] == "GUIDE":
+                # Un numéro peut être réutilisé pour un départ ultérieur. Une
+                # nouvelle porte du même départ reste, elle, parfaitement valide.
+                actual = result["payload"]["flight_id"]
+                bound = s.flight_id if s.flight_code == req.flight_code else None
+                if any(expected and expected != actual for expected in (req.flight_id, bound)):
+                    result.update(decision="BLOCK", payload={"reason": "STATUS_UNCERTAIN"})
         result.update(session_id=req.session_id, source=source, simulation=True)
         s.accessible = req.accessible
         if result["decision"] == "GUIDE":
             s.flight_code = req.flight_code
+            s.flight_id = result["payload"].get("flight_id")
             lab.count("routes")
             lab.count("advice_" + result["payload"]["advice"])
         else:
-            s.flight_code = None
+            s.flight_code = s.flight_id = None
             lab.count("refusals")
         return result
 
 
 @router.post("/ask")
 def ask(req: Ask):
-    s = lab.get(req.session_id)
-    c = lab.settings
-    running()
+    with lab.lock:
+        s = lab.get(req.session_id)
+        c = lab.settings
+        running()
+        previous = (s.flight_code, s.flight_id)
     context = {"kiosk": "kiosk." + s.kiosk.lower(), "match": c.match.model_dump() if c.match else None}
     # Traiter les alertes humaines sans attendre la source des vols.
-    result = answer(req.text, req.lang, {**DEMO, **context, "flights": []}, s.flight_code)
+    selected = previous[0]
+    result = answer(req.text, req.lang, {**DEMO, **context, "flights": []}, selected)
     if result["agent"] not in {"assistance", "welcome"}:
         _, data = feed()
-        result = answer(req.text, req.lang, {**data, **context}, s.flight_code, c.llm)
+        if selected and not any((f["code"], f["id"]) == previous for f in data["flights"]):
+            selected = None
+        result = answer(req.text, req.lang, {**data, **context}, selected, c.llm)
     with lab.lock:
         running()
-        lab.get(req.session_id).lang = result["lang"]
+        s = lab.get(req.session_id)
+        s.lang = result["lang"]
+        # Un refus ou un changement de destination retire la carte. Seul un
+        # nouveau /route accepté autorise un transfert vers la seconde borne.
+        if (s.flight_code, s.flight_id) == previous and (
+            result["assist"] or result["poi"] or selected is None
+            or (result["agent"] == "flight" and result["flight_code"] != selected)
+        ):
+            s.flight_code = s.flight_id = None
         lab.count("questions")
         lab.count("agent_" + result["agent"])
         lab.count("tokens", result["tokens"])

@@ -18,9 +18,9 @@ COPY = {
         "Keep personal details private. A flight number is enough for directions.",
         "يرجى عدم إدخال بيانات شخصية. رقم الرحلة يكفي للإرشاد."),
     "lost_child": (
-        "Prévenez immédiatement un agent sur place. Indiquez-lui la borne {kiosk} et le dernier lieu où vous avez vu l’enfant. Aucun service externe n’a été contacté.",
-        "Tell airport staff immediately. Give them kiosk {kiosk} and where you last saw the child. No external service has been contacted.",
-        "أبلغوا موظف المطار فوراً برقم الشاشة {kiosk} وآخر مكان شوهد فيه الطفل. لم يتم الاتصال بأي جهة خارجية."),
+        "Prévenez immédiatement un agent sur place. Indiquez-lui la borne {kiosk} et l’endroit où vous vous êtes vus pour la dernière fois. Aucun service externe n’a été contacté.",
+        "Tell airport staff immediately. Give them kiosk {kiosk} and where you last saw each other. No external service has been contacted.",
+        "أبلغوا موظف المطار فوراً برقم الشاشة {kiosk} وآخر مكان كنتم فيه معاً. لم يتم الاتصال بأي جهة خارجية."),
     "medical": (
         "Demandez immédiatement à un agent sur place de contacter les secours. Indiquez la borne {kiosk}. Cette démonstration ne passe aucun appel.",
         "Ask a staff member here to call emergency services now. Give them kiosk {kiosk}. This demo makes no calls.",

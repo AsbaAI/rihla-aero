@@ -26,6 +26,7 @@ class Session(Strict):
 
 class Route(Session):
     flight_code: Code | None = None
+    flight_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9._-]{1,64}$")
     poi: str | None = None
     busy: bool = False
     coffee: bool = False
@@ -33,6 +34,8 @@ class Route(Session):
 
     @model_validator(mode="after")
     def check_route(self):
+        if self.flight_id is not None and not self.flight_code:
+            raise ValueError("Identifiant sans numéro de vol")
         if bool(self.flight_code) == bool(self.poi) or (self.poi is not None and
                 self.poi not in {p["id"] for p in POIS} | {"gate.A01", "gate.A03", "gate.B04"}):
             raise ValueError("Choisir un vol ou un service")

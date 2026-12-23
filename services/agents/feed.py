@@ -36,6 +36,16 @@ def _utc(value: str) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
+def display_flights(data: dict) -> list[dict]:
+    """Aligner les départs affichés par la borne et MCP sur la limite du guidage."""
+    now = datetime.fromisoformat(data["clock"])
+    return [
+        {**f, "state": "UNKNOWN", "gate_id": None}
+        if f["state"] == "PLANNED" and datetime.fromisoformat(f["boarding_at"]) <= now else f
+        for f in data["flights"]
+    ]
+
+
 def load_dataset(base: dict) -> dict:
     """Une erreur du flux externe ne réactive jamais le programme de démonstration."""
     if not os.environ.get("RIHLA_FIDS_URL"):

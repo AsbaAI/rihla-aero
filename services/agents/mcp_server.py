@@ -1,14 +1,20 @@
 """Serveur MCP stdio de simulation, autonome et sans outil de modification."""
+from datetime import datetime, timezone
+import os
 from typing import Literal
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.server import Settings
 from mcp.types import ToolAnnotations
 
 from services.core.app import DEMO
 from services.terminal.navigation import POIS, navigate
 from services.terminal.schemas import Code, Kiosk
-from .feed import FeedError, load_dataset
+from .feed import FeedError, display_flights, load_dataset
 
+# Avec mcp 1.29, l'annotation de lifespan dépend de FastMCP, défini après
+# Settings. Terminer la résolution avant le premier chargement de configuration.
+Settings.model_rebuild()
 server = FastMCP(
     "RIHLA Aéro",
     instructions=("Simulation de laboratoire indépendante. Les trajets utilisent un plan fictif. "
@@ -34,10 +40,10 @@ def departures(flight_code: Code | None = None, offset: int = 0) -> dict:
         return unavailable()
     if offset < 0:
         return {"mode": "simulation", "error": "INVALID_OFFSET"}
-    flights = [f for f in data["flights"] if not flight_code or f["code"] == flight_code]
+    flights = [f for f in display_flights(data) if not flight_code or f["code"] == flight_code]
     # Ne diffuser aucune porte tant que le calcul métier n'a pas vérifié ce vol.
     rows = [{k: f[k] for k in ("code", "city", "state", "boarding_at")} for f in flights[offset:offset + 25]]
-    return {"mode": "simulation", "as_of": data["clock"], "flights": rows,
+    return {"mode": "simulation", "as_of": data.get("feed_as_of", data["clock"]), "flights": rows,
             "next_offset": offset + 25 if offset + 25 < len(flights) else None}
 
 
@@ -61,7 +67,9 @@ def service_directory() -> dict:
 @server.tool(annotations=OFFLINE)
 def service_route(poi: ServiceId, kiosk: Kiosk = "B01", accessible: bool = False) -> dict:
     """Simuler un trajet depuis B01 ou B02 vers un service connu du plan local."""
-    return navigate(DEMO, kiosk, None, poi, False, False, accessible, [])
+    # En mode FIDS, garder l'heure du terminal sans appeler le réseau pour un service local.
+    data = {**DEMO, "clock": datetime.now(timezone.utc).isoformat()} if os.getenv("RIHLA_FIDS_URL") else DEMO
+    return navigate(data, kiosk, None, poi, False, False, accessible, [])
 
 
 if __name__ == "__main__":

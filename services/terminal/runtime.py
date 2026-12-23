@@ -19,6 +19,7 @@ class Journey:
     lang: str
     last: float = field(default_factory=time.monotonic)
     flight_code: str | None = None
+    flight_id: str | None = None
     accessible: bool = False
     engines: dict = field(default_factory=dict)
     frame_lock: threading.Lock = field(default_factory=threading.Lock)
@@ -97,12 +98,14 @@ class Lab:
         with self.lock:
             self.clean()
             s = self.get(sid)
-            if s.kiosk != "B01" or not s.flight_code or len(self.passes) >= 128:
+            if s.kiosk != "B01" or not s.flight_code or not s.flight_id or len(self.passes) >= 128:
                 raise HTTPException(409, "NO_TRANSFER")
             code = f"{secrets.randbelow(1000000):06d}"
             while code in self.passes:
                 code = f"{secrets.randbelow(1000000):06d}"
-            self.passes[code] = (time.monotonic() + 180, s.lang, s.flight_code, s.accessible)
+            self.passes[code] = (
+                time.monotonic() + 180, s.lang, s.flight_code, s.flight_id, s.accessible
+            )
             del self.sessions[sid]
             self.count("issued")
             return {"code": code, "expires_in": 180}
@@ -116,13 +119,20 @@ class Lab:
             if req.kiosk != "B02" or req.code not in self.passes:
                 self.errors.append(now)
                 raise HTTPException(404, "INVALID_CODE")
-            _, lang, flight, accessible = self.passes[req.code]
+            expiry, lang, flight, flight_id, accessible = self.passes[req.code]
             sid = self.new(req.kiosk, lang)
-            del self.passes[req.code]
+            # new() nettoie aussi les codes. Ne pas consommer un code sur une erreur
+            # de capacité ni conserver de session si la limite vient d'être franchie.
+            if self.passes.pop(req.code, None) is None or time.monotonic() >= expiry:
+                del self.sessions[sid]
+                self.count("expired")
+                raise HTTPException(404, "INVALID_CODE")
             self.sessions[sid].flight_code = flight
+            self.sessions[sid].flight_id = flight_id
             self.sessions[sid].accessible = accessible
             self.count("resumes")
-            return dict(session_id=sid, lang=lang, flight_code=flight, accessible=accessible)
+            return dict(session_id=sid, lang=lang, flight_code=flight, flight_id=flight_id,
+                        accessible=accessible)
 
     def request_help(self, req):
         with self.lock:

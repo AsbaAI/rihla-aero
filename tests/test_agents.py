@@ -62,6 +62,35 @@ class DialogTests(unittest.TestCase):
         data["flights"].append(data["flights"][0])
         self.assertEqual(answer("RX101", "fr", data)["intent"], "ambiguous")
 
+    def test_reuse_only_for_a_recognized_follow_up(self):
+        for text in ("Mon vol ZZ 999", "Où est la porte de AT 315 ?", "Vol 999", "Vol de Madrid",
+                     "My ticket to Madrid", "Where is my Madrid gate?", "رحلة إلى مدريد"):
+            with self.subTest(text=text):
+                r = answer(text, "fr", DEMO, "RX101")
+                self.assertIn(r["intent"], ("unknown", "flight"))
+                self.assertIsNone(r["flight_code"])
+        for text in ("Combien de temps pour embarquer ?", "Est-ce qu’il y a du retard pour mon vol ?",
+                     "Is my flight on time?", "هل تأخرت رحلتي؟", "شحال باقي لرحلتي؟"):
+            with self.subTest(text=text):
+                r = answer(text, "fr", DEMO, "RX101")
+                self.assertEqual((r["flight_code"], r["intent"]), ("RX101", "status"))
+
+    def test_explicit_number_resolves_repeated_city_only(self):
+        data = deepcopy(DEMO)
+        data["flights"].append(dict(data["flights"][1], code="RX115", id="sim.RX115"))
+        for text in ("Paris", "RX101 pour Paris", "RX115 pour Paris ou Dakar", "RX115 ou RX102"):
+            self.assertEqual(answer(text, "fr", data)["intent"], "ambiguous", text)
+        for text in ("RX 115 pour Paris", "باريس RX١١٥"):
+            self.assertEqual(answer(text, "fr", data)["flight_code"], "RX115", text)
+
+    def test_gate_numbers_do_not_select_a_flight(self):
+        for text, target in (("Porte A03 s’il vous plaît", "gate.A03"),
+                             ("Please take me to gate A01", "gate.A01"),
+                             ("أين البوابة B٠٤؟", "gate.B04"), ("بوابة A٣", "gate.A03"),
+                             ("Gate Z99 please", None)):
+            r = answer(text, "fr", DEMO, "RX101")
+            self.assertEqual((r["poi"], r["flight_code"]), (target, None), text)
+
     def test_pois_and_event(self):
         for text, poi in [("Where's the prayer room?", "prayer"), ("فين كاين المقهى", "cafe"),
                           ("فين كاين المرحاض", "wc"), ("fin kayna lgare", "train"),
@@ -85,6 +114,38 @@ class DialogTests(unittest.TestCase):
             self.assertEqual((result["assist"], result["poi"]), (required, None), text)
             self.assertIn("B02", result["message"])
             self.assertNotIn("0611111111", result["message"])
+
+    def test_family_and_object_loss(self):
+        for text in ("Je ne retrouve pas ma fille", "My son is missing", "لم أجد طفلي", "ضاعت ابنتي",
+                     "Mon fils a perdu sa valise et je ne retrouve pas ma fille"):
+            self.assertEqual(answer(text, "fr", DEMO)["assist"], "lost_child", text)
+        for text, intent in (("Je cherche un petit café", "coffee"), ("Son bagage est perdu", "baggage"),
+                             ("My son lost his bag", "baggage"), ("My son lost his passport", "privacy"),
+                             ("جواز سفر طفلي ضاع", "privacy"), ("My son is sick and lost his bag", "medical")):
+            self.assertEqual(answer(text, "fr", DEMO)["intent"], intent, text)
+
+    def test_staff_and_exit_queries(self):
+        for text, lang in (("I need help", "en"), ("Can you help me?", "en"), ("Je suis perdu", "fr"),
+                           ("Où est la sortie de secours ?", "fr"), ("Emergency exit", "en"),
+                           ("أين مخرج الطوارئ؟", "ar")):
+            r = answer(text, "ar", DEMO, "RX101")
+            self.assertEqual((r["lang"], r["assist"], r["flight_code"]), (lang, "staff", None), text)
+        r = answer("I need a doctor near the emergency exit", "en", DEMO)
+        self.assertEqual(r["assist"], "medical")
+
+    @patch.dict(os.environ, RIHLA_LLM_URL="https://example.invalid/v1", RIHLA_LLM_MODEL="test")
+    @patch(HTTP)
+    def test_compound_service_needs_no_llm(self, send):
+        self.enterContext(patch.object(router, "_calls", router.deque()))
+        for text, intent in (("Où déposer mon bagage ?", "checkin"), ("Bag drop", "checkin"),
+                             ("I need to check in a bag", "checkin"), ("Station de taxis", "transport"),
+                             ("Where is the bus station?", "transport"), ("Gare routière", "transport"),
+                             ("أين محطة سيارات الأجرة؟", "transport"),
+                             ("أين محطة الحافلات؟", "transport"), ("فين المحطة ديال الطوبيس؟", "transport"),
+                             ("أين محطة القطار؟", "rail"), ("fin kayn l9ahwa?", "coffee")):
+            r = answer(text, "fr", DEMO, llm=True)
+            self.assertEqual((r["intent"], r["model"]), (intent, "rules"), text)
+        send.assert_not_called()
 
     @patch.dict(os.environ, RIHLA_LLM_URL="https://example.invalid/v1", RIHLA_LLM_MODEL="test", RIHLA_LLM_CALLS_PER_MIN="8")
     @patch(HTTP)
@@ -201,9 +262,31 @@ class FeedTests(unittest.TestCase):
 
 
 class MCPTests(unittest.IsolatedAsyncioTestCase):
+    @patch.dict(os.environ, RIHLA_FIDS_URL="https://example.invalid/feed")
+    @patch(HTTP)
+    def test_mcp_boarding_cutoff_and_clock(self, send):
+        from services.agents.mcp_server import departures, flight_route, service_route
+
+        now = datetime.now(timezone.utc)
+        stamp = (now - timedelta(seconds=10)).isoformat()
+        flights = deepcopy(DEMO["flights"])
+        flights[0]["boarding_at"] = now.isoformat()
+        data = {"as_of": stamp, "flights": flights}
+        send.side_effect = lambda *args, **kwargs: http_reply(data)
+        board = departures("RX101")
+        self.assertEqual(board["as_of"], stamp)
+        self.assertEqual(board["flights"][0]["state"], "UNKNOWN")
+        self.assertEqual(flight_route("RX101")["decision"], "BLOCK")
+        send.reset_mock()
+        route = service_route("poi.wc")
+        send.assert_not_called()
+        self.assertGreaterEqual(datetime.fromisoformat(route["as_of"]), now)
+        self.assertEqual(route["decision"], "GUIDE")
+
     async def test_stdio(self):
         params = StdioServerParameters(command=sys.executable, cwd=str(ROOT),
-                                       args=["-B", "-m", "services.agents.mcp_server"],
+                                       args=["-B", "-W", "error::UserWarning:pydantic_settings.sources.utils",
+                                             "-m", "services.agents.mcp_server"],
                                        env={"RIHLA_FIDS_URL": ""})
         async with asyncio.timeout(30), stdio_client(params) as (rx, tx):
             async with ClientSession(rx, tx) as client:

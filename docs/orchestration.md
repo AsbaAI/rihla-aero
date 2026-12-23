@@ -1,5 +1,7 @@
 # Comment les agents se répartissent les décisions
 
+> Le [guide de démo 0.3](demo.md) décrit les 48 films, la zone 1, le mode OpenCV et YOLO et les nouveaux contrôles.
+
 [Résumé du projet](../README.md) · [Parcours](parcours.md) · [User stories](user-stories.md) · [Revue](revue.md)
 
 **La borne orchestre des fonctions spécialisées.** Le routeur local sait répondre sans clé de modèle. Un modèle de langage facultatif peut départager plusieurs services reconnus. Les décisions de vol et de trajet restent contrôlées par le programme des départs et le calculateur.

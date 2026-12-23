@@ -1,8 +1,16 @@
-# RIHLA Aéro · 0.2.1
+# RIHLA Aéro · 0.3.0
 
-Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa destination, présente un billet fictif ou pose une question. Rihla calcule le trajet, explique la marge avant l’embarquement et propose une visite animée jusqu’à la porte.
+Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa destination, présente un billet fictif ou pose une question. Rihla calcule le trajet, explique la marge avant l’embarquement et ouvre un film local de 8 secondes. Le plan et la visite 3D restent accessibles.
 
 **Ce laboratoire utilise un terminal fictif.** Les vols, portes, manœuvres et durées servent à la démonstration. Aucun service d’urgence ni système d’exploitation aéroportuaire réel n’est relié par défaut. Ne pas utiliser ces indications pour un déplacement sur site.
+
+## Démo avec OpenCV et YOLO11n
+
+Avec Python 3.12, lancer `py -3.12 demarrer.py --demo --yolo` sous Windows ou `python3.12 demarrer.py --demo --yolo` sous macOS et Linux. Le premier lancement récupère les dépendances et le modèle. Retirer `--yolo` pour utiliser la détection de mouvement. La démo utilise les vols fictifs et ne se connecte à aucun système aéroportuaire.
+
+Ouvrir [B01](http://127.0.0.1:8765/), demander **« Comment aller à la zone 1 ? »**, puis activer le trajet sans marches. La vidéo du passage Est remplace celle du centre. Les 48 films du catalogue sont simulés.
+
+[Déroulé, prérequis et diagnostic](docs/demo.md) · [Liste de tournage pour le site](docs/tournage.csv) · [Mesures de vision](docs/mesures/vision-0.3.json)
 
 ## Résumé et documents de référence
 
@@ -11,7 +19,7 @@ Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa
 | Le parcours du voyageur, les calculs de marge et la reprise B01 → B02 | [Flux de fonctionnement](docs/parcours.md) |
 | Qui prend chaque décision, les métadonnées vidéo et les limites du LLM | [Flux des agents, API et MCP](docs/orchestration.md) |
 | Ce que chaque rôle doit pouvoir faire et comment le vérifier | [28 user stories testées et 6 sujets avant pilote](docs/user-stories.md) |
-| Les anomalies corrigées, les preuves et les limites du laboratoire | [Revue de cohérence et recette](docs/revue.md) |
+| Les anomalies corrigées, les preuves et les limites du laboratoire | [Revue de cohérence 0.2.1 et recette](docs/revue.md) |
 | Comment faire tourner le système et paramétrer ses connecteurs | [Exploitation](docs/exploitation.md) · [Vision](docs/vision.md) · [Agents](docs/agents.md) |
 
 ```mermaid
@@ -23,14 +31,14 @@ flowchart TD
     V --> M["Calculateur de trajet"]
     F["Programme de vols"] --> M
     C["Affluence et fermetures"] --> M
-    M -->|GUIDE| P["Plan, durée et visite 3D"]
+    M -->|GUIDE| P["Vidéo, plan et visite 3D"]
     M -->|SELECT ou BLOCK| D["Clarification ou retrait du plan"]
     P -->|Code volontaire à B02| M
 ```
 
 **Exemple rapide.** À 15 h sur le plan fictif, la borne B01 propose 30 min pour rejoindre A03 vers Séoul. Avec un détour au café, le trajet prend 48 min. Pour Paris, la marge après réserve est de −13 min et la borne privilégie le trajet direct vers A01.
 
-La recette 0.2.1 comprend 70 tests Python, dont deux méthodes qui explorent **23 632 combinaisons** du plan. Les tests navigateur, la lecture de la webcam virtuelle, les contrôles JavaScript et les scénarios de vols dynamiques complètent la validation. [Consulter GitHub Actions](https://github.com/AsbaAI/rihla-aero/actions).
+La recette 0.3.0 comprend **84 tests Python**. Le contrôle des films explore 25 320 situations par programme horaire, sur deux jeux de données. Les tests navigateur, la lecture de la webcam virtuelle, les contrôles JavaScript et les scénarios de vols dynamiques complètent la validation. [Consulter GitHub Actions](https://github.com/AsbaAI/rihla-aero/actions).
 
 ![Accueil de la borne de démonstration, avec trois départs depuis Casablanca](docs/apercus/borne.webp)
 
@@ -72,10 +80,10 @@ Les liens locaux fonctionnent sur l’ordinateur qui exécute le serveur. Le dé
 
 | Module | Fonction livrée | À valider ou fournir |
 | --- | --- | --- |
-| [Vision](docs/vision.md) | Webcam navigateur en miroir, OpenCV USB ou RTSP, MP4, mouvement, occupation, flux estimé, reconnexion | Pilotes physiques, angle et éclairage, évaluation sur site. YOLO nécessite un fichier ONNX compatible fourni par l’exploitant. |
+| [Vision](docs/vision.md) | Webcam navigateur en miroir, OpenCV USB ou RTSP, MP4, mouvement, occupation, flux estimé, reconnexion | Pilotes physiques, angle et éclairage, évaluation sur site. Modèle ONNX de démonstration sur demande ou fichier compatible de l’exploitant. |
 | Billet | QR, Code 39, PDF417, extraction d’un vol BCBP simple, OCR facultatif | Billets de test seulement. Aucune vérification d’identité, d’authenticité ou de droit d’embarquer. |
 | [Agents](docs/agents.md) | Français, anglais, arabe, quelques expressions de darija, messages contrôlés, classification facultative par LLM | Vérification linguistique terrain et fournisseur autorisé. Le LLM ne décide jamais de la porte. |
-| Plan et animation | Graphe orienté, deux bornes, trois portes, cinq services, fermetures, pauses et détour | Scènes pédagogiques en perspective calculée. Il manque la cartographie homologuée et les temps du site. |
+| Plan et animation | Graphe orienté, deux bornes, trois portes, cinq services, zone 1, 48 films, fermetures et pauses | Scènes pédagogiques en perspective calculée. Il manque la cartographie homologuée et les temps du site. |
 | [Connecteurs](examples/airport_feed.py) | Serveur MCP stdio, flux HTTP normalisé, sept scénarios de vols | Adaptateur et accès de l’exploitant pour le système d’information réel. |
 | [Supervision](docs/exploitation.md) | Réglages, métriques, CSV, alerte fictive, match, annonce, demande d’aide locale | Un seul processus. Stockage temporaire. Le relais humain réel, la haute disponibilité et le déploiement multi-sites restent à intégrer. |
 

@@ -1,5 +1,7 @@
 # Vision locale sur la borne
 
+> Le [guide de démo 0.3](demo.md) décrit les 48 films, la zone 1, le mode OpenCV et YOLO et les nouveaux contrôles.
+
 ## Choisir une source
 
 | Source | Activation et essai |

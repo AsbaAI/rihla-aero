@@ -1,0 +1,60 @@
+{
+  "model": {
+    "name": "yolo11n.onnx",
+    "browser_download_url": "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.onnx",
+    "size": 10930182,
+    "digest": "sha256:634279b40c07c6391472c51ad45b81ebc48706a9a1fe72dd3396322acd0c053b"
+  },
+  "model_license_in_onnx": "AGPL-3.0",
+  "purpose": "Synthetic clips, CPU, two OpenCV threads, OpenCV 5.1.0. No camera hardware or airport MCP.",
+  "trial": {
+    "step_frames": 5,
+    "elapsed_ms_scope": "Engine.process excluding source decoding, scan=False",
+    "n": 117,
+    "median_ms": 108.3,
+    "p95_ms": 235.28,
+    "clips": [
+      {
+        "clip": "01.mp4",
+        "samples": 39,
+        "present_positives": 22,
+        "busy_positives": 0,
+        "active_models": [
+          "yolo"
+        ],
+        "peak_estimate": 1
+      },
+      {
+        "clip": "02.mp4",
+        "samples": 39,
+        "present_positives": 1,
+        "busy_positives": 0,
+        "active_models": [
+          "yolo"
+        ],
+        "peak_estimate": 1
+      },
+      {
+        "clip": "03.mp4",
+        "samples": 39,
+        "present_positives": 24,
+        "busy_positives": 22,
+        "active_models": [
+          "yolo"
+        ],
+        "peak_estimate": 7
+      }
+    ]
+  },
+  "scan": {
+    "input": "JPEG 640x360 Q90, 4 fps",
+    "endpoint": "POST /v2/vision/frame?role=kiosk&scan=true",
+    "clip": "02.mp4",
+    "first_candidate_frame": 66,
+    "source_time_s": 2.75,
+    "candidate": "RX102",
+    "route_gate": "gate.A01",
+    "route_minutes": 29,
+    "margin_minutes": -13
+  }
+}

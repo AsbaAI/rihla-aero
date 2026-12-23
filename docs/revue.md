@@ -1,5 +1,7 @@
 # Revue de cohérence du 23 décembre 2026
 
+> Le [guide de démo 0.3](demo.md) décrit les 48 films, la zone 1, le mode OpenCV et YOLO et les nouveaux contrôles.
+
 [Résumé du projet](../README.md) · [Parcours](parcours.md) · [Orchestration](orchestration.md) · [User stories](user-stories.md)
 
 **Décision proposée pour la version 0.2.1** — Démonstration locale avec données fictives. Le passage en exploitation publique reste conditionné à une recette sur site. Cette revue vérifie la cohérence fonctionnelle du code et des scénarios. Elle ne constitue ni une certification ni une évaluation exhaustive des formulations en langage naturel.

@@ -1,0 +1,49 @@
+﻿Fichier MP4,Borne,Destination,Repères à filmer dans l’ordre,Sans marches dans la maquette,Durée du film (s),État,Validation du site
+b01-zone1-direct.mp4,B01,Zone 1 - Formalités,Accueil → Centre → Zone 1 - Formalités,Non,8,Simulation,À renseigner
+b01-zone1-cafe.mp4,B01,Zone 1 - Formalités,Accueil → Café → Zone 1 - Formalités,Oui,8,Simulation,À renseigner
+b01-zone1-east.mp4,B01,Zone 1 - Formalités,Accueil → Passage Est → Zone 1 - Formalités,Oui,8,Simulation,À renseigner
+b01-a01-direct.mp4,B01,Porte A01,Accueil → Centre → Zone 1 - Formalités → Galerie A → Porte A01,Non,8,Simulation,À renseigner
+b01-a03-direct.mp4,B01,Porte A03,Accueil → Centre → Zone 1 - Formalités → Galerie A → Porte A03,Non,8,Simulation,À renseigner
+b01-b04-direct.mp4,B01,Porte B04,Accueil → Centre → Zone 1 - Formalités → Galerie B → Porte B04,Non,8,Simulation,À renseigner
+b01-cafe-direct.mp4,B01,Café,Accueil → Café,Oui,8,Simulation,À renseigner
+b01-help-direct.mp4,B01,Information,Accueil → Information,Oui,8,Simulation,À renseigner
+b01-prayer-direct.mp4,B01,Salle de prière,Accueil → Salle de prière,Oui,8,Simulation,À renseigner
+b01-train-direct.mp4,B01,Gare,Accueil → Gare,Oui,8,Simulation,À renseigner
+b01-wc-direct.mp4,B01,Toilettes,Accueil → Toilettes,Oui,8,Simulation,À renseigner
+b02-a01-direct.mp4,B02,Porte A01,Zone 1 - Formalités → Galerie A → Porte A01,Oui,8,Simulation,À renseigner
+b02-a03-direct.mp4,B02,Porte A03,Zone 1 - Formalités → Galerie A → Porte A03,Oui,8,Simulation,À renseigner
+b02-b04-direct.mp4,B02,Porte B04,Zone 1 - Formalités → Galerie B → Porte B04,Oui,8,Simulation,À renseigner
+b02-cafe-direct.mp4,B02,Café,Zone 1 - Formalités → Café,Oui,8,Simulation,À renseigner
+b02-help-direct.mp4,B02,Information,Zone 1 - Formalités → Information,Oui,8,Simulation,À renseigner
+b02-prayer-direct.mp4,B02,Salle de prière,Zone 1 - Formalités → Salle de prière,Oui,8,Simulation,À renseigner
+b02-train-direct.mp4,B02,Gare,Zone 1 - Formalités → Gare,Oui,8,Simulation,À renseigner
+b02-wc-direct.mp4,B02,Toilettes,Zone 1 - Formalités → Toilettes,Oui,8,Simulation,À renseigner
+b01-a01-cafe.mp4,B01,Porte A01,Accueil → Café → Zone 1 - Formalités → Galerie A → Porte A01,Oui,8,Simulation,À renseigner
+b01-a01-central-cafe.mp4,B01,Porte A01,Accueil → Centre → Zone 1 - Formalités → Café → Zone 1 - Formalités → Galerie A → Porte A01,Non,8,Simulation,À renseigner
+b01-a01-east-cafe.mp4,B01,Porte A01,Accueil → Passage Est → Zone 1 - Formalités → Café → Zone 1 - Formalités → Galerie A → Porte A01,Oui,8,Simulation,À renseigner
+b01-a01-east.mp4,B01,Porte A01,Accueil → Passage Est → Zone 1 - Formalités → Galerie A → Porte A01,Oui,8,Simulation,À renseigner
+b01-a03-cafe.mp4,B01,Porte A03,Accueil → Café → Zone 1 - Formalités → Galerie A → Porte A03,Oui,8,Simulation,À renseigner
+b01-a03-central-cafe.mp4,B01,Porte A03,Accueil → Centre → Zone 1 - Formalités → Café → Zone 1 - Formalités → Galerie A → Porte A03,Non,8,Simulation,À renseigner
+b01-a03-east-cafe.mp4,B01,Porte A03,Accueil → Passage Est → Zone 1 - Formalités → Café → Zone 1 - Formalités → Galerie A → Porte A03,Oui,8,Simulation,À renseigner
+b01-a03-east.mp4,B01,Porte A03,Accueil → Passage Est → Zone 1 - Formalités → Galerie A → Porte A03,Oui,8,Simulation,À renseigner
+b01-b04-cafe.mp4,B01,Porte B04,Accueil → Café → Zone 1 - Formalités → Galerie B → Porte B04,Oui,8,Simulation,À renseigner
+b01-b04-central-cafe.mp4,B01,Porte B04,Accueil → Centre → Zone 1 - Formalités → Café → Zone 1 - Formalités → Galerie B → Porte B04,Non,8,Simulation,À renseigner
+b01-b04-east-cafe.mp4,B01,Porte B04,Accueil → Passage Est → Zone 1 - Formalités → Café → Zone 1 - Formalités → Galerie B → Porte B04,Oui,8,Simulation,À renseigner
+b01-b04-east.mp4,B01,Porte B04,Accueil → Passage Est → Zone 1 - Formalités → Galerie B → Porte B04,Oui,8,Simulation,À renseigner
+b01-cafe-central.mp4,B01,Café,Accueil → Centre → Zone 1 - Formalités → Café,Non,8,Simulation,À renseigner
+b01-cafe-east.mp4,B01,Café,Accueil → Passage Est → Zone 1 - Formalités → Café,Oui,8,Simulation,À renseigner
+b01-help-cafe.mp4,B01,Information,Accueil → Café → Zone 1 - Formalités → Information,Oui,8,Simulation,À renseigner
+b01-help-central.mp4,B01,Information,Accueil → Centre → Zone 1 - Formalités → Information,Non,8,Simulation,À renseigner
+b01-help-east.mp4,B01,Information,Accueil → Passage Est → Zone 1 - Formalités → Information,Oui,8,Simulation,À renseigner
+b01-prayer-cafe.mp4,B01,Salle de prière,Accueil → Café → Zone 1 - Formalités → Salle de prière,Oui,8,Simulation,À renseigner
+b01-prayer-central.mp4,B01,Salle de prière,Accueil → Centre → Zone 1 - Formalités → Salle de prière,Non,8,Simulation,À renseigner
+b01-prayer-east.mp4,B01,Salle de prière,Accueil → Passage Est → Zone 1 - Formalités → Salle de prière,Oui,8,Simulation,À renseigner
+b01-train-cafe.mp4,B01,Gare,Accueil → Café → Zone 1 - Formalités → Gare,Oui,8,Simulation,À renseigner
+b01-train-central.mp4,B01,Gare,Accueil → Centre → Zone 1 - Formalités → Gare,Non,8,Simulation,À renseigner
+b01-train-east.mp4,B01,Gare,Accueil → Passage Est → Zone 1 - Formalités → Gare,Oui,8,Simulation,À renseigner
+b01-wc-cafe.mp4,B01,Toilettes,Accueil → Café → Zone 1 - Formalités → Toilettes,Oui,8,Simulation,À renseigner
+b01-wc-central.mp4,B01,Toilettes,Accueil → Centre → Zone 1 - Formalités → Toilettes,Non,8,Simulation,À renseigner
+b01-wc-east.mp4,B01,Toilettes,Accueil → Passage Est → Zone 1 - Formalités → Toilettes,Oui,8,Simulation,À renseigner
+b02-a01-cafe.mp4,B02,Porte A01,Zone 1 - Formalités → Café → Zone 1 - Formalités → Galerie A → Porte A01,Oui,8,Simulation,À renseigner
+b02-a03-cafe.mp4,B02,Porte A03,Zone 1 - Formalités → Café → Zone 1 - Formalités → Galerie A → Porte A03,Oui,8,Simulation,À renseigner
+b02-b04-cafe.mp4,B02,Porte B04,Zone 1 - Formalités → Café → Zone 1 - Formalités → Galerie B → Porte B04,Oui,8,Simulation,À renseigner

@@ -1,5 +1,7 @@
 # User stories et critères de recette
 
+> Le [guide de démo 0.3](demo.md) décrit les 48 films, la zone 1, le mode OpenCV et YOLO et les nouveaux contrôles.
+
 [Résumé du projet](../README.md) · [Parcours](parcours.md) · [Orchestration](orchestration.md) · [Revue et recette](revue.md)
 
 Les **28 premières histoires** ont chacune un contrôle automatisé de référence. Le contrôle porte sur le critère cité, dans un environnement simulé. Les **6 dernières** décrivent des travaux avant un pilote. Les priorités proposées sont P0 pour une décision de guidage ou une fonction critique, P1 pour le fonctionnement courant et P2 pour le confort ou l’optimisation.

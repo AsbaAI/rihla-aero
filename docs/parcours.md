@@ -1,5 +1,7 @@
 # Du premier contact à la deuxième borne
 
+> Le [guide de démo 0.3](demo.md) décrit les 48 films, la zone 1, le mode OpenCV et YOLO et les nouveaux contrôles.
+
 [Résumé du projet](../README.md) · [Orchestration des agents](orchestration.md) · [User stories](user-stories.md) · [Revue et recette](revue.md)
 
 **Le voyageur garde la main sur le choix du vol.** Une caméra de couloir peut faire recalculer son trajet. Elle ne choisit jamais sa destination. Le terminal, les vols et les temps cités ici sont fictifs.

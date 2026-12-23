@@ -1,5 +1,7 @@
 # Carnet de développement RIHLA Aéro
 
+> Document initial du Sprint 0. Le [guide de la version 0.2](../exploitation.md) précise les fonctions effectivement intégrées.
+
 Propositions à attribuer. État de départ • à faire, sauf B01 pour lequel les observations ont été produites et restent à importer. P0 indique une condition de la première version intégrée. P1 complète la qualité du laboratoire ou conditionne une fonction qu’on peut désactiver. L’ordre des lots indique les dépendances, sans engagement calendaire.
 
 | ID | Priorité | Lot et responsable | Travail | Dépend de | Preuve de fin |

@@ -1,5 +1,7 @@
 # Contrats de travail v1 | Simulation fermée
 
+> Document initial du Sprint 0. Le [guide de la version 0.2](../exploitation.md) précise les fonctions effectivement intégrées.
+
 Les fichiers JSON Schema 2020-12 sont des propositions à faire relire par les développeurs client et serveur. Ils décrivent les entrées de perception et les restitutions publiques. Ils ne remplacent ni un OpenAPI complet ni les contrôles métier. Les valeurs d’exemple sont indépendantes. Les documents d’exemple ne constituent pas un journal ordonné d’une seule session.
 
 ## Données

@@ -1,88 +1,72 @@
-# RIHLA Aéro
+# RIHLA Aéro · 0.2.0
 
-Banc local d’orientation dans un aéroport fictif. Développement initial sur données synthétiques uniquement. La spécification de départ et le carnet de développement se trouvent dans [docs/conception](docs/conception/). Les décisions réelles et les données d’aéroport restent hors de ce dépôt.
+Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa destination, présente un billet fictif ou pose une question. Rihla calcule le trajet, explique la marge avant l’embarquement et propose une visite animée jusqu’à la porte.
 
-## Principes de développement
+**Ce laboratoire utilise un terminal fictif.** Les vols, portes, manœuvres et durées servent à la démonstration. Aucun service d’urgence ni système d’exploitation aéroportuaire réel n’est relié par défaut. Ne pas utiliser ces indications pour un déplacement sur site.
 
-- Conserver les images sur la borne et distinguer zone, session, vol et itinéraire.
-- Une seule décision de trajet pour le plan et le texte. En l’absence de manœuvres validées, ne pas générer d’instruction 3D.
-- Préserver la saisie tactile sans connexion à un modèle. Refuser les anciens résultats lors de la fin du parcours.
-- Mesurer coût, délai et qualité ensemble avec des échantillons reproductibles. Exclure toute donnée personnelle du dépôt et des journaux.
+![Accueil de la borne de démonstration, avec trois départs depuis Casablanca](docs/apercus/borne.webp)
 
+## Essai sur ordinateur
 
-## Version 0.1.0 · Sprint 0
+Installer Python 3.12, puis ouvrir un terminal dans le dossier extrait du projet. Le premier lancement crée un environnement isolé et télécharge les dépendances. Conserver le terminal ouvert.
 
-Le service local FastAPI présente la carte tactile et le simulateur de consommation. Il n’utilise pas de LLM, de caméra ou de service extérieur. Un essai automatisé distinct décode les vidéos, simule une confirmation et interroge la même API. L’écran ne prend pas encore de billets en direct. Les décisions et le backlog de la revue d’origine restent des documents de conception. Le présent fichier indique ce qui est réellement disponible.
+| Système | Démarrage |
+| --- | --- |
+| Windows | Double-clic sur [RIHLA_Windows.cmd](RIHLA_Windows.cmd) ou `py -3.12 demarrer.py` |
+| macOS | [RIHLA_Mac.command](RIHLA_Mac.command) ou `python3.12 demarrer.py` |
+| Linux | `python3.12 demarrer.py` avec le module venv installé |
 
-### Démarrage sur macOS ou Linux
+Ouvrir [la borne B01](http://127.0.0.1:8765/) dans Chrome ou Edge. Les autres écrans utilisent le même processus local. Arrêter le serveur avec Ctrl+C. Pour vérifier les dépendances sans lancer de serveur, utiliser `python demarrer.py --check`.
 
-Depuis la racine du dépôt, avec Python 3.12.
+| Écran | Utilisation |
+| --- | --- |
+| [B01 · Accueil](http://127.0.0.1:8765/) | Départs, services, caméra, langue, voix et trois vidéos |
+| [B02 · Formalités](http://127.0.0.1:8765/?kiosk=B02) | Reprise du trajet plus loin sur la carte |
+| [Billets d’essai](http://127.0.0.1:8765/tickets/) | Imprimer un QR de test ou l’afficher sur un autre écran |
+| [Supervision](http://127.0.0.1:8765/admin/) | Utiliser la clé indiquée dans le terminal au démarrage interactif |
+| [Consommation](http://127.0.0.1:8765/budget/) | Estimations en kWh et en MAD avec hypothèses réglables |
+| [API](http://127.0.0.1:8765/docs) | Contrats HTTP, [schéma JSON local](http://127.0.0.1:8765/openapi.json) |
 
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python start.py
-```
+Les liens locaux fonctionnent sur l’ordinateur qui exécute le serveur. Le dépôt GitHub seul ne lance aucune borne. L’interface peut fonctionner sans compte cloud après installation. L’affichage interactif de la documentation Swagger utilise des ressources distantes. Le schéma JSON reste disponible hors ligne.
 
-### Démarrage sous Windows PowerShell
+## Démonstration en cinq minutes
 
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe start.py
-```
+1. À B01, choisir Séoul, puis **Visite 3D**. L’itinéraire vers A03 prend 30 min. Choisir **Ajouter la pause** donne 48 min, dont 10 min au café. Le calcul réserve 20 min avant l’embarquement.
+2. Terminer, puis ouvrir **Essais vidéo → 02**. Les pixels du billet produisent le candidat RX102. Confirmer Paris pour obtenir A01, 29 min de trajet et une marge nette de −13 min. Le message indique une marge insuffisante. Le clip 01 teste l’accueil et le 03 le détour vers Séoul en 36 min.
+3. Activer **Scanner mon billet**, autoriser la webcam et cadrer un seul [QR d’essai](http://127.0.0.1:8765/tickets/). Vérifier le vol proposé et le confirmer. La caméra s’arrête après lecture ou fermeture. La sélection manuelle reste disponible. Le lecteur de codes utilise ZXing-C++. La lecture de texte requiert en plus Tesseract avec la langue eng.
+4. Essayer « Où est la porte A03 ? », « Where is the prayer room? » et « فين كاين القطار؟ ». Le micro demande une action volontaire. La voix dépend des fonctions Web Speech disponibles sur l’appareil et peut utiliser le service du navigateur. Pour un essai strictement local, ne pas activer la voix.
+5. Sur RX101, activer **Accessibilité → Trajet sans marches** puis **Continuer sur une autre borne**. Noter le code et ouvrir B02. La reprise recalcule 22 min de trajet depuis les formalités. Le code expire après trois minutes et ne fonctionne qu’une fois.
+6. Depuis la console, démarrer le capteur **Passage central → 03** pendant un trajet à B01. Observer le recalcul automatique et le retour au trajet initial. Tester aussi le message d’accueil, le match et la file d’assistance. Toute alerte est un exercice.
 
-L’installation des paquets nécessite un accès au registre Python ou une copie locale des dépendances. Le fonctionnement est ensuite local. Les essais de ce dépôt ont été menés sous Linux avec les dépendances déjà disponibles.
+![Guidage en perspective jusqu’à A03, avec consignes et étapes](docs/apercus/parcours.webp)
 
-- [Borne](http://127.0.0.1:8765/) • Paris donne A01 en 29 minutes. Terminer, choisir Séoul, ajouter une pause, puis cocher l’affluence du passage central. Le trajet passe de 30 à 48 puis à 36 minutes et la pause est retirée.
-- [Simulateur](http://127.0.0.1:8765/budget/) • modifier le parc, les consommations électriques, les prix et les taux de recours au modèle. Les valeurs sont modifiables et exportables depuis le navigateur. Pour obtenir un fichier autonome, exécuter `python apps/budget/export.py RIHLA_Simulateur.html` avec Python 3.
-- [Schéma OpenAPI de la version lancée](http://127.0.0.1:8765/openapi.json) • contrat du banc. Les routes plus larges dans la note de conception sont des objectifs d’intégration ultérieure.
+## Capacités et limites
 
-Arrêter le serveur avec Ctrl+C. Pour changer de port, remplacer la commande de démarrage par `python -m uvicorn services.main:app --host 127.0.0.1 --port 8787`. Pour une branche de travail, utiliser par exemple `git switch -c feature/confirmation-billet`. Aucun dépôt distant n’est imposé.
+| Module | Fonction livrée | À valider ou fournir |
+| --- | --- | --- |
+| [Vision](docs/vision.md) | Webcam navigateur en miroir, OpenCV USB ou RTSP, MP4, mouvement, occupation, flux estimé, reconnexion | Pilotes physiques, angle et éclairage, évaluation sur site. YOLO nécessite un fichier ONNX compatible fourni par l’exploitant. |
+| Billet | QR, Code 39, PDF417, extraction d’un vol BCBP simple, OCR facultatif | Billets de test seulement. Aucune vérification d’identité, d’authenticité ou de droit d’embarquer. |
+| [Agents](docs/agents.md) | Français, anglais, arabe, quelques expressions de darija, messages contrôlés, classification facultative par LLM | Vérification linguistique terrain et fournisseur autorisé. Le LLM ne décide jamais de la porte. |
+| Plan et animation | Graphe orienté, deux bornes, trois portes, cinq services, fermetures, pauses et détour | Scènes pédagogiques en perspective calculée. Il manque la cartographie homologuée et les temps du site. |
+| [Connecteurs](examples/airport_feed.py) | Serveur MCP stdio, flux HTTP normalisé, sept scénarios de vols | Adaptateur et accès de l’exploitant pour le système d’information réel. |
+| [Supervision](docs/exploitation.md) | Réglages, métriques, CSV, alerte fictive, match, annonce, demande d’aide locale | Un seul processus. Stockage temporaire. Le relais humain réel, la haute disponibilité et le déploiement multi-sites restent à intégrer. |
 
-### Contrôles locaux
+La reprise ne compare ni visage ni vêtements. La démo ne déduit pas l’âge, l’origine ou le handicap. Le visiteur choisit ses préférences. L’aide écrite et les boutons complètent la voix. La traduction automatique de la langue des signes et la recherche de personnes par vidéo ne sont pas implémentées.
 
-Avec l’environnement virtuel activé, Python 3.12, Node 24 et FFmpeg disposant du décodeur H.264.
+## Développement
+
+Dans un environnement Python 3.12 activé, installer aussi Node.js 24, FFmpeg avec H.264, Chrome ou Chromium, et Tesseract avec les données eng pour la recette OCR.
 
 ```sh
 python -m pip install -r requirements-dev.txt
 python -B contracts/verify.py
-python -B -m unittest discover -s services/core -p 'test_*.py' -v
-node tests/budget.test.cjs
+python -B -m unittest discover -s services/core -p "test_*.py" -v
+python -B -m unittest discover -s tests -p "test_*.py" -v
 python -B tests/replay.py -v
+node tests/budget.test.cjs
+python -B start.py
 ```
 
-Le test HTTP en mémoire emploie TestClient et httpx. Avec l’environnement utilisé ici, Starlette annonce une migration future vers httpx2. Les tests restent fonctionnels dans les versions vérifiées. Le workflow CI est proposé pour GitHub Actions. Il n’a pas été exécuté sur une plateforme distante.
+La [recette navigateur](tests/browser_smoke.py) utilise Playwright depuis un deuxième terminal. Définir `RIHLA_BROWSER` sur l’exécutable Chrome ou lancer `python -m playwright install chromium`. Avec une version compatible H.264, activer `RIHLA_TEST_CLIPS=1` et `RIHLA_TEST_CAMERA=1` puis exécuter `python tests/browser_smoke.py`. Le dernier test injecte une webcam logicielle alimentée par le clip 02. La [CI](.github/workflows/tests.yml) ajoute le contrôle de la console sur une instance dédiée.
 
-### Mesures
-
-La [note de consommation](docs/RIHLA_Consommation.pdf) distingue essais logiciels et projections. [Paramètres et résultats par défaut](docs/mesures/projection.json) et [protocole vidéo](benchmarks/video/README.md).
-
-Pour les mesures du serveur, installer psutil avec `python -m pip install psutil==7.2.2`, puis lancer `python -B benchmarks/api.py`. Le test réserve brièvement le port local 18765 et effectue 30 calculs de chauffe puis 1 000 appels successifs. La mémoire du navigateur n’est pas incluse.
-
-```sh
-node benchmarks/video/vision.cjs
-python -B benchmarks/video/decode.py
-```
-
-Le second script exige Linux ou macOS. Les comparaisons du navigateur 3D portent sur le démonstrateur vidéo historique et sont documentées dans le protocole. La 3D ne fait pas partie du nouvel écran tactile.
-
-### Structure
-
-| Dossier | Fonction |
-| --- | --- |
-| apps/kiosk | Borne tactile HTML, CSS et JavaScript sans compilation |
-| apps/budget | Modèle de projection testable dans Node, interface et export autonome |
-| services/core | Calcul de parcours, schéma et tests FastAPI |
-| packages/vision | Analyse de pixels historique et adaptateur local de cadence |
-| fixtures | Programme, graphe, horloge figée et trois MP4 synthétiques |
-| contracts | Propositions de schémas, exemples et contrôles |
-| docs | Note de dimensionnement, conception initiale, scénarios et mesures |
-| tests et benchmarks | Recette locale des trois clips, calcul des coûts et essais de performance |
-
-### Limites de la version
-
-Le graphe et le programme sont figés au 17 juin 2030 à 15 h de simulation. L'API ne persiste pas de session et donne un identifiant par calcul. L’option d’affluence est actionnée manuellement sur la borne de démonstration. Les horaires n’ont aucune valeur opérationnelle. Un vol inconnu ne produit aucun trajet. Pour passer à un flux continu, il restera à traiter l’ouverture, le départ et l’expiration d’une vraie session, à confirmer le candidat à l’écran et à intégrer la remontée indépendante du capteur de couloir.
-
-Les objectifs TypeScript, intégration des commandes d’observation et surveillance des budgets concernent les lots suivants. Les indicateurs publics du calculateur sont des simulations sans données voyageur. Toute utilisation publique ou connexion à un aéroport nécessite une nouvelle validation.
-
+Le service web utilise [services/terminal](services/terminal) et [apps/terminal](apps/terminal). L’ancien client tactile [apps/kiosk](apps/kiosk) et le détecteur JavaScript [packages/vision](packages/vision) servent de références du Sprint 0. Les contrats et [propositions de conception](docs/conception) concernent ce socle historique. La version actuelle est décrite dans [le guide d’exploitation](docs/exploitation.md). La [note de consommation](docs/RIHLA_Consommation.pdf) documente les hypothèses initiales. Une nouvelle mesure électrique est nécessaire avec les caméras actives et le modèle choisi.

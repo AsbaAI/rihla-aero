@@ -1,5 +1,6 @@
-"""Sous-processus du pilote. stdout transporte les compteurs et un éventuel signal de confort."""
+"""Sous-processus du pilote. stdout transporte les compteurs et les signaux d’accueil."""
 import json
+import os
 import sys
 from threading import Event
 
@@ -19,13 +20,24 @@ def main(source, role, model, threshold, idle, active):
         video = cv.VideoCapture(device)
         video.set(cv.CAP_PROP_FRAME_WIDTH, 640)
         video.set(cv.CAP_PROP_FRAME_HEIGHT, 360)
+    jersey = None
     try:
         engine = Engine(role, model, int(threshold))
         mobility = Mobility.configured() if role == "kiosk" else None
+        if role == "kiosk" and os.getenv("RIHLA_JERSEY_PIPE") == "1":
+            from .jersey import JerseyWorker
+
+            try:
+                jersey = JerseyWorker()
+                jersey.listen()
+            except (OSError, RuntimeError):
+                jersey = None
         sample_stream(video, engine, lambda event: print(json.dumps(event), flush=True),
-                      float(idle), float(active), Event(), mobility=mobility)
+                      float(idle), float(active), Event(), mobility=mobility, jersey=jersey)
     finally:
         video.release()
+        if jersey:
+            jersey.close()
 
 
 if __name__ == "__main__":

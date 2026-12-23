@@ -1,6 +1,34 @@
 import { extraLabel } from "./languages-extra.js";
 // FR, EN, AR. Le texte provenant des services reste distinct de ces libellés.
 const words = {
+  boardChanged: [
+    "Le tableau des vols a changé. Vérifiez votre vol et sélectionnez-le à nouveau.",
+    "The flight board has changed. Check your flight and select it again.",
+    "تغيّرت لوحة الرحلات. تحقّقوا من رحلتكم واختاروها مجدّداً.",
+    "Ha cambiado el panel de vuelos. Comprueba tu vuelo y vuelve a seleccionarlo.",
+    "تبدّلات لائحة الرحلات. تأكّد من الرحلة ديالك وعاود اختارها.",
+  ],
+  nextBoarding: [
+    "Prochains embarquements",
+    "Upcoming boardings",
+    "مواعيد الصعود القادمة",
+    "Próximos embarques",
+    "مواعيد الطلوع الجاية",
+  ],
+  helpTest: [
+    "Enregistrer dans la démo",
+    "Log in demo",
+    "تسجيل في المحاكاة",
+    "Registrar en la demo",
+    "سجّل فالتجربة",
+  ],
+  ageOptIn: [
+    "Je suis majeur et j’accepte un essai local unique d’estimation d’âge pour proposer le mode confort. Aucune estimation n’est enregistrée.",
+    "I am an adult and agree to a one-time local age estimate for a comfort suggestion. No estimate is saved.",
+    "أنا راشد وأوافق على تجربة تقدير العمر محلياً مرة واحدة لاقتراح وضع الراحة. لا يُحفظ التقدير.",
+    "Soy mayor de edad y acepto una estimación local de edad para sugerir el modo confort una vez. No se guarda.",
+    "أنا راشد وموافق على تجربة تقدير السن محلياً مرّة وحدة باش يتقترح عليّ وضع الراحة. التقدير ما كيتسجّلش.",
+  ],
   backTurn: ["Demi-tour", "Turn around", "استدر", "Media vuelta", "دور ورجع"],
   tryComfort: [
     "Simuler une arrivée avec aide",
@@ -459,11 +487,10 @@ const words = {
     "أهلاً بالمشجعين! أتمنى لكم مباراة ممتعة.",
   ],
   correctTeam: ["Changer d’équipe", "Change team", "تغيير الفريق"],
-  manualTeam: ["Choix à l’écran", "Choose on screen", "الاختيار على الشاشة"],
   neutral: ["Sans préférence", "No preference", "لا أفضّل فريقاً معيناً"],
   cheer: [
-    "Allez {team} ! Bonne chance à votre équipe et bon match à vous !",
-    "Go {team}! Good luck to your team and enjoy the match!",
+    "Allez {team} ! Bonne chance et bon match à vous !",
+    "Go {team}! Good luck and enjoy the match!",
     "بالتوفيق لفريق {team}، ومباراة ممتعة لك!",
   ],
   cheerLive: [
@@ -472,14 +499,14 @@ const words = {
     "المباراة مستمرة. لنشجّع {team} معاً!",
   ],
   win: [
-    "Félicitations ! Votre équipe, {team}, a gagné !",
-    "Congratulations! Your team, {team}, won!",
-    "مبروك! فاز فريقك {team}!",
+    "Félicitations ! {team} a gagné !",
+    "Congratulations! {team} won!",
+    "مبروك! فاز فريق {team}!",
   ],
   loss: [
-    "Bon courage ! Même après une défaite, votre soutien compte pour l’équipe {team}.",
-    "A tough loss for {team}. Keep your spirits up! Your support matters.",
-    "حظاً أوفر لفريق {team} في المباراة المقبلة. تشجيعك مهم دائماً!",
+    "Bon courage ! Ce sera pour la prochaine fois, {team}.",
+    "A tough loss for {team}. Better luck next time!",
+    "حظاً أوفر لفريق {team} في المباراة المقبلة.",
   ],
   draw: [
     "Match nul ! Bravo aux deux équipes.",
@@ -491,38 +518,25 @@ const words = {
     "Well done to both teams and their fans!",
     "تحية للفريقين ولجماهيرهما!",
   ],
-  jerseyPrivacy: [
-    "Avec votre accord, je compare automatiquement les couleurs du maillot sur cette borne. Aucune image envoyée ni enregistrée.",
-    "With your permission, I’ll compare jersey colours on this kiosk. No images are sent or saved.",
-    "بموافقتك، أقارن ألوان القميص تلقائياً على هذه المحطة دون إرسال الصور أو حفظها.",
+  compareColours: [
+    "Pour le match du jour, la borne comparera localement les couleurs de votre tenue.",
+    "The kiosk will compare your clothing colours locally for today’s match.",
+    "ستقارن الشاشة ألوان ملابسكم محلياً لمباراة اليوم.",
+    "El quiosco comparará los colores de tu ropa localmente para el partido de hoy.",
+    "غادي نقارنو ألوان اللباس ديالك هنا بالنسبة لماتش اليوم.",
   ],
-  jerseyAllow: [
-    "Autoriser la caméra pour mon maillot",
-    "Allow camera access for my jersey",
-    "السماح بتشغيل الكاميرا لفحص لون قميصي",
+  cameraNotice: [
+    "Caméra d’accueil · Comparaison locale des couleurs de la tenue, sans enregistrement.",
+    "Welcome camera · Clothing colours are compared locally without recording.",
+    "كاميرا الاستقبال · نقارن ألوان الملابس محليًا دون تسجيل.",
+    "Cámara de bienvenida · Comparamos los colores de la ropa localmente sin grabar.",
+    "كاميرا الاستقبال · كنقارنو ألوان اللباس هنا بلا تسجيل.",
   ],
-  jerseyInvite: [
-    "Si vous le souhaitez, montrez-moi votre maillot.",
-    "If you like, show me your jersey.",
-    "يمكنك عرض قميصك إذا رغبت في ذلك.",
-  ],
-  jerseyFrame: [
-    "Placez votre maillot dans le cadre un instant.",
-    "Hold your jersey in the frame for a moment.",
-    "ضع قميصك وسط الإطار للحظة.",
-  ],
-  jerseyCancel: ["Arrêter la caméra", "Stop camera", "إيقاف الكاميرا"],
   jerseyHint: [
     "Je reconnais les couleurs de l’équipe {team} !",
     "I recognise the colours of {team}!",
     "أرى ألوان فريق {team}!",
   ],
-  jerseyUnclear: [
-    "Couleur incertaine.",
-    "I couldn’t tell the colours apart.",
-    "لم أتمكن من تمييز الألوان.",
-  ],
-  jerseyError: ["Caméra indisponible.", "Camera unavailable.", "الكاميرا غير متاحة."],
 };
 export const languages = ["fr", "en", "ar", "es", "ma"];
 export function label(key, lang) {

@@ -118,6 +118,15 @@ class AgeLocalTests(unittest.TestCase):
             net.forward.return_value = np.array([values], np.float32)
             self.assertIsNone(age._estimate(net, frame, (10, 10, 100, 100)))
 
+    def test_optional_comfort_exposes_no_band(self):
+        frame = np.zeros((128, 128, 3), np.uint8)
+        with patch.object(age, "_load") as load, patch.object(age, "_estimate") as estimate:
+            for result in [*age.BANDS, None]:
+                estimate.return_value = result
+                self.assertIs(age.suggest_comfort(frame, (0, 0, 80, 80)), result == age.BANDS[-1])
+            load.side_effect = ValueError("corrupt model")
+            self.assertFalse(age.suggest_comfort(frame, (0, 0, 80, 80)))
+
     def test_release_on_interruption(self):
         with (
             patch.object(age, "_load") as load,

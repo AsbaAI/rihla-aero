@@ -1,6 +1,6 @@
 // La caméra navigateur reste réservée aux commandes explicites. Le réveil
 // ne reçoit que l'état stabilisé de la source choisie par l'exploitant.
-export function watchPresence(kiosk, arrive, depart, onComfort) {
+export function watchPresence(kiosk, arrive, depart, onComfort, onJersey) {
   if (!window.EventSource) return;
   let stream,
     leaving,
@@ -35,6 +35,7 @@ export function watchPresence(kiosk, arrive, depart, onComfort) {
           occupied = true;
           arrive();
         }
+        if (signal.jersey_hint) onJersey?.(signal.jersey_hint);
         if (signal.comfort_hint === true && !hinted) {
           hinted = true;
           onComfort?.();

@@ -213,8 +213,12 @@ function dashboard() {
 }
 function draw() {
   const { series, before, total } = view;
-  $("cursor").parentElement.hidden = !total;
+  const cursor = $("cursor");
+  cursor.parentElement.hidden = !total;
   if (!total) {
+    cursor.oninput = null;
+    cursor.removeAttribute("aria-valuetext");
+    $("reading").textContent = "";
     $("plot").innerHTML = empty("Aucune télémétrie connectée pour RIHLA.");
     return;
   }
@@ -274,7 +278,6 @@ function draw() {
     '" fill="none" stroke="#b37c31" stroke-width="2" stroke-dasharray="5 4"/><polyline points="' +
     points(series) +
     '" stroke-linejoin="round" fill="none" stroke="#00775f" stroke-width="3"/><g id="marker"></g></svg>';
-  const cursor = $("cursor");
   cursor.max = series.length - 1;
   function inspect(i) {
     cursor.value = i;
@@ -293,7 +296,7 @@ function draw() {
       '" r="5"/>';
   }
   cursor.oninput = () => inspect(Number(cursor.value));
-  $("plot").onclick = (e) =>
+  $("plot").querySelector("svg").onclick = (e) =>
     inspect(
       Math.max(
         0,

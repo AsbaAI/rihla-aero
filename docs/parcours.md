@@ -1,41 +1,95 @@
 # Du premier contact à la deuxième borne
 
-> La [démo vidéo](demo.md) couvre les 48 films. Le [guide de la version 0.4](accueil.md) précise les règles d’accueil et de reprise entre deux PC.
+> [Audit et décision pour la version finale](audit-parcours.md) · [53 cas de dialogue](../tests/fixtures/parcours.json) · [Interface et agents](orchestration.md) · [Reprise](accueil.md)
 
-[Résumé du projet](../README.md) · [Orchestration des agents](orchestration.md) · [User stories](user-stories.md) · [Revue et recette](revue.md)
-
-**Le voyageur garde la main sur le choix du vol.** Une caméra de couloir peut faire recalculer son trajet. Elle ne choisit jamais sa destination. Le terminal, les vols et les temps cités ici sont fictifs.
+**Règle du parcours**. Un choix explicite ou une destination unique ouvre le calculateur. Une ambiguïté, une urgence ou un vol non confirmé suspendent le guidage concerné. Les vols et distances du laboratoire sont fictifs.
 
 ## 1. Comment la borne décide quoi afficher
 
 ```mermaid
 flowchart TD
-    A["Veille à B01 ou B02"] --> B{"Exercice actif ?"}
+    A["Veille B01 ou B02"] --> B{"Exercice actif ?"}
     B -->|Oui| X["Suspendre les sessions et le guidage"]
     X -->|Levée| A
-    B -->|Non| C["Accueil dans la langue choisie"]
-    C --> D{"Mode de demande"}
-    D -->|Tactile| F["Vol ou service sélectionné"]
-    D -->|Question| G["Routeur de dialogue"]
-    D -->|Scan volontaire| H{"Un seul vol lisible ?"}
-    H -->|Oui| I{"Le visiteur confirme ?"}
-    H -->|Non| C
-    I -->|Non| C
-    I -->|Oui| F
-    G -->|Vol ou lieu identifié| F
-    G -->|Aide| J["Personnel sur place et file locale de test"]
-    G -->|Clarification| C
-    F --> K{"Données et chemin valides ?"}
-    K -->|Non| L["Retirer le plan et proposer une autre action"]
-    K -->|Oui| M["Plan, durée et étapes"]
-    M --> N{"Suite"}
-    N -->|Changement de situation| K
-    N -->|Vol à B01| O["Code à usage unique pour B02"]
-    N -->|Fin ou inactivité| A
-    O -->|Reprise à B02| K
+    B -->|Non| C["Accueil en cinq langues"]
+    C -->|Présence stable| D["Salut 3D puis propositions facultatives"]
+    C -->|Écran ou clavier| E["Demande"]
+    D --> E
+    E -->|Aide prioritaire| H["N° de borne et personnel sur place"]
+    H -->|Bouton local| L["File de simulation, aucun secours appelé"]
+    E -->|Question ou dictée| G["Routeur local"]
+    G -->|Prochain vol| V["Embarquements futurs confirmés"]
+    G -->|Toilettes et prière| S["Deux choix dans l’ordre de la demande"]
+    V -->|Sélection| K{"Départ ou lieu et chemin valides ?"}
+    S -->|Sélection| K
+    V -->|Aucun choix valide| U["Conseil ou précision, sans carte de vol"]
+    G -->|Service ou vol identifié| K
+    G -->|Enfant perdu ou urgence| H
+    G -->|Inconnu| U
+    E -->|Scanner volontaire| T{"Lecture exploitable ?"}
+    T -->|Vol proposé| F{"Confirmation ?"}
+    T -->|Match publié| J["Résultat et encouragement, sans guidage avion"]
+    T -->|Échec| U
+    F -->|Oui| K
+    F -->|Non| E
+    E -->|Vol ou service tactile| K
+    E -->|Reprise par code à B02| K
+    K -->|Non| U
+    K -->|Oui| M["Plan puis direction, étapes et film compatible"]
+    M -->|Changement de porte ou affluence| K
+    M -->|Pause acceptée| K
+    M -->|Autre demande| E
+    M -->|Fin ou inactivité| A
 ```
 
-Après activation de la webcam, un visage unique de face et stable pendant quatre secondes déclenche le salut. L’écran tactile reste utilisable sans caméra. Le micro et la lecture du billet demandent chacun une action volontaire. La dictée dépend du navigateur, qui peut recourir à un service distant.
+### De la caméra à la voix
+
+1. Le capteur **borne** compte et confirme une présence après plusieurs images et 400 ms par défaut. Le salut n’attend pas l’analyse de la tenue. La caméra du couloir ne déclenche aucun accueil. La saisie tactile interrompt le salut en grand.
+2. Si un match est publié et la comparaison activée, un visage frontal unique et stable pendant 4 s et des couleurs compatibles peuvent déclencher un encouragement. Le signal est facultatif et corrigible. Le dialogue Match n’ouvre aucune webcam. Les détails de l’[analyse locale](vision.md) et de la [correction](gestes-et-maillots.md) sont distincts du traitement d’un billet.
+3. Une proposition de confort peut être universelle, simulée ou déclenchée par un indice d’équipement avec un modèle dédié. Le visiteur doit accepter avant toute modification. L’[essai privé de tranche apparente](age.md) requiert une activation du laboratoire et un adulte volontaire. La capture permanente ne détermine aucun âge.
+4. Le micro, le scanner et les gestes restent volontaires. La dictée peut recourir à un fournisseur externe. La borne reste utilisable au clavier et au toucher sans caméra. Une alerte de la console interrompt la session en cours.
+
+### Contrat entre dialogue et interface
+
+Les champs ci-dessous complètent `lang`, `message`, `agent` et `intent` de `POST /v2/ask`. Une indication du routeur ne vaut jamais autorisation de trajet, d’achat ou d’intervention humaine.
+
+| Exemple saisi | Décision reçue | Effet écran et garde-fou |
+| --- | --- | --- |
+| « Mon enfant a disparu près des toilettes » | `assist=lost_child` | Afficher la borne et demander de prévenir immédiatement le personnel. Aucun nom ou portrait demandé. Le bouton envoie seulement à `/v2/assist`, avec `delivered=false`. |
+| « Je cherche les toilettes pour mon enfant » | `poi=poi.wc` | Appeler `/v2/route` depuis la borne actuelle. À B01 orientée à 0°, première étape à droite. |
+| « Où est la salle de prière ? » | `poi=poi.prayer` | Plan à B01, première étape à gauche, 5 min sur la maquette. La réduction des animations désactive le lancement automatique de la flèche. |
+| « Prière puis toilettes, sans escaliers » | `intent=service_choice`, `choices`, `accessible=true` | Retirer l’ancien plan et proposer les deux lieux. Un seul calcul après sélection. Le second trajet exige une autre demande. |
+| « Quel est le prochain vol pour Paris ? » | `intent=next_flight`, `departures`, `departure_options` | Afficher le prochain embarquement confirmé. La liste contient le numéro et l’identifiant du départ. Aucun décollage estimé. Sélection puis revalidation par `/route`. |
+| « Prochain vol pour Madrid » dans la démo | Liste vide et message de clarification | Ne reprendre ni RX101 ni une ville par défaut. Une source externe indisponible laisse les services du plan accessibles. |
+| « Scanner mon ticket de match » | `intent=scan_ticket` | Lecture USB ou webcam. Un QR de match valide ouvre la rencontre publiée. Un billet d’avion requiert la confirmation du vol. |
+| « Pas de café », puis « Non merci » | Choix local si une offre existe | Alternative boutique si elle reste possible, puis arrêt des sollicitations. Le guidage reste disponible. |
+
+Les listes d’embarquement excluent les numéros dupliqués, les départs passés ou non confirmés et les portes non prises en charge. Si plusieurs embarquements partagent le prochain horaire, la borne invite à choisir. Le tableau et la liste suivent l’ordre chronologique. L’écran retire les choix à la prochaine actualisation si le tableau change. Le graphe et le départ sont revérifiés à la sélection.
+
+### Lire et rejouer les flux
+
+Le [fichier JSON](../tests/fixtures/parcours.json) est une liste. Chaque objet associe `question` et `lang` à `expected` pour les assertions du routeur et à `screen` pour la recette humaine. L’exemple suivant représente une demande combinée.
+
+```json
+{
+  "question": "Toilettes et salle de prière",
+  "lang": "fr",
+  "expected": {
+    "agent": "poi",
+    "intent": "service_choice",
+    "poi": null,
+    "choices": ["poi.wc", "poi.prayer"]
+  },
+  "screen": "Proposer les deux destinations et attendre la sélection."
+}
+```
+
+Depuis la racine avec les dépendances de développement et Chromium, lancer les deux niveaux de contrôle. La première commande teste les réponses structurées et les cas limites. La seconde vérifie une sélection d’écrans réels. Elle ne valide pas visuellement les 53 phrases. Définir `RIHLA_AUDIT_DIR` sur un dossier privé facultatif pour enregistrer les captures de la recette.
+
+```sh
+python -B -m unittest discover -s tests -p test_passenger_questions.py -v
+python -B tests/browser_passenger.py
+```
 
 ## 2. Exemple chiffré à 15 h dans la maquette
 
@@ -90,9 +144,9 @@ Le code court expire après **180 secondes** et ne peut être utilisé qu’une 
 | Veille | Annonce si configurée et absence d’interaction, de présence et d’alerte | Évaluation à chaque lecture du statut |
 | Contrôle de la borne | Lecture de `/v2/status` après la réponse précédente | Environ 3 s entre les lectures, plus la latence |
 | Mesure d’affluence | Ignorer l’observation du couloir si elle devient trop ancienne | Plus de 4 s sans actualisation |
-| Plan actif | Actualiser en cas de changement ou à échéance | 55 s au maximum entre deux demandes après affichage, limité par la validité FIDS |
+| Plan actif | Actualiser en cas de changement ou à échéance | Échéance nominale de 55 s, réduite selon la validité FIDS. Une fenêtre ou une demande en cours peut différer le recalcul. Un départ invalidé est retiré. |
 | Inactivité | Effacer le dialogue, le plan, la caméra et les préférences | 90 s côté écran ou passage en arrière-plan |
-| Session serveur | Invalider un contexte sans activité applicative | 120 s, les images seules ne prolongent pas la session |
+| Session serveur | Invalider un contexte sans activité applicative | 120 s. L’attente du salut par webcam entretient la session, contrairement au scan |
 | Assistance | Demande locale visible dans la console | Acquittement ou expiration après 30 min |
 
 Un changement de porte du même départ autorise un recalcul. Un départ réutilisant le numéro initial exige une nouvelle sélection. Un vol absent, ambigu ou annulé ne donne aucune indication de porte exploitable. La demande « Où est A03 ? » reste une recherche de lieu et ne prouve pas que le visiteur doit embarquer à cette porte.

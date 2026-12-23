@@ -1,4 +1,4 @@
-// Deux usages de caméra éphémères (maillot et gestes). Aucune image n'est envoyée.
+// Capture temporaire pour le choix par geste. Aucune image n'est envoyée.
 // Le bord de la zone échantillonnée suit le recadrage object-fit: cover de l'aperçu.
 const width = 72,
   height = 40;

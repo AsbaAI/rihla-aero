@@ -1,0 +1,267 @@
+[
+  {
+    "question": "Enfants perdus", "lang": "fr",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "J’ai perdu mon enfant", "lang": "fr",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "Je ne trouve plus mes parents", "lang": "fr",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "Un enfant seul près des toilettes", "lang": "fr",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "Une enfant non accompagnée", "lang": "fr",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "I lost my child near the prayer room", "lang": "en",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "I can’t find my parents", "lang": "en",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "An unaccompanied child at gate A01", "lang": "en",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "فقدت طفلي عند المصلّى", "lang": "ar",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "لم أعد أجد والديّ", "lang": "ar",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "طفل بمفرده في المطار", "lang": "ar",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "He perdido a mi hija", "lang": "es",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "No encuentro a mis padres", "lang": "es",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "Hay un niño solo", "lang": "es",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "تلف ليا ولدي", "lang": "ma",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "ما لقيتش واليديا", "lang": "ma",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "طفل بوحدو فالطواليط", "lang": "ma",
+    "expected": {"agent": "assistance", "intent": "lost_child", "assist": "lost_child", "flight_code": null, "poi": null},
+    "screen": "Consigne immédiate de prévenir le personnel sur place, avec le repère B01. Aucun trajet ni appel externe annoncé."
+  },
+  {
+    "question": "Où sont les toilettes ?", "lang": "fr",
+    "expected": {"agent": "poi", "intent": "toilet", "poi": "poi.wc"},
+    "screen": "Le guidage vers les toilettes s’ouvre avec la première direction."
+  },
+  {
+    "question": "Où se trouve la salle de prière ?", "lang": "fr",
+    "expected": {"agent": "poi", "intent": "prayer", "poi": "poi.prayer"},
+    "screen": "Le guidage vers la salle de prière s’ouvre avec la première direction."
+  },
+  {
+    "question": "Les toilettes puis la salle de prière", "lang": "fr",
+    "expected": {"agent": "poi", "intent": "service_choice", "poi": null, "choices": ["poi.wc", "poi.prayer"]},
+    "screen": "Deux destinations au choix, toilettes puis salle de prière. Le trajet attend le choix."
+  },
+  {
+    "question": "La salle de prière puis les toilettes", "lang": "fr",
+    "expected": {"agent": "poi", "intent": "service_choice", "poi": null, "choices": ["poi.prayer", "poi.wc"]},
+    "screen": "Deux destinations au choix, salle de prière puis toilettes. Le trajet attend le choix."
+  },
+  {
+    "question": "Where are the restrooms?", "lang": "en",
+    "expected": {"agent": "poi", "intent": "toilet", "poi": "poi.wc"},
+    "screen": "Le guidage vers les toilettes s’ouvre avec la première direction."
+  },
+  {
+    "question": "Where is the prayer room?", "lang": "en",
+    "expected": {"agent": "poi", "intent": "prayer", "poi": "poi.prayer"},
+    "screen": "Le guidage vers la salle de prière s’ouvre avec la première direction."
+  },
+  {
+    "question": "Toilets and prayer room", "lang": "en",
+    "expected": {"agent": "poi", "intent": "service_choice", "poi": null, "choices": ["poi.wc", "poi.prayer"]},
+    "screen": "Deux destinations au choix, toilettes puis salle de prière. Le trajet attend le choix."
+  },
+  {
+    "question": "Prayer room and restrooms", "lang": "en",
+    "expected": {"agent": "poi", "intent": "service_choice", "poi": null, "choices": ["poi.prayer", "poi.wc"]},
+    "screen": "Deux destinations au choix, salle de prière puis toilettes. Le trajet attend le choix."
+  },
+  {
+    "question": "أين دورات المياه؟", "lang": "ar",
+    "expected": {"agent": "poi", "intent": "toilet", "poi": "poi.wc"},
+    "screen": "Le guidage vers les toilettes s’ouvre avec la première direction."
+  },
+  {
+    "question": "أين المصلى؟", "lang": "ar",
+    "expected": {"agent": "poi", "intent": "prayer", "poi": "poi.prayer"},
+    "screen": "Le guidage vers la salle de prière s’ouvre avec la première direction."
+  },
+  {
+    "question": "المراحيض والمصلى", "lang": "ar",
+    "expected": {"agent": "poi", "intent": "service_choice", "poi": null, "choices": ["poi.wc", "poi.prayer"]},
+    "screen": "Deux destinations au choix, toilettes puis salle de prière. Le trajet attend le choix."
+  },
+  {
+    "question": "المصلى ودورات المياه", "lang": "ar",
+    "expected": {"agent": "poi", "intent": "service_choice", "poi": null, "choices": ["poi.prayer", "poi.wc"]},
+    "screen": "Deux destinations au choix, salle de prière puis toilettes. Le trajet attend le choix."
+  },
+  {
+    "question": "¿Dónde están los baños?", "lang": "es",
+    "expected": {"agent": "poi", "intent": "toilet", "poi": "poi.wc"},
+    "screen": "Le guidage vers les toilettes s’ouvre avec la première direction."
+  },
+  {
+    "question": "¿Dónde está la sala de oración?", "lang": "es",
+    "expected": {"agent": "poi", "intent": "prayer", "poi": "poi.prayer"},
+    "screen": "Le guidage vers la salle de prière s’ouvre avec la première direction."
+  },
+  {
+    "question": "Baños y sala de oración", "lang": "es",
+    "expected": {"agent": "poi", "intent": "service_choice", "poi": null, "choices": ["poi.wc", "poi.prayer"]},
+    "screen": "Deux destinations au choix, toilettes puis salle de prière. Le trajet attend le choix."
+  },
+  {
+    "question": "Sala de oración y baños", "lang": "es",
+    "expected": {"agent": "poi", "intent": "service_choice", "poi": null, "choices": ["poi.prayer", "poi.wc"]},
+    "screen": "Deux destinations au choix, salle de prière puis toilettes. Le trajet attend le choix."
+  },
+  {
+    "question": "فين الطواليط؟", "lang": "ma",
+    "expected": {"agent": "poi", "intent": "toilet", "poi": "poi.wc"},
+    "screen": "Le guidage vers les toilettes s’ouvre avec la première direction."
+  },
+  {
+    "question": "فين المصلى؟", "lang": "ma",
+    "expected": {"agent": "poi", "intent": "prayer", "poi": "poi.prayer"},
+    "screen": "Le guidage vers la salle de prière s’ouvre avec la première direction."
+  },
+  {
+    "question": "الطواليط والمصلى", "lang": "ma",
+    "expected": {"agent": "poi", "intent": "service_choice", "poi": null, "choices": ["poi.wc", "poi.prayer"]},
+    "screen": "Deux destinations au choix, toilettes puis salle de prière. Le trajet attend le choix."
+  },
+  {
+    "question": "المصلى والطواليط", "lang": "ma",
+    "expected": {"agent": "poi", "intent": "service_choice", "poi": null, "choices": ["poi.prayer", "poi.wc"]},
+    "screen": "Deux destinations au choix, salle de prière puis toilettes. Le trajet attend le choix."
+  },
+  {
+    "question": "Quel est le prochain vol ?", "lang": "fr",
+    "expected": {"agent": "flight", "intent": "next_flight", "flight_code": null, "poi": null, "departures": ["RX102", "RX103", "RX101"]},
+    "screen": "Le prochain embarquement annoncé est RX102 pour Paris à 15 h 36. Les trois vols sont proposés dans l’ordre des embarquements. Aucun trajet automatique."
+  },
+  {
+    "question": "Prochain vol pour Paris", "lang": "fr",
+    "expected": {"agent": "flight", "intent": "next_flight", "flight_code": null, "poi": null, "departures": ["RX102"]},
+    "screen": "Le prochain embarquement annoncé est RX102 pour Paris à 15 h 36. Seul RX102 est proposé. Aucun trajet automatique."
+  },
+  {
+    "question": "When is the next flight?", "lang": "en",
+    "expected": {"agent": "flight", "intent": "next_flight", "flight_code": null, "poi": null, "departures": ["RX102", "RX103", "RX101"]},
+    "screen": "Le prochain embarquement annoncé est RX102 pour Paris à 15 h 36. Les trois vols sont proposés dans l’ordre des embarquements. Aucun trajet automatique."
+  },
+  {
+    "question": "What’s the next flight to Paris?", "lang": "en",
+    "expected": {"agent": "flight", "intent": "next_flight", "flight_code": null, "poi": null, "departures": ["RX102"]},
+    "screen": "Le prochain embarquement annoncé est RX102 pour Paris à 15 h 36. Seul RX102 est proposé. Aucun trajet automatique."
+  },
+  {
+    "question": "ما هي الرحلة القادمة؟", "lang": "ar",
+    "expected": {"agent": "flight", "intent": "next_flight", "flight_code": null, "poi": null, "departures": ["RX102", "RX103", "RX101"]},
+    "screen": "Le prochain embarquement annoncé est RX102 pour Paris à 15 h 36. Les trois vols sont proposés dans l’ordre des embarquements. Aucun trajet automatique."
+  },
+  {
+    "question": "متى موعد الرحلة القادمة إلى باريس؟", "lang": "ar",
+    "expected": {"agent": "flight", "intent": "next_flight", "flight_code": null, "poi": null, "departures": ["RX102"]},
+    "screen": "Le prochain embarquement annoncé est RX102 pour Paris à 15 h 36. Seul RX102 est proposé. Aucun trajet automatique."
+  },
+  {
+    "question": "¿Cuál es el próximo vuelo?", "lang": "es",
+    "expected": {"agent": "flight", "intent": "next_flight", "flight_code": null, "poi": null, "departures": ["RX102", "RX103", "RX101"]},
+    "screen": "Le prochain embarquement annoncé est RX102 pour Paris à 15 h 36. Les trois vols sont proposés dans l’ordre des embarquements. Aucun trajet automatique."
+  },
+  {
+    "question": "¿Cuándo es el próximo vuelo a París?", "lang": "es",
+    "expected": {"agent": "flight", "intent": "next_flight", "flight_code": null, "poi": null, "departures": ["RX102"]},
+    "screen": "Le prochain embarquement annoncé est RX102 pour Paris à 15 h 36. Seul RX102 est proposé. Aucun trajet automatique."
+  },
+  {
+    "question": "شنو هي الرحلة الجاية؟", "lang": "ma",
+    "expected": {"agent": "flight", "intent": "next_flight", "flight_code": null, "poi": null, "departures": ["RX102", "RX103", "RX101"]},
+    "screen": "Le prochain embarquement annoncé est RX102 pour Paris à 15 h 36. Les trois vols sont proposés dans l’ordre des embarquements. Aucun trajet automatique."
+  },
+  {
+    "question": "فوقاش الطيارة الجاية لباريس؟", "lang": "ma",
+    "expected": {"agent": "flight", "intent": "next_flight", "flight_code": null, "poi": null, "departures": ["RX102"]},
+    "screen": "Le prochain embarquement annoncé est RX102 pour Paris à 15 h 36. Seul RX102 est proposé. Aucun trajet automatique."
+  },
+  {
+    "question": "Prochain vol pour Madrid", "lang": "fr",
+    "expected": {"agent": "flight", "intent": "unknown", "departures": [], "flight_code": null},
+    "screen": "La destination absente du programme est signalée sans suggérer un autre départ."
+  },
+  {
+    "question": "Vuelo ZZ999", "lang": "es",
+    "expected": {"agent": "flight", "intent": "unknown", "flight_code": null},
+    "screen": "Le numéro inconnu est signalé sans ouvrir de guidage."
+  },
+  {
+    "question": "I need a doctor at the toilets", "lang": "en",
+    "expected": {"agent": "assistance", "intent": "medical", "assist": "medical"},
+    "screen": "La consigne de contacter les secours sur place est prioritaire sur le guidage."
+  },
+  {
+    "question": "أحتاج إلى كرسي متحرك", "lang": "ar",
+    "expected": {"agent": "assistance", "intent": "accessibility", "assist": "staff"},
+    "screen": "Le voyageur est orienté vers un agent pour confirmer un accès adapté."
+  },
+  {
+    "question": "عافاك بغيت شي حد يعاوني", "lang": "ma",
+    "expected": {"agent": "assistance", "intent": "staff", "assist": "staff"},
+    "screen": "Invitation à demander de l’aide au personnel de la borne."
+  },
+  {
+    "question": "Prochain embarquement", "lang": "fr",
+    "expected": {"agent": "flight", "intent": "next_flight", "flight_code": null, "departures": ["RX102", "RX103", "RX101"]},
+    "screen": "Le vol RX102 est présenté en tête. Les trois départs sont sélectionnables."
+  }
+]

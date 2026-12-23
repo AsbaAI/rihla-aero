@@ -26,9 +26,20 @@ La caméra de couloir contribue à l’affluence. Seules les images envoyées av
 - Les deux moteurs estiment la présence après deux images positives. Une ligne verticale au milieu du cadre compte les franchissements de gauche à droite comme entrées et les autres comme sorties. Une bande de tolérance réduit les oscillations. Le rapprochement géométrique se limite à deux images successives. Une foule dense, une occlusion, une cadence basse ou une inversion de caméra peuvent fausser les compteurs.
 - Le serveur traite davantage d’images quand la zone est occupée. En veille, réduire la cadence allège l’analyse. Certaines caméras doivent néanmoins décoder les images intermédiaires. Les statistiques CPU du processus HTTP excluent les processus de capture et Tesseract.
 
+## Accueil des supporters après immobilisation
+
+1. Préparer le détecteur local YuNet avec `python preparer_visage.py` ou le lanceur `--accueil`. Le pilote vérifie le fichier déjà installé. Aucun téléchargement n’a lieu dans le traitement des images.
+2. Dans **Événements**, publier un match avec deux couleurs franches et distinctes et activer la détection du maillot pour ce match. Dans **Caméras**, affecter la source USB ou RTSP à la borne concernée. Cadrer une personne de face avec le buste entier visible. Informer les voyageurs du traitement local.
+3. Une fois la présence détectée, la borne peut reconnaître les couleurs sans demander au passager de présenter son maillot. Un seul visage frontal, centré et stable pendant quatre secondes est requis. L’analyse compare deux bandes situées sous le menton aux couleurs du match. Chaque bande doit correspondre à au moins 72 % à la même équipe, sur trois observations consécutives au minimum couvrant au moins 600 ms.
+4. Si le signal est exploitable, le flux `/v2/presence` de cette borne ajoute par exemple `"jersey_hint": {"event_id": "MATCH01", "side": "team"}`. L’autre équipe porte la valeur `opponent`. Le signal peut suivre le premier salut. Il disparaît dès une mesure négative ou au plus tard une seconde après la dernière détection confirmée. Un retrait du match, une désactivation de la fonction ou un changement d’équipe ou de couleur invalide immédiatement les anciens résultats. Le changement de score seul conserve la mesure.
+
+La comparaison estime une correspondance de couleurs. Un vêtement ordinaire peut avoir les mêmes couleurs qu’un maillot. Les écussons et les personnes ne sont pas identifiés. Le visiteur peut corriger la suggestion. Une prise de vue oblique, un torse trop bas dans le cadre, des rayures ou des teintes proches peuvent empêcher la détection. Les vêtements noirs, blancs, gris ou trop pâles ne déclenchent pas de suggestion. Une photographie peut tromper le détecteur de frontalité.
+
+Les images sont traitées dans le processus local du pilote, une à la fois, sans enregistrement. L’analyse facultative ne retarde pas le comptage pour attendre son résultat. Le serveur ne reçoit aucune image, géométrie de visage ou couleur mesurée de ce module. La suggestion ne rejoint ni les historiques de la console, ni les sessions, ni les codes de reprise. Une erreur de YuNet ou un modèle absent laisse l’accueil standard disponible. Les clips, le lecteur de billets et le couloir sont exclus de cette analyse automatique.
+
 ## Proposition de confort à partir d’un équipement
 
-**Désactivée par défaut.** Cette option peut déclencher une proposition de confort lorsqu’un équipement est visible. L’utilisateur reste libre d’accepter ou de refuser. Une personne peut transporter un équipement pour quelqu’un d’autre. Le logiciel ne déduit ni l’âge, ni le handicap, ni l’identité du passager. Le bouton d’accessibilité reste disponible indépendamment du modèle.
+**Désactivée par défaut.** Cette option peut déclencher une proposition de confort lorsqu’un équipement est visible. L’utilisateur reste libre d’accepter ou de refuser. Une personne peut transporter un équipement pour quelqu’un d’autre. Ce détecteur d’équipements ne déduit ni l’âge, ni le handicap, ni l’identité du passager. Le [test d’âge privé](age.md) est indépendant et se limite à un adulte volontaire. Le bouton d’accessibilité reste disponible indépendamment du modèle.
 
 1. L’exploitant fournit et valide un modèle local sur le matériel et le cadrage du site. Aucun poids de détection d’équipements n’est fourni, téléchargé ou entraîné par Rihla. Le modèle général de comptage ne remplace pas ce modèle dédié.
 2. Définir uniquement sur le serveur la variable `RIHLA_MOBILITY_ONNX` avec le chemin absolu du fichier local `.onnx`. Relancer le serveur puis sélectionner une caméra **USB** ou **RTSP** pour la présence à la borne. Sont exclus les caméras de couloir, les clips, les images du lecteur de billets et les prises de vue du navigateur.
@@ -55,7 +66,7 @@ Les compteurs de passage correspondent aux variations depuis la précédente ima
 
 ZXing-C++ lit les numéros de vol simples et extrait le transporteur et le numéro d’un BCBP mono-tronçon à champs fixes. Le lecteur ne vérifie ni l’authenticité du billet, ni la date, ni le droit d’embarquer. Les itinéraires multiples exigent une sélection manuelle. Un vol lu doit être confirmé et vérifié dans le programme. Le laboratoire utilise des vols fictifs.
 
-Installer la commande `tesseract` et ses données linguistiques `eng` pour l’OCR de secours. Après échec du code-barres, la borne peut utiliser une lecture OCR au maximum par seconde. Le texte transite en mémoire. Une lecture ambiguë requiert une saisie manuelle.
+Installer la commande `tesseract` et ses données linguistiques `eng` pour l’OCR de secours. Après échec du code-barres, la borne peut utiliser une lecture OCR au maximum par seconde. Deux lectures OCR concordantes à trois secondes d’écart au plus sont requises avant de proposer un vol. Un code optique valide garde la priorité. La capture vidéo poursuit la recherche si un numéro est absent du tableau. Le texte transite en mémoire. Une lecture ambiguë requiert une saisie manuelle.
 
 ## Vérification
 
@@ -64,6 +75,7 @@ Depuis la racine, après installation des dépendances de développement, lancer
 ```sh
 python -m unittest discover -s tests -p test_vision.py -v
 python -m unittest discover -s tests -p test_mobility.py -v
+python -m unittest discover -s tests -p test_jersey.py -v
 ```
 
 La suite décode les trois MP4 réencodés en JPEG de qualité 85, lit des QR et PDF417 synthétiques, teste l’OCR, le comptage, les erreurs de configuration et la reconnexion après coupure d’un serveur RTSP/H.264 synthétique sur la boucle locale. Elle génère aussi un petit graphe ONNX de test qui renvoie une boîte constante. Les essais nécessitant Tesseract, ONNX ou l’encodeur libx264 sont signalés comme ignorés si ces outils sont absents.

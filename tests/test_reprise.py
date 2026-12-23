@@ -12,7 +12,7 @@ from PIL import Image
 
 from services.main import app
 from services.terminal.runtime import lab
-from services.terminal.schemas import Settings
+from services.terminal.schemas import Match, Settings
 
 
 class Reprise(unittest.TestCase):
@@ -153,6 +153,44 @@ class Reprise(unittest.TestCase):
         )
         self.post("forget", code=code)
         self.assertTrue(all(s.pass_code != code for s in lab.sessions.values()))
+
+    def test_front_camera_optional_hints(self):
+        match = Match(team="Atlas", opponent="Rif", stadium="Stade", city="Casa",
+                      time="19 h", jersey=True, opponent_color="#0000FF")
+        lab.configure(Settings(match=match))
+        with (
+            patch.dict(os.environ, RIHLA_DEMO="1", RIHLA_AGE_DEMO="1"),
+            patch("services.vision.attention.verify"),
+            patch("services.vision.attention.cv.FaceDetectorYN"),
+            patch("services.vision.attention.Attention._detect",
+                  return_value=[((270, 65, 90, 90), True)]),
+            patch("services.vision.attention.monotonic") as clock,
+            patch("essai_age.MODEL") as model,
+            patch("essai_age.suggest_comfort", return_value=True) as suggest,
+        ):
+            model.is_file.return_value = True
+            self.image(self.sid, "age_opt_in=true", 409)
+            for demo, enable, accept, expected in (
+                ("0", "1", True, False), ("1", "0", True, False),
+                ("1", "1", False, False), ("1", "1", True, True),
+            ):
+                os.environ.update(RIHLA_DEMO=demo, RIHLA_AGE_DEMO=enable)
+                sid = self.open()
+                suggest.reset_mock()
+                for i in range(9):
+                    clock.return_value = i / 2
+                    event = self.image(sid, "attention=true&age_opt_in=" + str(accept).lower())
+                    if i < 8:
+                        suggest.assert_not_called()
+                        self.assertNotIn("jersey_hint", event)
+                        self.assertNotIn("comfort_hint", event)
+                self.assertEqual(event["jersey_hint"], {"event_id": "MATCH01", "side": "opponent"})
+                self.assertEqual(event.get("comfort_hint", False), expected)
+                self.assertEqual(suggest.call_count, int(expected))
+                self.assertEqual(lab.sessions[sid].engines, {"greeted": True})
+                self.assertIsNone(lab.sessions[sid].colors)
+                self.image(sid, "attention=true&age_opt_in=true", 409)
+                self.assertEqual(suggest.call_count, int(expected))
 
     def test_isolate_modes_reset_and_exercise(self):
         for mode in (

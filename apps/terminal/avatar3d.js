@@ -469,9 +469,7 @@ export function createAvatar(canvas) {
     const gap = now - last;
     const dt = Math.min(0.1, gap / 1000);
     if (!reduce.matches) frame = requestAnimationFrame(draw);
-    // La lecture du maillot garde la priorité sur le GPU, surtout en rendu logiciel.
-    const capturing = canvas.closest("dialog")?.querySelector(".jerseyPreview video");
-    const interval = capturing ? 200 : state === "idle" && !speaking ? 40 : 16;
+    const interval = state === "idle" && !speaking ? 40 : 16;
     if (gap < interval && !reduce.matches && last !== 0) return;
     // Une carte intégrée peut saturer au rendu Retina. Ajuster la résolution
     // après plusieurs images lentes, jamais à la suite d'un seul à-coup.

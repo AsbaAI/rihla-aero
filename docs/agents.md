@@ -8,6 +8,8 @@ Ouvrir la borne lancée avec `python start.py`. Essayer ces messages dans le cha
 
 | Demande | Résultat attendu |
 | --- | --- |
+| Quel est le prochain vol ? | `next_flight` donne les embarquements confirmés triés. La sélection initiale est libérée. |
+| Toilettes et salle de prière | `service_choice` propose les deux fiches dans l’ordre demandé, sans recours au modèle. |
 | Où se trouve ma porte pour Séoul ? | Identification de RX101. Le calculateur de trajet choisit ensuite la porte et la durée. |
 | Where is my gate? | Le vol déjà sélectionné est réutilisé. Sinon, la borne demande une destination ou un numéro. |
 | فين كاين المصلى؟ | Réponse arabe et proposition du lieu `poi.prayer`. |
@@ -17,11 +19,13 @@ Ouvrir la borne lancée avec `python start.py`. Essayer ces messages dans le cha
 | Quel stade pour le match ? | Affichage des informations saisies dans la console ou invitation à consulter le billet. |
 | Écris un poème sur Paris | Rappel du périmètre de l’aéroport. |
 
-Le module [router.py](../services/agents/router.py) repère la langue par caractères, mots et expressions. La langue sélectionnée sert de repli. Il accepte quelques formulations en darija et répond en arabe standard. Les textes de réponse se trouvent dans [catalog.py](../services/agents/catalog.py). Les cas médicaux et les enfants perdus sont prioritaires. Les cartes d’embarquement et les demandes de trajet passent par des circuits distincts.
+Le module [router.py](../services/agents/router.py) repère la langue par caractères, mots et expressions. La langue sélectionnée sert de repli. Le catalogue couvre le français, l’anglais, l’espagnol, l’arabe et la darija. Sélectionner explicitement la darija pour conserver ce registre. Les variantes régionales restent à valider. Les textes de réponse se trouvent dans [catalog.py](../services/agents/catalog.py). Les cas médicaux et les enfants perdus sont prioritaires. Les cartes d’embarquement et les demandes de trajet passent par des circuits distincts.
 
 L’appel `answer(text, lang, data, flight_code=None, llm=False)` retourne un message localisé, la langue, l’agent, l’intention et éventuellement un code de vol, un lieu ou une demande de relais humain. Cette fonction ne contacte aucun service de secours. Un code identifié ne prouve pas la validité d’un billet. La borne doit demander le trajet au calculateur et tenir compte d’un refus.
 
 Les règles peuvent manquer une formulation ou confondre des intentions. La protection principale repose sur des sorties fermées. Le visiteur ne choisit ni commande, ni fournisseur, ni outil. Les noms et les questions libres ne sont jamais repris tels quels dans les réponses. Un numéro de téléphone, une adresse électronique ou une mention de passeport déclenche un rappel de confidentialité dans les cas reconnus. Les libellés des événements proviennent de l’opérateur et nécessitent sa validation. Le service vocal du navigateur, si activé, suit son propre circuit de traitement.
+
+Les [scénarios de recette](../tests/fixtures/parcours.json) donnent la phrase, la langue, les champs attendus et l’écran à contrôler. Voir les [transitions de la borne](parcours.md) pour la différence entre un choix et un trajet confirmé.
 
 ## Injecter un programme de test dynamique
 

@@ -78,11 +78,16 @@ def presence_event(monitor: Presence, kiosk: Kiosk):
     with lab.lock:
         state = monitor.read(kiosk)
         event = {"kiosk": kiosk, "state": state}
-        if state == "present" and lab.settings.comfort:
+        if state == "present":
             sensor, source = lab.captures["kiosk"]
-            if (source.kiosk == kiosk and source.source in ("usb", "rtsp")
-                    and getattr(sensor, "comfort_hint", False) is True):
-                event["comfort_hint"] = True
+            if source.kiosk == kiosk and source.source in ("usb", "rtsp"):
+                if lab.settings.comfort and getattr(sensor, "comfort_hint", False) is True:
+                    event["comfort_hint"] = True
+                match = lab.settings.match
+                if match and match.jersey:
+                    hint = sensor.jersey_hint(match)
+                    if hint:
+                        event["jersey_hint"] = hint
         return event
 
 

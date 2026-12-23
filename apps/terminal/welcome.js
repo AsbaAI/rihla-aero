@@ -1,7 +1,7 @@
 import { api } from "./network.js";
 
 // Une seule requête à la fois. Aucun micro ni persistance sur le poste.
-export function watchFace({ session, outfit, progress, ready, error }) {
+export function watchFace({ session, outfit, ageOptIn, progress, ready, error }) {
   const video = document.createElement("video");
   const canvas = document.createElement("canvas");
   video.muted = video.playsInline = true;
@@ -44,7 +44,11 @@ export function watchFace({ session, outfit, progress, ready, error }) {
         const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
         if (closed) return;
         if (!jpeg) throw Error("JPEG");
-        const data = await api("vision/frame?attention=true&outfit=" + outfit, jpeg, id);
+        const data = await api(
+          "vision/frame?attention=true&outfit=" + outfit + (ageOptIn ? "&age_opt_in=true" : ""),
+          jpeg,
+          id,
+        );
         if (closed) return;
         if (data.ready) {
           stop();

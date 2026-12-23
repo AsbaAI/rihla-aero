@@ -121,6 +121,17 @@ const Fleet = (() => {
     return { agents, events: [event, ...state.events] };
   }
   // Instantané déterministe. Les commandes du bac à sable ne réécrivent pas l'historique.
+  const hours = [6, 4, 3, 2, 2, 4, 9, 23, 52, 65, 58, 72, 66, 45, 51, 78, 86, 74, 48, 62, 54, 33, 25, 14];
+  const week = [1, 0.83, 1.15, 0.96, 1.06, 0.81, 1.23];
+  function conversations(a, days, index, offset) {
+    // Le 30 juin est le jour 0. Une journée additionne les 24 mesures déjà
+    // arrondies, quel que soit le filtre de période ou de comparaison.
+    const age = offset + (days === 1 ? 0 : days - 1 - index);
+    const base = week[age % 7] * a.volume;
+    const hourly = (hour) =>
+      Math.round((hours[hour] / 1000) * base * (1 + 0.15 * Math.sin(hour * 3 + a.id + age)));
+    return days === 1 ? hourly(index) : hours.reduce((sum, _, hour) => sum + hourly(hour), 0);
+  }
   function report(scope, days) {
     const selected = scope.filter((a) => !a.locked);
     const n = days === 1 ? 24 : days,
@@ -134,17 +145,10 @@ const Fleet = (() => {
     for (const a of selected) {
       let count = 0;
       for (let i = 0; i < n; i++) {
-        const rate =
-          days === 1
-            ? [6, 4, 3, 2, 2, 4, 9, 23, 52, 65, 58, 72, 66, 45, 51, 78, 86, 74, 48, 62, 54, 33, 25, 14][
-                i
-              ] / 1000
-            : [1, 0.83, 1.15, 0.96, 1.06, 0.81, 1.23][i % 7];
-        const base = rate * a.volume;
-        const now = Math.round(base * (1 + 0.15 * Math.sin(i * 3 + a.id)));
+        const now = conversations(a, days, i, 0);
         series[i] += now;
         count += now;
-        before[i] += Math.round(base * (0.88 + 0.24 * Math.cos(i * 2 + a.id * 0.4)));
+        before[i] += conversations(a, days, i, days);
       }
       volumes[a.id] = count;
       total += count;

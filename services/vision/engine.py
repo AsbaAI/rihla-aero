@@ -59,6 +59,7 @@ class Engine:
                 self._detector = Motion()
             self.line = Line()
             self.next_ocr = 0
+            self.ocr_candidate = None
             self.streak = 0
             self.last = 0
 
@@ -82,12 +83,23 @@ class Engine:
                 if enable_ocr:
                     self.next_ocr = now + 1
                 code, method = read_ticket(gray, ocr=enable_ocr)
+                # Une trame de transition peut ressembler à un numéro de vol.
+                # Deux lectures OCR concordantes sont requises. Un vrai code
+                # optique reste immédiatement prioritaire, y compris un ticket.
+                if method == "ocr" and code:
+                    prior = self.ocr_candidate
+                    self.ocr_candidate = (code, now)
+                    if not prior or prior[0] != code or now - prior[1] > 3:
+                        code = None
+                elif enable_ocr or method:
+                    self.ocr_candidate = None
                 return {
                     "present": False, "busy": False, "count": 0, "entries": 0,
                     "exits": 0, "model": "ticket",
                     "flight_code": None if method == "match" else code,
                     **({"match_id": code} if method == "match" else {}),
                 }
+            self.ocr_candidate = None
             if now - self.last > 2.5:
                 self.line = Line()
                 self.streak = 0

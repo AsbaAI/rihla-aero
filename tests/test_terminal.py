@@ -124,6 +124,13 @@ class Terminal(unittest.TestCase):
         self.settings(alert="off")
         self.post("resume", 404, kiosk="B02", code=code)
 
+    def test_touch_urgent_help_retires_route(self):
+        for kind in ("lost_child", "medical"):
+            self.route()
+            result = self.post("assist", session_id=self.sid, kind=kind)
+            self.assertFalse(result["delivered"])
+            self.post("transfer", 409, session_id=self.sid, remember=True)
+
     def test_assist_and_ack(self):
         with patch("services.terminal.api.feed", side_effect=AssertionError("no network")):
             r = self.post("ask", session_id=self.sid, text="Je ne trouve plus mon enfant")

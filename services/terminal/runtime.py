@@ -246,6 +246,9 @@ class Lab:
     def request_help(self, req):
         with self.lock:
             s = self.get(req.session_id)
+            # Le bouton tactile suit la même règle que l’aide demandée par écrit.
+            if req.kind in ("lost_child", "medical"):
+                s.flight_code = s.flight_id = s.poi = s.route_memo = None
             ref = s.assist.get(req.kind)
             if ref not in self.requests:
                 if len(self.requests) >= 100:
@@ -330,6 +333,7 @@ class Lab:
                     idle_fps=cfg.idle_fps,
                     active_fps=cfg.active_fps,
                 )
+                cap.configure_jersey(cfg.match)
                 with self.lock:
                     self.captures[role] = (cap, req)
                 cap.start()
@@ -351,6 +355,10 @@ class Lab:
                 previous = self.settings
                 self.settings = cfg
                 self.revision += 1
+                if "kiosk" in self.captures:
+                    self.captures["kiosk"][0].configure_jersey(
+                        cfg.match if cfg.vision and cfg.alert == "off" else None
+                    )
                 if cfg.alert != previous.alert:
                     self.sessions.clear()
                     self.passes.clear()

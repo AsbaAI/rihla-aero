@@ -97,6 +97,31 @@ class TestPresenceEvents(unittest.IsolatedAsyncioTestCase):
 
 
 class TestScan(unittest.TestCase):
+    def test_partial_text_never_supersedes_a_barcode(self):
+        frame = np.zeros((360, 640, 3), np.uint8)
+        engine = Engine()
+        with (
+            patch("services.vision.engine.monotonic") as clock,
+            patch("services.vision.engine.read_ticket") as read,
+        ):
+            for now, code, method, expected in (
+                (1, "ZZ9", "ocr", None),
+                (1.1, "RX102", "barcode", "RX102"),
+                (2, "ZZ9", "ocr", None),
+                (3, "RX103", "ocr", None),
+                (3.2, None, None, None),
+                (4, "RX103", "ocr", "RX103"),
+                (8, "RX103", "ocr", None),
+                (9, None, None, None),
+                (10, "RX103", "ocr", None),
+            ):
+                clock.return_value = now
+                read.return_value = (code, method)
+                self.assertEqual(engine.process(frame, scan=True)["flight_code"], expected)
+            engine.reset()
+            clock.return_value = 11
+            self.assertIsNone(engine.process(frame, scan=True)["flight_code"])
+
     def test_ticket_processing_skips_detector_and_preserves_ocr_delay(self):
         frame = np.zeros((360, 640, 3), np.uint8)
         with patch("services.vision.engine.Yolo") as yolo, \

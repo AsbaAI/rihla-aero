@@ -65,6 +65,24 @@ COPY = {
         "ما رقم الرحلة أو مدينة الوصول؟",
         "¿Cuál es tu número de vuelo o tu ciudad de destino?",
         "شنو هو رقم الرحلة ديالك ولا المدينة اللي غادي ليها؟"),
+    "next_flight": (
+        "Le prochain embarquement confirmé est celui du vol {number} pour {city}, à {time}. Choisissez votre vol pour afficher le trajet.",
+        "The next confirmed boarding is flight {number} to {city} at {time}. Select your flight for directions.",
+        "أقرب موعد صعود مؤكد هو للرحلة {number} إلى {city} في {time}. اختاروا رحلتكم لعرض المسار.",
+        "El próximo embarque confirmado es el del vuelo {number} a {city} a las {time}. Elige tu vuelo para ver la ruta.",
+        "أقرب موعد مؤكّد باش تطلع للطيارة هو ديال الرحلة {number} لـ {city} فـ {time}. اختار الرحلة ديالك باش تشوف الطريق."),
+    "boarding_tie": (
+        "Plusieurs embarquements sont prévus à {time}. Choisissez votre vol pour voir le trajet.",
+        "Several flights share the next boarding time of {time}. Select your flight number.",
+        "يبدأ الصعود لعدة رحلات في {time}. اختاروا رقم رحلتكم.",
+        "El embarque de varios vuelos comienza a las {time}. Elige tu número de vuelo.",
+        "كاينين كثر من رحلة عندهم نفس الوقت ديال الصعود فـ {time}. اختار رقم الرحلة ديالك."),
+    "service_choice": (
+        "Je peux vous guider vers les toilettes et la salle de prière. Par quel lieu souhaitez-vous commencer ?",
+        "I can show you the restrooms and the prayer room. Where would you like to go first?",
+        "يمكنني إرشادكم إلى دورات المياه والمصلّى. إلى أين تودّون الذهاب أولاً؟",
+        "Puedo indicarte cómo llegar a los baños y a la sala de oración. ¿Adónde quieres ir primero?",
+        "نقدر نورّيك الطريق للطواليط وللمصلّى. فين بغيتي تمشي اللّول؟"),
     "scan_ticket": (
         "Confirmez le démarrage du scanner, puis présentez le code de votre billet.",
         "Confirm to start the scanner, then show the code on your boarding pass.",

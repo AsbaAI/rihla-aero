@@ -7,7 +7,7 @@ import { api } from "./network.js";
 import { renderMap } from "./map.js";
 import { playFilm } from "./film.js";
 import { openVideo } from "./scan.js";
-import { openMatch } from "./match.js";
+import { openMatch, jerseyGreeting } from "./match.js";
 import { scene, watchPresence } from "./scene.js";
 import { watchFace } from "./welcome.js";
 
@@ -26,6 +26,17 @@ const time = (value) => {
     hourCycle: "h23",
   }).format(new Date(value));
 };
+function boardingTime(value) {
+  if (state.source !== "fids") return time(value);
+  const date = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Casablanca",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+  const day = date.format(new Date(value));
+  return (day !== date.format(new Date(state.clock)) ? day + " " : "") + time(value);
+}
 const mins = (n) => n + " " + t("min");
 function byCode(code) {
   const matches = state?.flights.filter((f) => f.code === code);
@@ -54,7 +65,8 @@ let timeout,
   stopFilm,
   currentView = "map",
   tourVersion = 0,
-  dialogVersion = 0;
+  dialogVersion = 0,
+  boardingOptions;
 let audio = false,
   speech,
   listening = false,
@@ -72,6 +84,69 @@ const cue = createGuideCue({
   canSpeak: () => !playback && !utterance && !listening,
 });
 let interaction = 0;
+let jerseyHint = null,
+  fanTimer,
+  correctedSide = null;
+function jerseyKey(snapshot) {
+  const m = snapshot?.match;
+  return snapshot?.vision && m?.jersey
+    ? JSON.stringify([m.event_id, m.team, m.team_color, m.opponent, m.opponent_color])
+    : null;
+}
+function hideFan() {
+  clearTimeout(fanTimer);
+  show("fanWelcome");
+}
+function forgetFan() {
+  hideFan();
+  jerseyHint = null;
+  correctedSide = null;
+}
+function receiveJersey(hint, cameraGreeting = false) {
+  if (
+    !jerseyKey(state) ||
+    hint?.event_id !== state.match.event_id ||
+    !["team", "opponent"].includes(hint.side) ||
+    jerseyHint ||
+    correctedSide ||
+    state.alert ||
+    document.hidden ||
+    plan ||
+    stopWelcome ||
+    (modal.open && !supporter) ||
+    (sid && !cameraGreeting && !supporter) ||
+    $("question").value ||
+    listening
+  )
+    return;
+  jerseyHint = { event_id: hint.event_id, side: hint.side };
+  if (supporter) return supporter.update(state, jerseyHint);
+  if (!cameraGreeting && !comfortEligible) return;
+  const end = performance.now() + 9500;
+  function announce() {
+    if (
+      !jerseyHint ||
+      plan ||
+      document.hidden ||
+      modal.open ||
+      listening ||
+      !$("comfortOffer").hidden ||
+      $("question").value ||
+      performance.now() > end
+    )
+      return;
+    if (document.body.hasAttribute("data-arrival") || playback || utterance) {
+      fanTimer = setTimeout(announce, 180);
+      return;
+    }
+    const result = jerseyGreeting(state.match, jerseyHint.side, t);
+    show("reply");
+    show("fanWelcome", result.message);
+    robot.act(result.pose);
+    say(result.message, null, "", result.fallback);
+  }
+  announce();
+}
 let gesturePanel,
   slowVoice = false,
   invitations = 0,
@@ -89,7 +164,6 @@ const originalLines = {
 };
 const fixedLines = {
   matchScan: ["fr"],
-  matchIntro: ["fr"],
   late: ["fr"],
   preferences: ["fr"],
   qrVoice: ["fr"],
@@ -259,6 +333,7 @@ function dismiss() {
     modal.classList.remove("scanMode");
   }
   dialogVersion++;
+  boardingOptions = null;
   stopCamera?.();
   stopCamera = null;
   supporter?.close();
@@ -333,6 +408,7 @@ function clearPlan() {
     $(id).replaceChildren();
 }
 function reset() {
+  forgetFan();
   comfortEligible = false;
   endSalute();
   commerce.reset();
@@ -430,11 +506,16 @@ function renderStatus() {
   $("clips").disabled = !state.vision;
   $("sport").disabled = false;
   $("sport").hidden = !state.match;
+  show("cameraNotice", jerseyKey(state) && state.jersey_camera ? t("cameraNotice") : "");
   $("mic").hidden = $("sound").hidden = !state.voice;
   $("tryWelcome").disabled = !!state.alert;
   $("services").disabled = !state.pois?.length;
   show("ad", !timeout && !sid && !modal.open && !state.present && !state.alert ? state.ad : "");
-  const version = JSON.stringify([state.source, state.flights]);
+  const version = JSON.stringify([
+    state.source,
+    state.flights,
+    state.source === "fids" && time(state.clock).slice(0, 2),
+  ]);
   if (version === lastVersion) return;
   lastVersion = version;
   const list = $("flights");
@@ -445,7 +526,10 @@ function renderStatus() {
   }
   const counts = new Map();
   for (const f of state.flights) counts.set(f.code, (counts.get(f.code) || 0) + 1);
-  for (const f of state.flights) {
+  const ordered = [...state.flights].sort(
+    (a, b) => Date.parse(a.boarding_at) - Date.parse(b.boarding_at) || a.code.localeCompare(b.code),
+  );
+  for (const f of ordered) {
     const btn = element("button", undefined, "flight");
     btn.dataset.flight = f.code;
     const dest = element("span");
@@ -456,7 +540,7 @@ function renderStatus() {
       : f.gate_id.slice(5);
     btn.append(
       dest,
-      element("bdi", time(f.boarding_at)),
+      element("bdi", boardingTime(f.boarding_at)),
       element("bdi", status, "gate"),
       icon(element("i"), "go"),
     );
@@ -486,7 +570,11 @@ async function update() {
       setAudio(false);
     }
     if (gesturePanel && (!next.vision || !next.gestures)) dismiss();
-    if (supporter && !supporter.update(next)) dismiss();
+    if (jerseyKey(prev) !== jerseyKey(next) || (prev?.jersey_camera && !next.jersey_camera)) {
+      if (!$("fanWelcome").hidden) cancelVoice();
+      forgetFan();
+    }
+    if (supporter && !supporter.update(next, jerseyHint)) dismiss();
     if (
       (stopCamera || (!supporter && modal.classList.contains("scanMode"))) &&
       (!next.vision || (prev?.scan && !next.scan))
@@ -502,7 +590,16 @@ async function update() {
         next.source !== prev.source ||
         JSON.stringify(next.flights) !== JSON.stringify(prev.flights));
     renderStatus();
-    if (plan && changed) navigate(choice, selection(), true);
+    if (
+      boardingOptions &&
+      (!currentBoardings(boardingOptions) ||
+        next.source !== prev?.source ||
+        JSON.stringify(next.flights) !== JSON.stringify(prev?.flights))
+    ) {
+      dismiss();
+      respond(t("boardChanged"));
+    }
+    if (plan && changed) refreshGuide();
   } catch {
     if (state) {
       state = null;
@@ -726,6 +823,20 @@ function renderGuide(preferred, announceCoupon = false) {
     size: state.arrow_size,
   });
 }
+function refreshGuide() {
+  clearTimeout(refresh);
+  if (!plan) return;
+  if ($("send").disabled || modal.open) {
+    // Ne pas laisser une carte périmée derrière une demande prioritaire.
+    if (choice?.flight_code && !currentBoardings([plan.departure])) {
+      clearPlan();
+      choice = null;
+      show("error", t("boardChanged"), true);
+    } else refresh = setTimeout(refreshGuide, 500);
+    return;
+  }
+  navigate(choice, selection(), true);
+}
 async function navigate(target, activity, automatic = false) {
   const ticket = ++turn;
   stopSpeech();
@@ -790,6 +901,7 @@ async function navigate(target, activity, automatic = false) {
     }
     orientPlan(p, state.orientation || 0);
     plan = p;
+    if (target.flight_code) plan.departure = flight;
     choice = target;
     // À trajet inchangé, ne pas relancer la vidéo à chaque actualisation périodique.
     const samePath = automatic && priorGate === p.gate_id && priorVideo === p.video?.url;
@@ -818,7 +930,7 @@ async function navigate(target, activity, automatic = false) {
     } else if (withdrawn || (urgent && priorTiming !== p.timing)) {
       speakGuide();
     }
-    refresh = setTimeout(() => navigate(choice, selection(), true), refreshIn);
+    refresh = setTimeout(refreshGuide, refreshIn);
   } catch (e) {
     if (ticket !== turn) return;
     clearPlan();
@@ -826,23 +938,76 @@ async function navigate(target, activity, automatic = false) {
     problem(e, "blocked");
   }
 }
+function currentBoardings(options) {
+  return options.every((f) => {
+    const current = byCode(f.code);
+    return (
+      usable(current) && ["id", "city", "boarding_at", "gate_id"].every((k) => current[k] === f[k])
+    );
+  });
+}
+function askDestination(answer) {
+  clearPlan();
+  choice = null;
+  show("reply");
+  const options = answer.departure_options;
+  if (options && !currentBoardings(options)) return respond(t("boardChanged"));
+  dialog(options ? "nextBoarding" : "services");
+  content.append(element("p", answer.message));
+  if (options) {
+    boardingOptions = options;
+    for (const f of options) {
+      const label = [boardingTime(f.boarding_at), f.code, t(f.city), f.gate_id.slice(5)].join(
+        "  ·  ",
+      );
+      const row = action(label, () => navigate({ flight_code: f.code, flight_id: f.id }));
+      row.dataset.boarding = f.code;
+      row.dir = "ltr";
+    }
+  } else {
+    for (const id of answer.choices) {
+      action(service(id), () => navigate({ poi: id })).dataset.service = id;
+    }
+  }
+  say(answer.message);
+}
 function assist(kind, message) {
-  dialog("help");
-  if (message) content.append(element("p", message));
-  content.append(element("p", t("assist")));
+  // L’aide doit pouvoir interrompre une recherche ou un trajet en cours.
+  ++turn;
+  $("send").disabled = false;
+  show("reply");
+  $("comfortOffer").hidden = true;
+  dialog(kind || "help");
+  const location = t("kiosk") + " " + kiosk;
+  content.append(element("strong", location, "helpKiosk"));
+  if (message) {
+    content.append(element("p", message));
+    say(message);
+  } else {
+    content.append(element("p", t("assist")));
+    say(location + ". " + t("assist"));
+  }
   for (const item of kind ? [kind] : ["lost_child", "medical", "staff"]) {
-    action(t(item), async (e) => {
+    action(t(kind ? "helpTest" : item), async (e) => {
       const version = dialogVersion;
-      e.currentTarget.disabled = true;
+      const button = e.currentTarget;
+      if (item === "lost_child" || item === "medical") {
+        clearPlan();
+        choice = null;
+      }
+      button.disabled = true;
       try {
         const out = await request("assist", { kind: item });
         if (version !== dialogVersion) return;
         content.replaceChildren(
+          element("strong", location, "helpKiosk"),
           element("p", t("sent") + " · " + out.reference),
           element("p", t("notSent"), "warning"),
-          element("p", t("assist")),
+          element("p", message || t("assist")),
         );
+        say(t("notSent") + " " + (message || t("assist")));
       } catch (err) {
+        button.disabled = false;
         if (version === dialogVersion) problem(err);
       }
     });
@@ -920,7 +1085,9 @@ async function ask(text) {
       return;
     }
     if (answer.intent === "step_free" && plan) return navigate(choice, selection());
+    if (answer.choices?.length || answer.departure_options?.length) return askDestination(answer);
     if (answer.assist) {
+      choice = null;
       clearPlan();
       assist(answer.assist, answer.message);
       return;
@@ -1099,10 +1266,10 @@ $("comfortNo").onclick = () => {
   $("comfortOffer").hidden = true;
   stopSpeech();
 };
-function suggestComfort() {
+function suggestComfort(cameraGreeting = false) {
   if (
     !state?.comfort ||
-    sid ||
+    (sid && !cameraGreeting) ||
     plan ||
     assistanceEnabled() ||
     modal.open ||
@@ -1112,11 +1279,12 @@ function suggestComfort() {
     $("question").value
   )
     return;
-  if (playback) {
-    comfortTimer = setTimeout(suggestComfort, 250);
+  if (playback || utterance) {
+    comfortTimer = setTimeout(() => suggestComfort(cameraGreeting), 250);
     return;
   }
   comfortEligible = false;
+  hideFan();
   $("comfortOffer").hidden = false;
   robot.act("present");
   say(t("comfortText"), "comfort");
@@ -1178,6 +1346,12 @@ function showMatch(scanned = false) {
   robot.act("present");
   supporter = openMatch({
     state,
+    jerseyHint,
+    correctedSide,
+    onCorrection: (side) => {
+      forgetFan();
+      correctedSide = side;
+    },
     scanned,
     t,
     element,
@@ -1220,6 +1394,8 @@ $("welcomeCam").onclick = () => {
   }
   content.append(element("p", t("privacyCam")));
   const speak = state.voice && option("camAudio", "voiceCam", true);
+  if (jerseyKey(state)) content.append(element("p", t("compareColours")));
+  const age = state.age_demo && option("camAge", "ageOptIn");
   const colors = option("camOutfit", "outfit");
   action(
     t("startCam"),
@@ -1236,6 +1412,7 @@ $("welcomeCam").onclick = () => {
       stopWelcome = watchFace({
         session,
         outfit: colors.checked,
+        ageOptIn: age?.checked,
         progress: ({ state: pose, elapsed_ms }) => {
           $("hold").value = elapsed_ms;
           $("attentionState").textContent =
@@ -1243,7 +1420,7 @@ $("welcomeCam").onclick = () => {
               ? t("faceHold") + " · " + Math.floor(elapsed_ms / 1000) + " / 4 s"
               : t(pose === "multiple" ? "faceMany" : "faceWait");
         },
-        ready: ({ hint, outfit }) => {
+        ready: ({ hint, outfit, comfort_hint, jersey_hint }) => {
           finishWelcome();
           if (!sid || !state?.attention || document.hidden || modal.open || state.alert)
             return reset();
@@ -1254,6 +1431,9 @@ $("welcomeCam").onclick = () => {
           $("resume").classList.toggle("suggest", hint);
           show("reply", t(hint ? "suggest" : "greet"));
           say(t(hint ? "suggest" : "greet"), hint ? null : "greet");
+          if ((age?.checked && comfort_hint) || state.offer_comfort) {
+            comfortTimer = setTimeout(() => suggestComfort(true), 4600);
+          } else if (jersey_hint && !hint) receiveJersey(jersey_hint, true);
         },
         error: (err) => {
           reset();
@@ -1421,7 +1601,8 @@ function confirmTicket(code) {
     return;
   }
   const confirm = () => navigate({ flight_code: code, flight_id: flight.id });
-  const description = [code, t(flight.city), time(flight.boarding_at)].join(" · ");
+  boardingOptions = [flight];
+  const description = [code, t(flight.city), boardingTime(flight.boarding_at)].join(" · ");
   content.append(element("h2", description));
   action(t("yes"), confirm, "major");
   action(t("no"), dismiss, "minor");
@@ -1607,6 +1788,7 @@ document.addEventListener("visibilitychange", () => {
 });
 // Le tactile et le clavier gardent la priorité sur un accueil en attente.
 function manual(e) {
+  hideFan();
   interaction++;
   comfortEligible = false;
   endSalute();
@@ -1693,5 +1875,5 @@ document.addEventListener("fullscreenchange", () => {
   $("full").setAttribute("aria-label", title);
   $("full").title = title;
 });
-update().then(() => watchPresence(kiosk, welcome, reset, proposeComfort));
+update().then(() => watchPresence(kiosk, welcome, reset, proposeComfort, receiveJersey));
 robot.act("wave");

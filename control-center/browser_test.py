@@ -69,7 +69,20 @@ with sync_playwright() as p:
     q('#apply').click()
     q('#org').select_option("Rihla")
     expect(q('#plot')).to_contain_text("Aucune télémétrie")
+    q('#plot').click()
+    expect(q('#cursor')).to_be_hidden()
+    expect(q('#reading')).to_have_text("")
+    assert not errors, errors
     q('#org').select_option("")
+    expect(q('#cursor')).to_be_visible()
+    q('#plot').click(position={"x": 45, "y": 80})
+    expect(q('#cursor')).to_have_value("0")
+    total = q("#metrics article strong").first.inner_text()
+    for period in (7, 30):
+        q('[data-days="' + str(period) + '"]').click()
+        q('#cursor').press("End")
+        expect(q('#reading')).to_contain_text("30/06 · " + total)
+    q('[data-days="1"]').click()
     q('#toast').wait_for(state="hidden",timeout=5500)
     for width in [1024, 768, 390, 360]:
         page.set_viewport_size({"width":width,"height":850})

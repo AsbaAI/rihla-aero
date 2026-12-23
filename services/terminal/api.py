@@ -132,12 +132,28 @@ def face_available():
     return True
 
 
+def _age_demo(settings):
+    if not (os.getenv("RIHLA_DEMO") == "1" and os.getenv("RIHLA_AGE_DEMO") == "1"
+            and settings.vision and settings.comfort and settings.alert == "off"):
+        return False
+    from essai_age import MODEL
+    return MODEL.is_file()
+
+
 @router.get("/status")
 def status(request: Request, kiosk: Kiosk = "B01"):
     source, data = feed() if lab.settings.alert == "off" else ("simulation", DEMO)
     c = lab.settings
     # Même mesure stabilisée que le réveil diffusé par /presence.
     monitor = getattr(request.app.state, "presence", None)
+    with lab.lock:
+        source_camera = lab.captures.get("kiosk")
+        jersey_camera = bool(
+            c.vision and c.match and c.match.jersey and c.alert == "off"
+            and source_camera and source_camera[1].kiosk == kiosk
+            and source_camera[1].source in ("usb", "rtsp")
+            and source_camera[0].status()["status"] == "running"
+        )
     flights = display_flights(data)
     advertising = c.ad and (
         not c.ad_flight
@@ -160,6 +176,8 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "presence_ms": c.presence_ms,
         "vision": c.vision,
         "attention": c.vision and face_available(),
+        "jersey_camera": jersey_camera,
+        "age_demo": _age_demo(c) and face_available(),
         "voice": c.voice,
         "voice_style": c.voice_style,
         "voice_rate": c.voice_rate,
@@ -295,6 +313,12 @@ def ask(req: Ask):
             context["lost_flight"] = True
         llm = policy(c.model_dump()) if c.llm else False
         result = answer(req.text, req.lang, {**data, **context}, selected, llm)
+        if result.get("departures"):
+            # Figer la liste proposée. Un numéro seul peut changer de vol.
+            by_code = {f["code"]: f for f in display_flights(data)}
+            result["departure_options"] = [
+                by_code[code] for code in result["departures"]
+            ]
     with lab.lock:
         running()
         s = lab.get(req.session_id)
@@ -307,7 +331,7 @@ def ask(req: Ask):
             and (
                 result["assist"]
                 or result["poi"]
-                or result["intent"] == "already_here"
+                or result["intent"] in ("already_here", "service_choice")
                 or (previous[0] and selected is None)
                 or (
                     result["agent"] == "flight"
@@ -378,18 +402,26 @@ def scan_code(req: TicketCode) -> dict[str, str | None]:
         return {"flight_code": candidate}
 
 
-def _attention(s, sid, epoch, raw, outfit):
+def _attention(s, sid, epoch, raw, outfit, age_opt_in=False):
     import cv2
 
     from services.vision.attention import Attention
     from services.vision.engine import decode_jpeg
     from services.vision.outfit import consensus, signature
+    from services.vision.jersey import JerseyObservation
 
     with lab.lock:
         running()
         if s.flight_code or s.poi or s.pass_code or s.engines.get("greeted"):
             raise HTTPException(409, "ACTIVE_SESSION")
         tracker = s.engines.get("attention")
+        match = lab.settings.match
+        revision = lab.revision
+        jersey = s.engines.pop("jersey", None)
+        if not (match and match.jersey):
+            jersey = None
+        elif not jersey or jersey.colours != match:
+            jersey = JerseyObservation(match)
         samples = list(s.engines.get("swatches", ())) if outfit else []
     if tracker is None:
         try:
@@ -404,6 +436,11 @@ def _attention(s, sid, epoch, raw, outfit):
         elif outfit:
             samples = [*samples[-2:], signature(frame, tracker.face_box)]
         colors = consensus(samples) if event["ready"] and outfit else None
+        side = jersey.compare(frame, tracker.face_box, event, event["elapsed_ms"] / 1000) if jersey else None
+        comfort = False
+        if event["ready"] and age_opt_in and _age_demo(lab.settings):
+            from essai_age import suggest_comfort
+            comfort = suggest_comfort(frame, tracker.face_box)
     except (ValueError, OverflowError, cv2.error):
         tracker.reset()
         with lab.lock:
@@ -417,6 +454,11 @@ def _attention(s, sid, epoch, raw, outfit):
         lab.count("attention_frames")
         hint = False
         if event["ready"]:
+            if lab.revision == revision:
+                if side:
+                    event["jersey_hint"] = {"event_id": match.event_id, "side": side}
+                if comfort and _age_demo(lab.settings):
+                    event["comfort_hint"] = True
             # Fin de capture. Éliminer modèle, géométrie et échantillons.
             s.engines.pop("attention", None)
             s.engines.pop("swatches", None)
@@ -427,12 +469,14 @@ def _attention(s, sid, epoch, raw, outfit):
                 hint = lab.hint(colors)
             lab.count("greetings")
         else:
+            if jersey and lab.revision == revision:
+                s.engines["jersey"] = jersey
             s.engines["attention"] = tracker
             s.engines["swatches"] = samples
         return {**event, "hint": hint, "outfit": bool(s.colors)}
 
 
-def _analyse(sid, role, scan, raw, attention=False, outfit=False):
+def _analyse(sid, role, scan, raw, attention=False, outfit=False, age_opt_in=False):
     from services.vision import Engine
 
     s = lab.get(sid, touch=False)
@@ -445,12 +489,12 @@ def _analyse(sid, role, scan, raw, attention=False, outfit=False):
             running()
             if not cfg.vision or (scan and (not cfg.scan or role != "kiosk")):
                 raise HTTPException(409, "DISABLED")
-            if (attention and (scan or role != "kiosk")) or (outfit and not attention):
+            if (attention and (scan or role != "kiosk")) or ((outfit or age_opt_in) and not attention):
                 raise HTTPException(409, "FRAME_MODE")
             engine = s.engines.get(role)
         begin = time.monotonic()
         if attention:
-            event = _attention(s, sid, epoch, raw, outfit)
+            event = _attention(s, sid, epoch, raw, outfit, age_opt_in)
             with lab.lock:
                 lab.delays.append((time.monotonic() - begin) * 1000)
             return event
@@ -489,6 +533,7 @@ async def video(
     x_session_id: str | None = Header(None),
     attention: bool = False,
     outfit: bool = False,
+    age_opt_in: bool = False,
 ):
     sid = x_session_id
     if not sid:
@@ -502,7 +547,7 @@ async def video(
             raise HTTPException(413, "FRAME_SIZE")
         raw.extend(part)
     return await run_in_threadpool(
-        _analyse, sid, role, scan, bytes(raw), attention, outfit
+        _analyse, sid, role, scan, bytes(raw), attention, outfit, age_opt_in
     )
 
 

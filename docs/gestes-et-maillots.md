@@ -1,16 +1,21 @@
 # Maillots et choix par geste
 
-Deux fonctions locales utilisent la caméra frontale de la borne. Elles demandent une autorisation à chaque essai, y compris si le navigateur a déjà accordé l’accès au périphérique. Elles n’activent pas le micro. Elles s’arrêtent après un choix, à l’annulation ou au plus tard après 15 secondes. Le traitement des images a lieu dans le navigateur. Le lecteur de billets a son propre circuit de traitement sur le serveur local.
+La borne peut saluer les couleurs d’une équipe pendant l’accueil. Le dialogue **Match du jour** affiche les équipes et le score, même sans caméra. Le lecteur de tickets et le choix par geste fonctionnent séparément.
 
-## Ticket de match
+## Match et couleurs à l’accueil
 
-1. Dans **Événements**, publier un match avec deux couleurs principales bien distinctes. Activer **Proposer de montrer son maillot** et la vision. Télécharger le QR d’essai.
-2. Présenter au scanner le ticket du match publié, sans scanner de carte d’embarquement. En mode lecteur USB, présenter le code `RIHLA:MATCH:<identifiant>`. On peut également ouvrir **Match du jour**.
-3. Rihla salue les supporters. Pour essayer la détection, choisir **Autoriser la caméra pour mon maillot** et cadrer le tissu dans le rectangle central. La borne compare automatiquement les couleurs. L’équipe proposée et les encouragements s’affichent ensemble.
-4. Le voyageur peut immédiatement corriger en touchant l’autre équipe ou **Sans préférence**. Si la caméra est refusée ou la couleur ambiguë, la réponse reste neutre et le choix manuel est disponible.
-5. Quand l’opérateur modifie le score ou la phase, la réponse est mise à jour. Changer de rencontre ferme le dialogue. Le choix de l’équipe expire à la fermeture de ce dialogue.
+1. Dans **Événements**, publier un match avec deux couleurs vives bien distinctes. Pour activer la suggestion, cocher **Saluer les couleurs des équipes à l’accueil**. Activer l’analyse vidéo, préparer le modèle de frontalité avec `--accueil` et associer à la bonne borne une caméra d’accueil USB ou RTSP. Un clip enregistré ne déclenche pas cette fonction.
+2. À l’approche, Rihla salue le passager. Si les couleurs du buste correspondent nettement à une équipe, un encouragement apparaît automatiquement. Le passager n’a aucune action supplémentaire à effectuer. Une couleur ambiguë, une caméra indisponible ou plusieurs visages donnent un accueil neutre.
+3. Ouvrir **Match du jour** ou présenter au scanner le QR d’essai du match publié. En mode lecteur USB, utiliser le code `RIHLA:MATCH:<identifiant>`. Le scanner identifie la rencontre. Ce code de démonstration ne donne aucun droit d’entrée au stade.
+4. Le voyageur peut corriger la suggestion en touchant une équipe ou **Sans préférence**. Sa correction reste prioritaire pendant la session, y compris à la réouverture du dialogue et quand le score change. Une reconfiguration du match ou de la vision peut réinitialiser ce choix. Changer de rencontre ferme la fenêtre. La fin de session efface la suggestion d’accueil.
 
-La mesure porte sur les 40 % centraux en largeur et hauteur de l’aperçu. Au moins 72 % des pixels échantillonnés doivent être suffisamment proches d’une couleur et suffisamment éloignés de l’autre. Le résultat doit se maintenir sur au moins cinq images pendant environ une seconde. Les couleurs proches, l’éclairage, les rayures ou un fond uni peuvent fausser le résultat. Cette fonction ne reconnaît ni les écussons ni les personnes et ne prouve aucune préférence sportive. Les codes d’essai ne donnent pas accès à un stade.
+La caméra d’accueil traite localement les images en mémoire. Le navigateur reçoit l’identifiant du match et le côté suggéré. Le modèle de frontalité attend un visage unique et stable pendant quatre secondes. La comparaison s’effectue sur deux bandes sous le visage. Chacune doit comporter au moins 72 % d’échantillons proches de la même couleur. La suggestion exige au moins trois observations cohérentes sur 0,6 seconde ou plus.
+
+Un essai volontaire peut aussi utiliser **… → Accueil caméra** avec YuNet. Le dialogue informe du traitement si le match est configuré. Le navigateur transmet ses trames au serveur local, puis cesse la capture au salut. La case de reprise de tenue est indépendante de la comparaison sportive.
+
+Le noir, le blanc, le gris et les teintes trop proches ne conviennent pas comme couleurs de référence. Les rayures et les changements d’éclairage peuvent empêcher une détection. Un vêtement ordinaire de même couleur peut déclencher le salut. La fonction ne reconnaît ni les écussons ni les personnes et ne prouve aucune préférence sportive. Avant un pilote, informer les passagers du traitement automatique et valider les conditions d’utilisation avec l’exploitant.
+
+Le choix par geste utilise la caméra du navigateur après accord à chaque essai. Il traite les images localement, sans activer le micro, et s’arrête après un choix, à l’annulation ou au plus tard après 15 secondes. Le lecteur de billets utilise le serveur local.
 
 ## Choisir sans toucher l’écran après autorisation
 
@@ -22,4 +27,4 @@ Le navigateur compare une image de référence temporaire à des images de 72 ×
 
 ## Tests
 
-Exécuter `python -B tests/browser_match.py` puis `python -B tests/browser_gestures.py` avec les dépendances de développement et Chromium. La variable `RIHLA_BROWSER` permet de choisir l’exécutable. Les scripts vérifient les décisions avec des images synthétiques, les cas ambigus, les corrections, le refus et la restitution du périphérique. Vérifier la position de la caméra, les distances, le contraste des maillots et les faux positifs en situation réelle avant un pilote.
+Exécuter `python -B tests/browser_match.py` puis `python -B tests/browser_gestures.py` avec les dépendances de développement et Chromium. La variable `RIHLA_BROWSER` permet de choisir l’exécutable. La recette Match simule le signal d’accueil et vérifie les tickets USB et webcam, les corrections et les changements de score. La recette Gestes simule les mouvements, le refus d’accès et l’arrêt de la caméra. Vérifier la position de la caméra, les distances, le contraste des maillots et les faux positifs en situation réelle avant un pilote.

@@ -1,8 +1,9 @@
 """Orientation locale. Aucun texte libre du visiteur ou du classifieur ne sort du module."""
-from collections import deque
+from collections import Counter, deque
 from datetime import datetime
 from threading import Lock
 from time import monotonic
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import re
 import unicodedata
 
@@ -27,13 +28,13 @@ def detect(text: str, default: str) -> str:
         return "ma" if default == "ma" else "ar"
     if has(text, "donde|como|cuando|cual|mi vuelo|vuelos?|puertas?|embarque|retraso|temprano|tarde|"
                  "hola|buenos dias|buenas tardes|buenas noches|gracias|por favor|necesito|ayuda|"
-                 "emergencia|medico|ambulancia|nino|nina|hijo|hija|facturacion|estacion|equipajes?|"
+                 "emergencia|medico|ambulancia|ninos?|ninas?|hijos?|hijas?|padres|facturacion|estacion|equipajes?|"
                  "aseos?|banos?|oracion|informacion|cafeteria|tiendas?|partido|escanear|sin escalones|"
                  "quiero|esperar aqui|prefiero|descuento|pasaporte|silla de ruedas|compras|facturar|tren|autobus|sin escaleras"):
         return "es"
-    if has(text, "where|what|when|is my|how|flight|flights|gate|emergency|missing|lost|delayed|would|could|can i|hello|hi|please|my|thanks|thank|i need|the|boarding|help|doctor|wheelchair|departure|check in|on time|stairs|step free|scan ticket|coffee|wait here|stay here|family|atlas shop|am i|early|late"):
+    if has(text, "where|what|when|is my|how|flights?|gate|emergency|missing|lost|unaccompanied|child|children|delayed|would|could|can i|hello|hi|please|my|thanks|thank|i need|the|boarding|help|doctor|wheelchair|departure|check in|on time|stairs|step free|scan ticket|coffee|wait here|stay here|family|atlas shop|am i|early|late"):
         return "en"
-    if has(text, "bonjour|bonsoir|salut|merci|ou est|ou sont|comment|mon|ma|je|svp|quel|quelle|vol|porte|embarquement|mes|urgence|secours|perdu|aidez moi|combien|retard|escalier[s]?|sans marches?|billet|petit cafe|le cafe|la boutique|le shop|en famille|rester ici|attendre ici"):
+    if has(text, "bonjour|bonsoir|salut|merci|ou est|ou sont|comment|mon|ma|je|svp|quel|quelle|vols?|porte|embarquements?|mes|urgence|secours|perdus?|enfants?|aidez moi|combien|retard|escalier[s]?|sans marches?|billet|petit cafe|le cafe|la boutique|le shop|en famille|rester ici|attendre ici"):
         return "fr"
     return default if default in LANGUAGES else "fr"
 
@@ -43,8 +44,8 @@ SERVICE_RULES = {
     "checkin": "facturacion|facturar(?: (?:mi |el |la )?(?:equipaje|maleta))?|dejar (?:el |mi )?equipaje|enregistrement|check ?in(?: (?:my|the|a) bags?)?|bag drop|deposer (?:un|mon|ma|mes|le|la|les|des) (?:bagages?|valises?)|depot de bagages?|تسجيل|التسجيل|نسجل|نسجل الباگاج",
     "transfer": "conexion(?:es)?|escala|correspondances?|escale|connections?|transfers?|connecting|transit|ترانزيت|الربط|تغيير الطائرة",
     "baggage": "equipajes?|maletas?|objetos perdidos|الباكاج|الباݣاج|bagages?|valises?|sacs?|baggage|luggage|bags?|suitcase|lost and found|objets? perdu[s]?|الامتعة|امتعة|امتعتي|حقايب|الحقايب|الحقائب|حقيبتي|صاكي|الباگاج|الباگاجات",
-    "toilet": "aseos?|banos?|servicios higienicos|التواليت|تواليت|toilettes?|wc|bathrooms?|rest ?rooms?|toilets?|washrooms?|المرحاض|مرحاض|المراحيض|مراحيض|الحمام|حمام|دورة المياه|دورات المياه|الطواليط|طواليط|twalit|toilette|toiletat|toalit|twaliṭ",
-    "prayer": "oracion|rezar|mezquita|priere|prier|mosquee|pray|prayer|salat|salah|musalla|mosque|مصلي|المصلي|الصلاة|الصلاه|نصلي|المسجد|مسجد|مصلى|المصلى|nselli|nsali|nsalli|salla|msalla",
+    "toilet": "aseos?|banos?|servicios higienicos|التواليت|تواليت|toilettes?|sanitaires|w ?c|bathrooms?|rest ?rooms?|toilets?|washrooms?|المرحاض|مرحاض|المراحيض|مراحيض|الحمام|حمام|دورة المياه|دورات المياه|الطواليط|طواليط|twalit|toilette|toiletat|toalit|twaliṭ",
+    "prayer": "oracion|rezar|rezo|oratorio|mezquita|prieres?|prier|mosquee|pray|prayers?|salat|salah|musalla|mosque|مصلي|المصلي|الصلاة|الصلاه|نصلي|المسجد|مسجد|مصلى|المصلى|nselli|nsali|nsalli|salla|msalla",
     "coffee": "cafeteria|restaurantes?|beber|comer|قهيوة|9hiwa|cafe|coffee|restaurant[s]?|snack[s]?|manger|boire|pause|drink|eat|food|المقهى|مقهى|القهوة|قهوة|ناكل|ناكلو|مطعم|المطعم|راحة|l?qahwa|l?9ahwa|l?kahwa",
     "match": "partido|futbol|estadio|resultado|التيران|الكورة|match|football|soccer|stade|stadium|game|score|ماتش|الماتش|الملعب|ملعب|مباراة|المباراة|النتيجة",
     "rail": "estacion|tren(?:es)?|anden|gare|lagare|lgare|lgar|la gare|trains?|rail(?:way)?|station|oncf|quai|قطار|القطار|المحطة|محطة|التران|tran",
@@ -95,14 +96,25 @@ def lost_child(text: str) -> bool:
     text = re.sub(r"\b(?:perdi|perdio|perdido|no encuentro|perdu\w*|cherche|egare\w*|lost|missing|looking for|can t find) " + item + r"\b", "", text)
     text = re.sub(r"\b" + item + r" (?:est |a |is )?(?:perdu\w*|disparu\w*|lost|missing)\b", "", text)
     text = re.sub(r"\b(?:هاتف|جواز سفر|حقيبة|تذكرة|الباگاج ديال) (?:ابني|ابنتي|ولدي|بنتي|طفلي)\b", "", text)
-    child = ("ninos?|ninas?|hijos?|hijas?|madre|padre|enfants?|fils|fille|mon petit(?! cafe)|ma petite|bebe|parents?|maman|papa|child|children|kids?|boy|girl|"
-             r"(?:my|our|their|his|her|the|missing) son|son is missing|daughter|toddler|baby|mother|father|"
-             r"طفل\w*|الطفل\w*|اطفالي|ابني|ابنتي|بنتي|ولدي|بنيتي|والدي|"
+    # « Je cherche les toilettes pour mon enfant » ne signale pas à lui
+    # seul une disparition. Conserver toute autre alerte dans la demande.
+    text = re.sub(
+        r"\b(?:cherche|looking for|كنقلب على) (?:(?:les?|la|un|une|the|a|salle de) )*"
+        r"(?:" + SERVICE_RULES["toilet"] + "|" + SERVICE_RULES["prayer"] + r")\b", " ", text
+    )
+    child = ("ninos?|ninas?|hijos?|hijas?|madres?|padres?|enfants?|fils|fille|mon petit(?! cafe)|ma petite|bebe|parents?|maman|papa|child|children|kids?|boy|girl|"
+             r"(?:my|our|their|his|her|the|missing) son|son is missing|daughter|toddler|baby|mother|father|mom|mum|dad|"
+             r"طفل\w*|الطفل\w*|(?:ال)?اطفال(?:ي)?|ابني|ابنتي|بنتي|ولدي|بنيتي|والدي|والدتي|والديا|واليديا|(?:ال)?والدين|الدراري|"
              "امي|ابي|weldi|wldi|bnti|ولد|الولد|بنت")
     lost = (r"perdi|perdio|perdid[oa]s?|desaparecid[oa]s?|no encuentro|no puedo encontrar|busco a|ما لقيتش|ما لقيت|perdu\w*|cherche|(?:re)?trouve (?:plus|pas)|egare\w*|disparu\w*|separe\w*|lost|missing|"
-            r"cannot find|can t find|looking for|alone|ضايع\w*|ضعت|ضاع\w*|ضاعلي|لفقدان|فقدت|مفقود\w*|تلف\w*|"
-            r"تاه\w*|اختف\w*|لم اجد|لا اجد|مالقيتش|لقيتش|كنقلب|da3|tlaft|tlft|daye3|mal9itch")
-    return has(text, child) and has(text, lost)
+            r"cannot find|can t find|cant find|looking for|alone|(?:ال)?ضايع\w*|ضعت|ضاع\w*|ضاعلي|لفقدان|فقدت|(?:ال)?مفقود\w*|تلف\w*|"
+            r"تاه\w*|اختف\w*|لم (?:اعد )?اجد|لا اجد|لا استطيع العثور|مالقيتش|لقيتش|كنقلب|da3|tlaft|tlft|daye3|mal9itch")
+    unaccompanied = (
+        r"(?:enfants?|bebe|petite? fille|petit garcon) (?:est |sont )?(?:tout )?(?:seules?|seuls?|non accompagnee?s?)|"
+        r"unaccompanied (?:child|children|minor)|(?:ninos?|ninas?) (?:esta |estan )?(?:sol[oa]s?|sin acompanante)|"
+        r"(?:ال)?(?:طفل|طفلة|ولد|بنت|اطفال) (?:وحيد[ة]?|وحدها?|بمفردها?|بدون مرافق|بوحد(?:و|ها))"
+    )
+    return has(text, unaccompanied) or (has(text, child) and has(text, lost))
 
 
 _calls = deque()
@@ -200,8 +212,11 @@ def contextual_question(text: str, leisure: bool = False) -> bool:
     return words.issuperset(remainder.split())
 
 
-def identify(text: str, data: dict, selected: str | None, *, leisure: bool = False):
-    """Retourne une intention et, uniquement après identification non ambiguë, un code."""
+CITY_ALIASES = {"seoul": ("سيول", "seul"), "paris": ("باريس", "باريز"), "dakar": ("داكار", "دكار")}
+
+
+def flight_references(text: str, data: dict):
+    """Reconnaître les mêmes références pour le tableau et le guidage direct."""
     codes = {f["code"] for f in data["flights"]}
     # Une référence explicite, même absente du programme, prime sur le contexte.
     upper = text.upper()
@@ -212,18 +227,26 @@ def identify(text: str, data: dict, selected: str | None, *, leisure: bool = Fal
     spaced = re.findall(r"\b([A-Z]{2,3}|[0-9][A-Z]|[A-Z][0-9]) (\d{1,4})\b", upper)
     refs.update(a + b for a, b in spaced if a + b in codes or a not in {
         "LE", "LA", "DE", "DU", "DES", "EN", "IL", "LES", "VOL", "IN", "ON", "AT", "FOR", "THE", "EL", "DEL", "UN", "POR"})
-    aliases = {"seoul": ("سيول", "seul"), "paris": ("باريس",), "dakar": ("داكار", "دكار")}
     cities = {}
+    padded = f" {text} "
     for flight in data["flights"]:
         city = normalize(flight["city"])
-        if any(tag and f" {tag} " in f" {text} " for tag in (city, *aliases.get(city, ()))):
+        # La préposition arabe peut être accolée à la ville (لباريس).
+        tags = (city, *CITY_ALIASES.get(city, ()))
+        if any(tag and (f" {tag} " in padded or f" ل{tag} " in padded) for tag in tags):
             cities.setdefault(city, set()).add(flight["code"])
+    return refs, cities
+
+
+def identify(text: str, data: dict, selected: str | None, *, leisure: bool = False):
+    """Retourne une intention et, uniquement après identification non ambiguë, un code."""
+    refs, cities = flight_references(text, data)
     matching_codes = {code for group in cities.values() for code in group}
     # Le même jour, deux vols peuvent desservir Paris. Un numéro compatible
     # départage les deux, mais une ville contradictoire exige une clarification.
     explicit = refs or matching_codes
     status = has(text, STATUS)
-    if not explicit and has(text, "gate|porte|puerta|بوابة|البوابة|لبوابة") and re.search(r"\b[A-Z] ?\d{1,2}\b", upper):
+    if not explicit and has(text, "gate|porte|puerta|بوابة|البوابة|لبوابة") and re.search(r"\b[A-Z] ?\d{1,2}\b", text.upper()):
         return "flight", None
     if not explicit and not (status or has(text, FLIGHT) or (leisure and selected)):
         return None, None
@@ -239,6 +262,18 @@ def identify(text: str, data: dict, selected: str | None, *, leisure: bool = Fal
     return flight_status(data, next(iter(explicit), selected), status)
 
 
+def confirmed_boarding(flight: dict, now: datetime, gates: set[str]) -> datetime | None:
+    """Même règle pour un vol demandé et pour les choix du tableau."""
+    gate = flight.get("gate_id")
+    if flight["state"] != "PLANNED" or not gate or gate not in gates or not gate.startswith("gate."):
+        return None
+    try:
+        boarding = datetime.fromisoformat(flight["boarding_at"])
+        return boarding if boarding.tzinfo and boarding > now else None
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
 def flight_status(data: dict, code: str | None, status: bool = False):
     """Vérifier le départ actif, y compris lors d'un changement de préférence."""
     if not code:
@@ -249,18 +284,103 @@ def flight_status(data: dict, code: str | None, status: bool = False):
     flight = matches[0]
     if flight["state"] == "CANCELLED":
         return "cancelled", None
-    if (flight["state"] != "PLANNED" or not flight.get("gate_id")
-            or not any(e["destination"] == flight["gate_id"] for e in data["edges"])
-            or datetime.fromisoformat(flight["boarding_at"]) <= datetime.fromisoformat(data["clock"])):
+    gates = {edge["destination"] for edge in data["edges"]}
+    if not confirmed_boarding(flight, datetime.fromisoformat(data["clock"]), gates):
         return "unavailable", None
     return ("status" if status else "identified"), code
+
+
+NEXT_FLIGHT = re.compile(
+    r"\b(?:(?:prochains?|suivants?) (?:vols?|departs?|embarquements?)|"
+    r"(?:vols?|departs?|embarquements?) (?:prochains?|suivants?)|"
+    r"next (?:flights?|departures?|boardings?)|"
+    r"(?:proxim[oa]s?|siguientes?) (?:vuelos?|salidas?|embarques?)|"
+    r"(?:vuelos?|salidas?|embarques?) (?:proxim[oa]s?|siguientes?)|"
+    r"(?:ال)?(?:رحلات|رحلة|طايرة|طيارة|ڤول|فول) (?:ال)?(?:قادمة|مقبلة|تالية|موالية|جاي[ةا]?|لي جاية|اللي جاية)|"
+    r"(?:اقرب|اول) (?:رحلة|طايرة|طيارة)|(?:tayara|vol) l?jaya?)\b"
+)
+# Les destinations absentes du programme et les dates non gérées ne doivent
+# jamais renvoyer par défaut le premier départ du tableau.
+NEXT_WORDS = FOLLOW_UP | frozenset((
+    "quels quelles sont quoi vers destination indiquez voudrais pouvez part partent prochainement "
+    "liste voir montre te cherche trouver porte horaire donne peux horaires avez aeroport aimerais "
+    "leaving going bound find looking available list out see gate m "
+    "cuales son cuando hacia destino salen quisiera horarios siguiente puerta "
+    "الساعة وقت اتجاه المتجهة متجهة نحو اريد معرفة مين لوجهة البوابة "
+    "شنو اشنو شنوهي شنوهو اشمن فوقاش وقتاش امتى متي امتا غادي تكون يكون فاش ل لمدينة "
+    "kayn kayna fin wach chno fo9ach l"
+).split())
+
+
+def next_boarding(text: str, data: dict):
+    """Liste informative, sans réutiliser le vol précédemment sélectionné."""
+    flights = data["flights"]
+    if not flights:
+        return "unavailable", {}, []
+    query = NEXT_FLIGHT.sub(" ", text)
+    refs, cities = flight_references(query, data)
+    city_codes = next(iter(cities.values()), set())
+    if len(refs) > 1 or len(cities) > 1 or (refs and cities and refs.isdisjoint(city_codes)):
+        return "ambiguous", {}, []
+    for city in cities:
+        for alias in (city, *CITY_ALIASES.get(city, ())):
+            query = re.sub(r"\bل?" + re.escape(alias) + r"\b", " ", query)
+    if refs:
+        query = re.sub(r"\b(?:[a-z]{2,3}|\d[a-z]|[a-z]\d) ?\d{1,4}\b", " ", query)
+    counts = Counter(f["code"] for f in flights)
+    if not NEXT_WORDS.issuperset(query.split()) or not refs.issubset(counts):
+        return "unknown", {}, []
+    try:
+        now = datetime.fromisoformat(data["clock"])
+        # La démo affiche l'horloge du scénario telle quelle. Le flux réel
+        # utilise le même fuseau local que le tableau public de la borne.
+        zone = now.tzinfo
+        if "feed_as_of" in data:
+            age = (now - datetime.fromisoformat(data["feed_as_of"])).total_seconds()
+            if not -5 <= age <= 60:
+                return "unavailable", {}, []
+            zone = ZoneInfo(data["zone"])
+        if now.tzinfo is None:
+            return "unavailable", {}, []
+    except (KeyError, TypeError, ValueError, OverflowError, ZoneInfoNotFoundError):
+        return "unavailable", {}, []
+
+    targets = refs or city_codes
+    gates = {e["destination"] for e in data["edges"]}
+    candidates = []
+    duplicate = False
+    for flight in flights:
+        code = flight["code"]
+        if targets and code not in targets:
+            continue
+        if counts[code] != 1:
+            duplicate = True
+            continue
+        boarding = confirmed_boarding(flight, now, gates)
+        if boarding:
+            candidates.append((boarding, code, flight["city"]))
+    if not candidates:
+        return ("ambiguous" if duplicate else "unavailable"), {}, []
+    candidates.sort()
+    first, code, city = candidates[0]
+    departures = [number for _, number, _ in candidates]
+    try:
+        local = first.astimezone(zone)
+        fmt = "%H:%M" if local.date() == now.astimezone(zone).date() else "%d/%m/%Y %H:%M"
+    except (ValueError, OverflowError):
+        return "unavailable", {}, []
+    values = {"time": local.strftime(fmt)}
+    if len(candidates) > 1 and candidates[1][0] == first:
+        return "boarding_tie", values, departures
+    return "next_flight", {**values, "city": city, "number": code}, departures
 
 
 def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm: bool | Policy = False) -> dict:
     """Produit uniquement des messages localisés et des indications d'action typées."""
     norm = normalize(text[:512])
     # « للصلاة » et « بالمطار » redeviennent « الصلاة » et « المطار ».
-    norm = re.sub(r"\b(?:لل|[وبف]ال)(?=[ء-ي]{3})", "ال", norm)
+    # Le « و » initial de « والدتي » et « واليديا » fait partie du mot.
+    norm = re.sub(r"\b(?!وال(?:دتي|دي|ديا|دين|دينا|يديا)\b)(?:لل|[وبف]ال)(?=[ء-ي]{3})", "ال", norm)
     locale = detect(norm, lang)
     kiosk = data.get("kiosk", "").removeprefix("kiosk.").upper()
     if not re.fullmatch("[A-Z0-9]{1,12}", kiosk):
@@ -308,6 +428,13 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     if scan and not has(norm, "pas|ne|non|sans|no|not|don t|without|sin|لا|ما بغيتش|مابغيتش|دون|بدون"):
         return reply("scanner", "scan_ticket" if data.get("scan", True) else "scan_unavailable")
 
+    if NEXT_FLIGHT.search(norm):
+        wording, values, departures = next_boarding(norm, data)
+        result = reply("flight", wording, values=values)
+        if wording == "boarding_tie":
+            result["intent"] = "next_flight"
+        return {**result, "departures": departures}
+
     # Une demande de trajet sans marches seule reprend uniquement le trajet déjà validé.
     if step_free:
         if re.fullmatch(
@@ -328,6 +455,8 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
 
     agents = data.get("agents", {})
     services = []
+    # Le « et » arabe peut être attaché au deuxième service.
+    norm = re.sub(r"\bو(?=مصلى|مصلي|دورات? المياه|مرحاض|تواليت|طواليط|حمام)", "", norm)
     # « Gare routière » et « محطة الحافلات » ne désignent pas la gare ferroviaire.
     rail_text = re.sub(r"\b(?:estacion de (?:autobus(?:es)?|taxis?)|gare routiere|(?:bus|taxi) station|station de (?:bus|taxis?)|"
                        r"(?:ال)?محطة (?:ديال )?(?:ال)?(?:حافلات|حافلة|طاكسيات|طوبيسات|طاكسي|طوبيس|تاكسي|سيارات الاجرة))\b",
@@ -352,6 +481,10 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         services = [(pos, key) for pos, key in services if agents.get(SERVICE_AGENTS.get(key), True)]
         if not services:
             return reply("poi", "service_disabled")
+
+    if {key for _, key in services} == {"toilet", "prayer"}:
+        choices = [POIS[key] for _, key in sorted(services)]
+        return {**reply("poi", "service_choice"), "choices": choices}
 
     # Une préférence de pause ne fixe ni le temps disponible ni une offre.
     # La décision revient au calculateur de trajet après validation du départ.

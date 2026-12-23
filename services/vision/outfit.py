@@ -46,12 +46,8 @@ def _dominant(band: np.ndarray) -> str | None:
     return _PALETTE[winner] if counts[winner] >= 0.72 * labels.size else None
 
 
-def signature(frame_bgr: np.ndarray, face_box) -> Colors | None:
-    """Deux couleurs du buste (haut, bas) ou None si le cadrage est insuffisant.
-
-    Appeler après accord, avec une seule boîte frontale (x, y, largeur,
-    hauteur) en pixels de cette image. Aucune image ni empreinte conservée.
-    """
+def fabric_bands(frame_bgr, face_box):
+    """Deux vues temporaires du buste sous une boîte frontale valide."""
     if (
         not isinstance(frame_bgr, np.ndarray)
         or frame_bgr.dtype != np.uint8
@@ -82,8 +78,19 @@ def signature(frame_bgr: np.ndarray, face_box) -> Colors | None:
     first, mid, second, end = (y + h + round(h * f) for f in (0.50, 0.80, 0.95, 1.25))
     if left < 0 or right > width or end > height:
         return None
-    upper = _dominant(frame_bgr[first:mid, left:right])
-    lower = _dominant(frame_bgr[second:end, left:right])
+    return frame_bgr[first:mid, left:right], frame_bgr[second:end, left:right]
+
+
+def signature(frame_bgr: np.ndarray, face_box) -> Colors | None:
+    """Deux couleurs du buste (haut, bas) ou None si le cadrage est insuffisant.
+
+    Appeler après accord, avec une seule boîte frontale (x, y, largeur,
+    hauteur) en pixels de cette image. Aucune image ni empreinte conservée.
+    """
+    bands = fabric_bands(frame_bgr, face_box)
+    if bands is None:
+        return None
+    upper, lower = map(_dominant, bands)
     return (upper, lower) if upper and lower else None
 
 

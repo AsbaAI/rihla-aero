@@ -1,5 +1,7 @@
 # Revue de cohérence du 23 décembre 2026
 
+> **Archive de la version 0.2.1** · Consulter le [nouvel audit de préparation V2](audit-parcours.md) pour la décision actuelle.
+
 > La [démo vidéo](demo.md) couvre les 48 films. Le [guide de la version 0.4](accueil.md) précise les règles d’accueil et de reprise entre deux PC.
 
 [Résumé du projet](../README.md) · [Parcours](parcours.md) · [Orchestration](orchestration.md) · [User stories](user-stories.md)

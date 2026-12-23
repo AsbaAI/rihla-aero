@@ -50,3 +50,4 @@ jobs:
           python -B tests/browser_gestures.py
           python -B tests/browser_commerce.py
           python -B tests/browser_experience.py
+          python -B tests/browser_passenger.py

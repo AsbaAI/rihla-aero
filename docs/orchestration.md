@@ -2,7 +2,7 @@
 
 > La [démo vidéo](demo.md) couvre les 48 films. Le [guide de la version 0.4](accueil.md) précise les règles d’accueil et de reprise entre deux PC.
 
-[Résumé du projet](../README.md) · [Parcours](parcours.md) · [User stories](user-stories.md) · [Revue](revue.md)
+[Résumé du projet](../README.md) · [Parcours](parcours.md) · [User stories](user-stories.md) · [Audit V2](audit-parcours.md)
 
 **La borne orchestre des fonctions spécialisées.** Le routeur local sait répondre sans clé de modèle. Un modèle de langage facultatif peut départager plusieurs services reconnus. Les décisions de vol et de trajet restent contrôlées par le programme des départs et le calculateur.
 
@@ -17,7 +17,12 @@ flowchart TD
     H -->|Non| G{"Demande admise ?"}
     G -->|Non| Z["Recadrage ou rappel de confidentialité"]
     G -->|Oui| C{"Intention reconnue"}
-    C -->|Services| S{"Plusieurs services et modèle autorisé ?"}
+    C -->|Toilettes et prière| U["Choisir le premier lieu"]
+    C -->|Prochain vol| W["Afficher les embarquements confirmés"]
+    W -->|Choix du voyageur| N
+    W -->|Sans résultat| V
+    U -->|Choix du voyageur| N
+    C -->|Autres services| S{"Plusieurs services et modèle autorisé ?"}
     S -->|Oui| L["Classer les étiquettes proposées"]
     S -->|Non| D["Appliquer les règles locales"]
     L -->|Réponse invalide ou échec| D
@@ -53,10 +58,10 @@ Le diagramme décrit les décisions métier. Dans le code, `/ask` appelle d’ab
 
 ## 3. Exemple de contexte utile
 
-Une image du clip 02 peut produire cet événement simplifié. Les valeurs de comptage varient d’une image à l’autre.
+Dans le circuit de lecture de billet, une image du clip 02 peut donner cette réponse simplifiée. Le scanner reste exclu des flux par zone.
 
 ```json
-{"present":true,"busy":false,"count":1,"entries":0,"exits":0,"flight_code":"RX102","model":"motion"}
+{"flight_code":"RX102","model":"ticket"}
 ```
 
 Après confirmation de Paris, la borne envoie à `/v2/route` un identifiant de session temporaire et les paramètres métier. Exemple avec un identifiant illustratif.
@@ -88,6 +93,8 @@ flowchart TD
     A["USB, RTSP ou clip de la console"] --> B["Capture serveur sans lecture de billet"]
     W["Webcam autorisée ou clip de la borne"] --> C["JPEG de session"]
     B --> D["OpenCV local"]
+    B -->|Borne avec match actif et source directe| JY["YuNet puis couleurs stables du buste"]
+    JY -->|Correspondance| JS["Suggestion corrigeable dans le dialogue Match"]
     C --> E{"Scan demandé à la borne ?"}
     E -->|Non| D
     E -->|Oui| F["Lecture de codes ou OCR"]

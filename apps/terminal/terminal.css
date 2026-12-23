@@ -1075,9 +1075,7 @@ dialog.scanMode #content {
 }
 .matchPanel,
 .matchBoard,
-.matchChoices,
-.jerseyPrompt,
-.jerseyPreview:not(:empty) {
+.matchChoices {
   display: grid;
   gap: 0.65rem;
   text-align: center;
@@ -1136,27 +1134,6 @@ dialog.scanMode #content {
 }
 .matchChoices [data-side="neutral"] {
   grid-column: 1 / -1;
-}
-.jerseyPrompt {
-  padding: 0.85rem;
-  background: var(--paper);
-  border-radius: 1rem;
-}
-.jerseyPrompt p {
-  font-size: 0.93rem;
-}
-.jerseyPreview:empty {
-  display: none;
-}
-.jerseyFrame video {
-  object-fit: cover;
-}
-.jerseyFrame::after {
-  content: "";
-  position: absolute;
-  inset: 30%;
-  outline: 3px solid white;
-  box-shadow: 0 0 0 100vw #0b384085;
 }
 .reader i {
   font-size: 2.8rem;

@@ -216,3 +216,42 @@ body[data-arrival] #stageSlot #stage {
 .dialogue:has(#comfortOffer:not([hidden])) .welcome br + span {
   margin-inline-start: 0.22em;
 }
+
+#fanWelcome {
+  padding: 0.85rem 1rem;
+  color: var(--primary);
+  background: #e2f4ea;
+  border-inline-start: 0.25rem solid var(--primary);
+  border-radius: 0.8rem;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.dialogue:has(#fanWelcome:not([hidden])) .welcome h1 {
+  font-size: clamp(2rem, 4vw, 3.2rem);
+}
+.dialogue:has(#fanWelcome:not([hidden])) .welcome p,
+.dialogue:has(#fanWelcome:not([hidden])) .welcome br,
+#guide:not([hidden]) ~ .dialogue #cameraNotice {
+  display: none;
+}
+#cameraNotice {
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.4;
+}
+
+.helpKiosk {
+  display: inline-block;
+  color: var(--primary);
+  font-size: 1.3rem;
+  font-weight: 780;
+}
+#content [data-boarding] {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 1280px) {
+  .utilities:has(#end:not([hidden])) #help span {
+    display: inline;
+  }
+}

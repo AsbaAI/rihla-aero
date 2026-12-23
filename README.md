@@ -6,6 +6,14 @@ Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa
 
 [Essayer Rihla V2](docs/rihla-v2.md) · [Flèche de départ](docs/guidage-v2.md) · [Maillots et gestes](docs/gestes-et-maillots.md) · [Bons et caisse](docs/commerce.md)
 
+## État de la version candidate
+
+Le développement de la version finale peut commencer sur le banc d’essai. Les données de site, la prise en charge humaine et les essais matériels restent à valider avant toute ouverture au public.
+
+[Audit et décisions de livraison](docs/audit-parcours.md) · [Flux passager avec schémas](docs/parcours.md) · [53 scénarios rejouables en JSON](tests/fixtures/parcours.json) · [Panneau multisectoriel indépendant](control-center/README.md)
+
+Essayer « Quel est le prochain vol pour Paris ? », « Toilettes et salle de prière » puis « Je ne trouve plus mon enfant ». Le premier parcours indique l’embarquement et attend un choix, le deuxième demande quel lieu afficher, le troisième donne priorité au personnel sur place. Le bouton d’assistance ne déclenche aucun appel réel.
+
 ## Essayer le nouvel accueil
 
 Lancer `python3.12 demarrer.py --demo` ou `py -3.12 demarrer.py --demo` sous Windows. Ouvrir [la borne B01](http://127.0.0.1:8765/). Dans le menu **…** en bas de l’écran, choisir **Simuler une arrivée** pour entendre Rihla et voir le salut. La touche d’agrandissement voisine ouvre le plein écran. Une source de présence configurée peut déclencher automatiquement le même accueil.
@@ -28,7 +36,7 @@ Dans le menu **…**, activer **Accueil caméra** pour tester séparément la fr
 
 Le PC 1 exécute RIHLA. Le PC 2 lance `py -3.12 lancer_b02.py demo@PC1` sous Windows en remplaçant le compte et l’hôte par ceux du PC 1. Il faut un accès SSH autorisé. Pour faire le test sur un seul ordinateur, ouvrir B01 et B02 dans deux profils du navigateur.
 
-[Installer et tester les deux postes](docs/deux-pc.md) · [Flux caméra et métadonnées](docs/accueil.md) · [Essai d’âge hors borne](docs/age.md)
+[Installer et tester les deux postes](docs/deux-pc.md) · [Flux caméra et métadonnées](docs/accueil.md) · [Essais volontaires d’âge en laboratoire](docs/age.md)
 
 ## Résumé et documents de référence
 
@@ -38,12 +46,14 @@ Le PC 1 exécute RIHLA. Le PC 2 lance `py -3.12 lancer_b02.py demo@PC1` sous Win
 | Publier un match et son QR, régler l’IA et suivre les passages | [Console administrateur](docs/console.md) |
 | Qui prend chaque décision, les métadonnées vidéo et les limites du LLM | [Flux des agents, API et MCP](docs/orchestration.md) |
 | Ce que chaque rôle doit pouvoir faire et comment le vérifier | [33 user stories testées et 6 sujets avant pilote](docs/user-stories.md) |
-| Les anomalies corrigées, les preuves et les limites du laboratoire | [Revue de cohérence 0.2.1 et recette](docs/revue.md) |
+| Les anomalies corrigées, les preuves et les limites du laboratoire | [Audit actuel](docs/audit-parcours.md) · [Archive 0.2.1](docs/revue.md) |
 | Comment faire tourner le système et paramétrer ses connecteurs | [Exploitation](docs/exploitation.md) · [Vision](docs/vision.md) · [Agents](docs/agents.md) |
 
 ```mermaid
 flowchart TD
     A["Question du visiteur"] --> R["Routeur local et garde-fous"]
+    R -->|Plusieurs choix proposés| Q2[Choix explicite du vol ou du service]
+    Q2 --> V
     R -->|Besoin identifié| V["Vol ou lieu"]
     R -->|Assistance| H["Personnel sur place, exercice local"]
     B["Sélection tactile ou billet confirmé"] --> V
@@ -57,7 +67,7 @@ flowchart TD
 
 **Exemple rapide.** À 15 h sur le plan fictif, la borne B01 propose 30 min pour rejoindre A03 vers Séoul. Avec un détour au café, le trajet prend 48 min. Pour Paris, la marge après réserve est de −13 min et la borne privilégie le trajet direct vers A01.
 
-La recette historique 0.4.0 comprenait **117 tests Python** avec le modèle YuNet installé. Un contrôle d’inférence est ignoré si les poids ne sont pas présents. Le contrôle des films explore 25 320 situations par programme horaire, sur deux jeux de données. Les tests navigateur, la lecture de la webcam virtuelle, les contrôles JavaScript et les scénarios de vols dynamiques complètent la validation. [Consulter GitHub Actions](https://github.com/AsbaAI/rihla-aero/actions).
+La recette de la branche V2 couvre le moteur, les services, l’interface et le panneau indépendant. Le [bilan détaillé](docs/audit-parcours.md) précise les conditions de vérification. Un contrôle d’inférence est ignoré si les poids ne sont pas présents. Le contrôle des films explore 25 320 situations par programme horaire, sur deux jeux de données. Les tests navigateur, la lecture de la webcam virtuelle, les contrôles JavaScript et les scénarios de vols dynamiques complètent la validation. [Consulter GitHub Actions](https://github.com/AsbaAI/rihla-aero/actions).
 
 L’accueil 3D utilise Three.js en local. Les aperçus de la version 0.4 restent dans le dossier `docs/apercus` pour référence.
 
@@ -86,9 +96,9 @@ Les liens locaux fonctionnent sur l’ordinateur qui exécute le serveur. Le dé
 
 ## Démonstration en cinq minutes
 
-1. À B01, choisir Séoul, puis **Visite 3D**. L’itinéraire vers A03 prend 30 min. Choisir **Ajouter la pause** donne 48 min, dont 10 min au café. Le calcul réserve 20 min avant l’embarquement.
+1. À B01, choisir Séoul, puis **Visite 3D**. L’itinéraire vers A03 prend 30 min. Choisir **Un café** donne 48 min, dont 10 min au café. Le calcul réserve 20 min avant l’embarquement.
 2. Terminer, puis ouvrir **… → Essais vidéo → 02**. Les pixels du billet produisent le candidat RX102. Confirmer Paris pour obtenir A01, 29 min de trajet et une marge nette de −13 min. Le message indique une marge insuffisante. Le clip 01 teste la présence et le 03 le détour vers Séoul en 36 min.
-3. Activer **Scanner mon billet**, autoriser la webcam et cadrer un seul [QR d’essai](http://127.0.0.1:8765/tickets/). Vérifier le vol proposé et le confirmer. La caméra s’arrête après lecture ou fermeture. La sélection manuelle reste disponible. Le lecteur de codes utilise ZXing-C++. La lecture de texte requiert en plus Tesseract avec la langue eng.
+3. Activer **Scanner un billet ou ticket**, autoriser la webcam et cadrer un seul [QR d’essai](http://127.0.0.1:8765/tickets/). Vérifier le vol proposé et le confirmer. La caméra s’arrête après lecture ou fermeture. La sélection manuelle reste disponible. Le lecteur de codes utilise ZXing-C++. La lecture de texte requiert en plus Tesseract avec la langue eng.
 4. Essayer « Où est la porte A03 ? », « Where is the prayer room? » et « فين كاين القطار؟ ». Le micro demande une action volontaire. Le salut et la consigne de scan sont préenregistrés. Les réponses variables et le micro utilisent les fonctions Web Speech de l’appareil et peuvent solliciter le service du navigateur. Pour un essai strictement local, ne pas activer la voix.
 5. Sur RX101, activer **Accessibilité → Trajet sans marches** puis **Continuer sur une autre borne**. Noter le code et ouvrir B02. La reprise recalcule 22 min de trajet depuis les formalités. Le code à six chiffres expire après trois minutes et ne fonctionne qu’une fois. Le code à douze chiffres est proposé sur demande pour une durée maximale de douze heures.
 6. Depuis la console, démarrer le capteur **Passage central → 03** pendant un trajet à B01. Observer le recalcul automatique et le retour au trajet initial. Tester aussi le message d’accueil, le match et la file d’assistance. Toute alerte est un exercice.
@@ -101,7 +111,7 @@ Les liens locaux fonctionnent sur l’ordinateur qui exécute le serveur. Le dé
 | --- | --- | --- |
 | [Vision](docs/vision.md) | Webcam navigateur en miroir, OpenCV USB ou RTSP, MP4, mouvement, occupation, flux estimé, reconnexion | Pilotes physiques, angle et éclairage, évaluation sur site. Modèle ONNX de démonstration sur demande ou fichier compatible de l’exploitant. |
 | Billet | QR, Code 39, PDF417, extraction d’un vol BCBP simple, OCR facultatif | Billets de test seulement. Aucune vérification d’identité, d’authenticité ou de droit d’embarquer. |
-| [Agents](docs/agents.md) | Français, anglais, arabe, quelques expressions de darija, messages contrôlés, classification facultative par LLM | Vérification linguistique terrain et fournisseur autorisé. Le LLM ne décide jamais de la porte. |
+| [Agents](docs/agents.md) | Français, anglais, arabe, espagnol et darija, messages contrôlés, classification facultative par LLM | Vérification linguistique terrain et fournisseur autorisé. Le LLM ne décide jamais de la porte. |
 | Plan et animation | Graphe orienté, deux bornes, trois portes, cinq services, zone 1, 48 films, fermetures et pauses | Scènes pédagogiques en perspective calculée. Il manque la cartographie homologuée et les temps du site. |
 | [Connecteurs](examples/airport_feed.py) | Serveur MCP stdio, flux HTTP normalisé, sept scénarios de vols | Adaptateur et accès de l’exploitant pour le système d’information réel. |
 | [Supervision](docs/console.md) | Profils locaux, catalogue des matchs, QR, suggestion de maillot, réglages des agents, flux par zone et CSV | Un seul processus. Historique de 60 minutes en mémoire. Billetterie, scores et relais humain réels restent à raccorder. |
@@ -119,9 +129,11 @@ python -B -m unittest discover -s services/core -p "test_*.py" -v
 python -B -m unittest discover -s tests -p "test_*.py" -v
 python -B tests/replay.py -v
 node tests/budget.test.cjs
+node control-center/fleet.test.cjs
+python -B tests/browser_passenger.py
 python -B start.py
 ```
 
-La [recette navigateur](tests/browser_smoke.py) utilise Playwright depuis un deuxième terminal. Définir `RIHLA_BROWSER` sur l’exécutable Chrome ou lancer `python -m playwright install chromium`. Avec une version compatible H.264, activer `RIHLA_TEST_CLIPS=1` et `RIHLA_TEST_CAMERA=1` puis exécuter `python tests/browser_smoke.py`. Le dernier test injecte une webcam logicielle alimentée par le clip 02. La même commande enchaîne le test de changement de porte avec une seconde instance locale temporaire. La [CI](.github/workflows/tests.yml) ajoute le contrôle de la console sur une instance dédiée.
+La [recette navigateur](tests/browser_smoke.py) utilise Playwright depuis un deuxième terminal. Définir `RIHLA_BROWSER` sur l’exécutable Chrome ou lancer `python -m playwright install chromium`. Avec une version compatible H.264, activer `RIHLA_TEST_CLIPS=1` et `RIHLA_TEST_CAMERA=1` puis exécuter `python tests/browser_smoke.py`. Le dernier test injecte une webcam logicielle alimentée par le clip 02. La même commande enchaîne le test de changement de porte avec une seconde instance locale temporaire. La [CI](.github/workflows/tests.yml) ajoute les scénarios isolés de la console, du match, de la direction, des gestes, des bons, du confort et des [parcours prioritaires](tests/browser_passenger.py).
 
 Le service web utilise [services/terminal](services/terminal) et [apps/terminal](apps/terminal). L’ancien client tactile [apps/kiosk](apps/kiosk) et le détecteur JavaScript [packages/vision](packages/vision) servent de références du Sprint 0. Les contrats et [propositions de conception](docs/conception) concernent ce socle historique. La version actuelle est décrite dans [le guide d’exploitation](docs/exploitation.md). La [note de consommation](docs/RIHLA_Consommation.pdf) documente les hypothèses initiales. Une nouvelle mesure électrique est nécessaire avec les caméras actives et le modèle choisi.

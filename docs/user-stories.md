@@ -2,7 +2,7 @@
 
 > La [démo vidéo](demo.md) couvre les 48 films. Le [guide de la version 0.4](accueil.md) précise les règles d’accueil et de reprise entre deux PC.
 
-[Résumé du projet](../README.md) · [Parcours](parcours.md) · [Orchestration](orchestration.md) · [Revue et recette](revue.md)
+[Résumé du projet](../README.md) · [Parcours](parcours.md) · [Orchestration](orchestration.md) · [Audit V2](audit-parcours.md) · [53 cas de dialogue](../tests/fixtures/parcours.json)
 
 Les **33 histoires US01 à US28 et US35 à US39** ont chacune un contrôle automatisé de référence. Le contrôle porte sur le critère cité, dans un environnement simulé. Les **six histoires US29 à US34** décrivent des travaux avant un pilote. Les priorités proposées sont P0 pour une décision de guidage ou une fonction critique, P1 pour le fonctionnement courant et P2 pour le confort ou l’optimisation.
 

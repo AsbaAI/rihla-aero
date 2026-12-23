@@ -31,7 +31,7 @@ def configured_device(source):
     raise ValueError("Périphérique non configuré")
 
 
-def sample_stream(video, engine, publish, idle, active, stop, *, playback=False, mobility=None):
+def sample_stream(video, engine, publish, idle, active, stop, *, playback=False, mobility=None, jersey=None):
     """Lit à la cadence de la source et soumet seulement les images utiles."""
     if not video.isOpened():
         raise OSError("Source indisponible")
@@ -68,6 +68,15 @@ def sample_stream(video, engine, publish, idle, active, stop, *, playback=False,
                 mobility = None
             elif hint and after - start - t < 1:
                 result["comfort_hint"] = True
+        if jersey is not None and not playback and engine.role == "kiosk":
+            try:
+                hint = jersey.sample(frame, result["present"], start + t)
+            except Exception:
+                # Le comptage reste indépendant du service de personnalisation.
+                jersey = None
+            else:
+                if hint:
+                    result["jersey_hint"] = hint
         del frame
         if stop.is_set():
             return
@@ -91,6 +100,42 @@ class Capture:
         self._model = engine.model
         self._frames = self._retries = 0
         self._comfort_until = 0.0
+        self._jersey_key = self._jersey_result = None
+        self._jersey_generation = 0
+        self._command = b"null\n"
+
+    @staticmethod
+    def _match_key(match):
+        if match and match.jersey:
+            return (match.event_id, match.team, match.opponent,
+                    match.team_color.upper(), match.opponent_color.upper())
+        return None
+
+    def configure_jersey(self, match):
+        """Révoquer immédiatement les anciens résultats, sans redémarrer la source."""
+        if self.engine.role != "kiosk" or self.source not in ("usb", "rtsp"):
+            return
+        with self._lock:
+            key = self._match_key(match)
+            if key == self._jersey_key:
+                return
+            self._jersey_result = None
+            self._jersey_key = key
+            self._jersey_generation += 1
+            command = None
+            if key:
+                command = dict(jersey=True, generation=self._jersey_generation,
+                               team_color=key[3], opponent_color=key[4])
+            self._command = (json.dumps(command) + "\n").encode("ascii")
+
+    def jersey_hint(self, match):
+        with self._lock:
+            if (self._state == "running" and self._jersey_result and
+                    self._jersey_key == self._match_key(match)):
+                until, side = self._jersey_result
+                if monotonic() < until:
+                    return {"event_id": match.event_id, "side": side}
+            return None
 
     def status(self):
         with self._lock:
@@ -111,6 +156,7 @@ class Capture:
         with self._lock:
             proc, thread = self._device, self._thread
             self._state = "stopped"
+            self._jersey_result = None
         if proc and proc.poll() is None:
             proc.kill()
         if thread and thread is not current_thread():
@@ -125,12 +171,22 @@ class Capture:
         # Retirer le signal avant publication des compteurs. Il ne rejoint
         # ni le tableau de supervision, ni les sessions, ni les historiques.
         hint = result.pop("comfort_hint", False)
+        jersey = result.pop("jersey_hint", None)
         with self._lock:
             if self._stop.is_set():
                 return
             usable = (hint is True and self.engine.role == "kiosk" and
                       self.source in ("usb", "rtsp") and result.get("present") is True)
             self._comfort_until = monotonic() + 1 if usable else 0.0
+            self._jersey_result = None
+            if (self._jersey_key and result.get("present") is True and isinstance(jersey, dict)
+                    and jersey.get("generation") == self._jersey_generation
+                    and jersey.get("side") in ("team", "opponent")):
+                observed = jersey.get("observed")
+                # L'horloge monotone est commune aux deux processus. Un
+                # résultat répété ne prolonge jamais une observation périmée.
+                if type(observed) in (float, int) and 0 <= monotonic() - observed < 1:
+                    self._jersey_result = observed + 1, jersey["side"]
             self._frames += 1
             self._model = result["model"]
             self._state = "running"
@@ -151,7 +207,11 @@ class Capture:
             # Les chemins relatifs pointent vers le répertoire du processus appelant.
             env["PYTHONPATH"] = os.pathsep.join(
                 str(Path(p).absolute()) for p in env["PYTHONPATH"].split(os.pathsep))
-        with subprocess.Popen(cmd, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+        control = subprocess.DEVNULL
+        if self.engine.role == "kiosk":
+            control = subprocess.PIPE
+            env["RIHLA_JERSEY_PIPE"] = "1"
+        with subprocess.Popen(cmd, cwd=ROOT, env=env, stdin=control,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
             activity = monotonic()
             done = Event()
@@ -170,11 +230,29 @@ class Capture:
                     self._device = proc
                 if self._stop.is_set():
                     return
+                sent = channel = None
+                if proc.stdin:
+                    try:
+                        os.set_blocking(proc.stdin.fileno(), False)
+                        channel = proc.stdin.fileno()
+                    except (OSError, ValueError):
+                        pass
                 for line in proc.stdout:
                     if self._stop.is_set():
                         return
                     activity = monotonic()
                     self._send(json.loads(line))
+                    # Une mise à jour condensée entre deux trames. La boucle
+                    # d'administration ne touche jamais aux E/S du pilote.
+                    command = self._command
+                    if channel is not None and command != sent:
+                        try:
+                            os.write(channel, command)
+                            sent = command
+                        except BlockingIOError:
+                            pass
+                        except OSError:
+                            channel = None
             finally:
                 done.set()
                 monitor.join(timeout=1)

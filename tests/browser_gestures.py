@@ -22,7 +22,7 @@ window.picks = [];
 window.calls = [];
 window.movement = "none";
 import { openMatch } from "./match.js";
-window.openFan = lang => {
+window.openFan = (lang, hint) => {
     window.panel?.close();
     content.replaceChildren();
     const element = (name,text,klass) => {
@@ -33,12 +33,13 @@ window.openFan = lang => {
     };
     const match = {
         team:"Atlas",opponent:"Lions",stadium:"Stade",city:"Casa",time:"12 h",
-        phase:"upcoming",jersey:false,
+        event_id:"GAME1",phase:"upcoming",jersey:true,
         team_color:"#c1272d",opponent_color:"#1559b7",
     };
+    window.matchState = {match,vision:true};
     window.panel=openMatch({
         content,scanned:true,t:key=>fanLanguages[lang][key],element,
-        state:{match,vision:false},say:text=>window.last=text,
+        state:matchState,jerseyHint:hint,say:text=>window.last=text,
         act:pose=>window.pose=pose
     });
 };
@@ -129,11 +130,23 @@ def check(page):
     button.click()
     page.evaluate("panel.close();track=null;accept()")
     page.wait_for_function("track?.readyState==='ended'")
-    for lang, cheer in [("es", "Mucha suerte"), ("ma", "بالتوفيق")]:
-        page.evaluate("lang=>openFan(lang)", lang)
-        page.locator('[data-side="team"]').click()
+    camera_calls = page.evaluate("calls.length")
+    for lang, cheer, colours in [("es", "Mucha suerte", "colores"), ("ma", "بالتوفيق", "ألوان")]:
+        page.evaluate("lang=>openFan(lang,{event_id:'OTHER',side:'team'})", lang)
+        expect(page.locator('[data-side][aria-pressed="true"]')).to_have_count(0)
+        page.evaluate("panel.update(matchState, {event_id:'GAME1',side:'unknown'})")
+        expect(page.locator('[data-side][aria-pressed="true"]')).to_have_count(0)
+        page.evaluate("panel.update(matchState, {event_id:'GAME1',side:'team'})")
+        expect(page.locator('[data-side="team"]')).to_have_attribute("aria-pressed", "true")
         expect(page.locator(".matchMessage")).to_contain_text(cheer)
+        expect(page.locator(".matchMessage")).to_contain_text(colours)
         assert page.evaluate("pose==='cheer' && last.includes('Atlas')")
+        page.locator('[data-side="neutral"]').click()
+        page.evaluate("panel.update(matchState, {event_id:'GAME1',side:'opponent'})")
+        expect(page.locator('[data-side="neutral"]')).to_have_attribute("aria-pressed", "true")
+        expect(page.locator(".matchMessage")).not_to_contain_text(colours)
+        expect(page.locator(".matchPanel video")).to_have_count(0)
+        assert page.evaluate("calls.length") == camera_calls
     assert not errors and not network, (errors, network)
 
 

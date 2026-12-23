@@ -355,6 +355,8 @@ dialog {
 }
 #plot {
   height: 200px;
+}
+#plot svg {
   cursor: crosshair;
 }
 #plot text {

@@ -2,7 +2,7 @@
 
 > **Accueil 3D en développement** · Voir [la configuration actuelle](borne-immersive.md) pour le réveil par capteur, le scan et la voix. Le test de frontalité décrit ci-dessous reste disponible dans le menu **…**.
 
-[Installation sur deux PC](deux-pc.md) · [Vue d’ensemble](../README.md) · [Essai d’âge séparé](age.md)
+[Installation sur deux PC](deux-pc.md) · [Vue d’ensemble](../README.md) · [Essais volontaires d’âge](age.md)
 
 **Le test à faire** — Sur B01, choisir **Accueil caméra**, autoriser la webcam et rester quatre secondes de face. Demander « Où est ma porte pour le vol RX101 ? ». Choisir le trajet sans marches, puis **Continuer sur une autre borne**. À B02, le code rend le trajet disponible sans répéter la question. La borne repart des formalités et recalcule 22 minutes vers A03 sur la maquette.
 
@@ -10,7 +10,7 @@
 
 ## Un arrêt volontaire devant la borne
 
-Une personne peut passer devant l’écran ou lui tourner le dos. Le compteur de flux utilise au choix le mouvement ou YOLO11n. Sa détection de présence seule laisse l’avatar silencieux. La webcam frontale du navigateur utilise un second traitement. Un opérateur peut le préparer avant l’arrivée du volontaire. Chacun des deux postes dispose de sa propre caméra.
+Une personne peut passer devant l’écran ou lui tourner le dos. Le compteur de flux utilise au choix le mouvement ou YOLO11n. Le capteur associé à la borne déclenche le salut après présence stabilisée, 400 ms par défaut après filtrage. Le capteur de couloir ne réveille jamais l’avatar. La webcam frontale du navigateur utilise un second traitement. Un opérateur peut le préparer avant l’arrivée du volontaire. Chacun des deux postes dispose de sa propre caméra.
 
 ```mermaid
 stateDiagram-v2
@@ -39,6 +39,8 @@ Le modèle [YuNet 2023mar](https://github.com/opencv/opencv_zoo/tree/48b10fa505a
 | Événement | Données disponibles | Règle |
 | --- | --- | --- |
 | `/v2/vision/frame?attention=true` | État, durée, seuil atteint, indicateurs de suggestion et de disponibilité de couleurs | Identifiant de session en en-tête. Les coordonnées du visage ne quittent pas le traitement. |
+| Match actif avec couleurs autorisées | À la fin du décompte, `jersey_hint` facultatif avec l’identifiant et le côté proposé | Le dialogue en informe le volontaire avant activation. La suggestion est temporaire et indépendante de la reprise. [Critères](gestes-et-maillots.md). |
+| Essai privé `age_opt_in=true` | Éventuel `comfort_hint` à la fin du décompte | [Option de démonstration](age.md) conditionnée à un adulte volontaire. Aucune tranche renvoyée. |
 | Option `outfit=true` | [Deux couleurs dominantes](../services/vision/outfit.py) prises sur deux bandes du buste | Trois observations consécutives identiques, dominance de 72 % par bande. Une veste, un sac ou un mauvais cadrage peuvent fausser le résultat. |
 | `/v2/ask` puis `/v2/route` | Intention résolue, vol et identifiant du départ ou lieu du plan, accessibilité | Seule une destination guidée peut être transférée. Aucune copie de la question ou du billet dans le dossier de reprise. |
 | `/v2/transfer` | Langue et objectif du trajet, selon la durée choisie | Crée un code aléatoire et clôt B01. Le mode long peut inclure le son, le texte agrandi et, avec une seconde autorisation, les deux couleurs. |
@@ -52,7 +54,7 @@ Exemple de réponse à B02 avant saisie du code, lorsque deux couleurs concorden
 {"state":"ready","elapsed_ms":4000,"ready":true,"hint":true,"outfit":false}
 ```
 
-Le visiteur peut changer de vêtement, refuser la caméra ou ignorer la suggestion. Le code reste utilisable. Une tenue identique à celle d’un inconnu peut produire une invitation inutile. Même dans ce cas, aucune donnée du trajet ne peut être restaurée par la couleur. Aucune comparaison faciale entre les postes. L’estimation expérimentale d’âge est un programme séparé.
+Le visiteur peut changer de vêtement, refuser la caméra ou ignorer la suggestion. Le code reste utilisable. Une tenue identique à celle d’un inconnu peut produire une invitation inutile. Même dans ce cas, aucune donnée du trajet ne peut être restaurée par la couleur. Aucune comparaison faciale entre les postes. Les [essais d’âge](age.md) sont réservés au laboratoire privé et ne participent jamais à la reprise.
 
 ## Conservation et limites
 

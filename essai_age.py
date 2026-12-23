@@ -84,6 +84,14 @@ def _estimate(net, frame, box):
         blob.fill(0)
 
 
+def suggest_comfort(frame, box):
+    """Essai volontaire. Ne renvoyer ni tranche ni score au navigateur."""
+    try:
+        return _estimate(_load(), frame, box) == BANDS[-1]
+    except (ValueError, OSError, RuntimeError, cv.error):
+        return False
+
+
 def run(index):
     cv.ocl.setUseOpenCL(False)
     net = _load()

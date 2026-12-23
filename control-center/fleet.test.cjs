@@ -65,3 +65,17 @@ test("graphique, volumes et filtres concordent, sans inventer de mesures pour RI
     assert.deepEqual(f.report(all.slice(1), d), r);
   }
 });
+test("les périodes et leurs comparaisons partagent les mêmes volumes journaliers", () => {
+  const all = f.rows(f.initial());
+  const sum = (values) => values.reduce((n, value) => n + value, 0);
+  for (const group of [all, all.filter((a) => a.org === "Atlas Motors"), ...all.map((a) => [a])]) {
+    const day = f.report(group, 1);
+    const week = f.report(group, 7);
+    const month = f.report(group, 30);
+    assert.equal(day.total, week.series.at(-1));
+    assert.equal(sum(day.before), week.series.at(-2));
+    assert.deepEqual(week.series, month.series.slice(-7));
+    assert.deepEqual(week.before, month.series.slice(-14, -7));
+    assert.equal(week.total, sum(month.series.slice(-7)));
+  }
+});

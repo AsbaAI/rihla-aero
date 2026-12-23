@@ -89,7 +89,13 @@ export function openVideo({
           onMatch(event.match_id);
           return;
         }
-        if (scan && event.flight_code) {
+        // Une lecture transitoire inconnue ne doit pas couper la capture.
+        // Le lecteur USB, qui reçoit une seule ligne, a son propre repli.
+        if (
+          scan &&
+          event.flight_code &&
+          settings().flights.some((f) => f.code === event.flight_code)
+        ) {
           stop();
           onRead(event.flight_code);
           return;

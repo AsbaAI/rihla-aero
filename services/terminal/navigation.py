@@ -20,7 +20,7 @@ TURNS = dict(central_in="straight", central_out="straight", east_in="right",
 SERVICES = {"poi.help": (2, "straight"), "poi.wc": (3, "right"),
             "poi.prayer": (5, "left"), "poi.train": (9, "right")}
 EXTRA = [
-    dict(id=origin[-3:] + "_" + dest[4:], origin=origin, destination=dest,
+    dict(id=origin.removeprefix("node.") + "_" + dest[4:], origin=origin, destination=dest,
          minutes=m, turn=turn, step_free=True)
     for origin in ORIGINS.values()
     for dest, (m, turn) in SERVICES.items()

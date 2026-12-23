@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Rihla · Supervision</title>
+    <link rel="stylesheet" href="admin.css" />
+    <script defer src="admin.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="/" class="logo">Rihla</a><strong>Supervision</strong>
+      <nav>
+        <a href="/">B01</a><a href="/?kiosk=B02">B02</a><a href="/tickets/">Billets</a
+        ><a href="/budget/">Coûts</a><button id="out" hidden>Verrouiller</button>
+      </nav>
+    </header>
+    <main>
+      <form id="access">
+        <small>CASABLANCA · LABORATOIRE</small>
+        <h1>Console locale</h1>
+        <p>Saisissez la clé affichée au démarrage de la borne ou définie sur le serveur.</p>
+        <label
+          >Clé d’administration<input
+            type="password"
+            id="key"
+            autocomplete="off"
+            required
+            minlength="16" /></label
+        ><button>Ouvrir la console</button>
+      </form>
+      <p id="message" role="status" hidden></p>
+      <div id="content" hidden>
+        <div class="title">
+          <div>
+            <small>CASABLANCA · SIMULATION</small>
+            <h1>Activité du terminal</h1>
+          </div>
+          <span id="stamp"></span>
+        </div>
+        <div class="tabs" role="group" aria-label="Vues">
+          <button data-tab="activity" aria-pressed="true">Vue générale</button
+          ><button data-tab="cameras">Caméras</button><button data-tab="policy">Pilotage</button
+          ><button data-tab="campaign">Accueil & matchs</button>
+        </div>
+        <section id="activity">
+          <div id="kpis" class="kpis"></div>
+          <div class="pair">
+            <article>
+              <h2>Passages estimés</h2>
+              <p>Capteurs serveur · 60 dernières minutes · Entrées et sorties</p>
+              <div id="bars" aria-label="Historique par minute"></div>
+              <div class="axis"><span>−60 min</span><span>−30 min</span><span>Maintenant</span></div>
+              <p id="flow"></p>
+              <button class="ghost" id="download">Exporter les agrégats CSV</button>
+            </article>
+            <article>
+              <h2>Assistance <span class="chip">Exercice</span></h2>
+              <p>
+                File locale uniquement. Aucun service externe n’est averti. Les demandes expirent après 30
+                min.
+              </p>
+              <div id="requests"></div>
+            </article>
+          </div>
+          <div class="pair">
+            <article>
+              <h2>Ressources</h2>
+              <div id="resources"></div>
+              <p>
+                CPU moyen du processus API depuis le démarrage, hors sous-processus. Le délai p95 mesure
+                le traitement des 256 derniers JPEG au maximum.
+              </p>
+            </article>
+            <article>
+              <h2>Dialogue & parcours</h2>
+              <div id="agents"></div>
+            </article>
+          </div>
+        </section>
+        <section id="cameras" hidden>
+          <div class="pair" id="sources"></div>
+          <article>
+            <h2>Connexions</h2>
+            <div id="systems"></div>
+            <p>
+              Les caméras et poids sont configurés sur le serveur. Les relectures alimentent les mêmes
+              compteurs que les caméras. Ces valeurs sont des estimations de laboratoire. Aucun
+              enregistrement d’image sur disque.
+            </p>
+          </article>
+        </section>
+        <form id="settings">
+          <section id="policy" hidden>
+            <div class="pair">
+              <article>
+                <h2>Analyse à la borne</h2>
+                <label
+                  >Moteur demandé<select id="model">
+                    <option value="motion">OpenCV · Mouvement</option>
+                    <option value="yolo">OpenCV DNN · YOLO ONNX</option>
+                  </select></label
+                >
+                <div class="pair">
+                  <label
+                    >Veille · images/s<input
+                      type="number"
+                      min="1"
+                      max="5"
+                      id="idle_fps"
+                      required /></label
+                  ><label
+                    >Activité · images/s<input type="number" min="2" max="15" id="active_fps" required
+                  /></label>
+                </div>
+                <label
+                  >Seuil d’affluence · nombre estimé<input
+                    type="number"
+                    min="1"
+                    max="40"
+                    id="threshold"
+                    required
+                /></label>
+                <label><input type="checkbox" id="vision" /> Autoriser l’analyse vidéo</label>
+                <label
+                  ><input type="checkbox" id="scan" /> Autoriser la lecture volontaire d’un billet</label
+                >
+                <label><input type="checkbox" id="voice" /> Afficher les commandes vocales</label>
+                <label
+                  ><input type="checkbox" id="llm" /> Arbitrer les demandes multiples avec le modèle
+                  configuré</label
+                >
+                <p>
+                  Un changement vidéo arrête les capteurs. Relancez-les dans Caméras. Les modèles externes
+                  restent facultatifs.
+                </p>
+              </article>
+              <article>
+                <h2>Circulation & alertes</h2>
+                <label
+                  >Exercice prioritaire<select id="alert">
+                    <option value="off">Aucun exercice</option>
+                    <option value="staff">Orienter vers le personnel</option>
+                    <option value="paused">Suspendre le guidage</option>
+                  </select></label
+                >
+                <p>
+                  Un changement d’exercice clôt les sessions et annule les codes de reprise. Aucun ordre
+                  réel d’évacuation.
+                </p>
+                <label
+                  ><input type="checkbox" id="force_busy" /> Simuler une forte affluence au centre</label
+                >
+                <details>
+                  <summary>Fermer des passages du plan</summary>
+                  <div id="closed"></div>
+                </details>
+              </article>
+            </div>
+          </section>
+          <section id="campaign" hidden>
+            <div class="pair">
+              <article>
+                <h2>Écran de veille</h2>
+                <label
+                  >Annonce locale<input
+                    id="ad"
+                    maxlength="180"
+                    placeholder="Ex. Café du hall A · Offre découverte"
+                /></label>
+                <label
+                  >Vol planifié requis, facultatif<input
+                    id="ad_flight"
+                    maxlength="8"
+                    pattern="[A-Z0-9]{2,8}"
+                    placeholder="RX101"
+                /></label>
+                <p>
+                  Annonce visible à tous pendant la présence du vol au programme, sans ciblage individuel.
+                  Laisser vide pour retirer l’annonce.
+                </p>
+              </article>
+              <article>
+                <h2>Évènement sportif</h2>
+                <label><input id="event" type="checkbox" /> Afficher le match de démonstration</label>
+                <div class="pair">
+                  <label>Équipe<input id="team" maxlength="70" placeholder="Atlas" /></label
+                  ><label>Adversaire<input id="opponent" maxlength="70" placeholder="Lions" /></label>
+                </div>
+                <label>Stade<input id="stadium" maxlength="70" /></label>
+                <label>Ville<input id="city" maxlength="70" /></label>
+                <label>Date et heure locales<input id="time" maxlength="70" /></label>
+              </article>
+            </div>
+          </section>
+          <div id="apply" hidden>
+            <button>Appliquer les réglages</button
+            ><button type="button" class="ghost" id="revert">Annuler les modifications</button>
+            <p>Réglages en mémoire jusqu’au prochain redémarrage.</p>
+          </div>
+        </form>
+      </div>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,154 @@
+"""Recette Playwright locale sur données fictives, paramètres par défaut et deux bornes.
+
+Démarrer le serveur sans flux externe et lancer python tests/browser_smoke.py.
+Avec RIHLA_TEST_CLIPS=1, décode aussi les trois vidéos (Chromium compatible H.264).
+Avec RIHLA_TEST_CAMERA=1, injecte une webcam synthétique FFmpeg dans Chromium.
+"""
+
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+URL = os.getenv("RIHLA_BASE_URL", "http://127.0.0.1:8765").rstrip("/")
+if urlsplit(URL).hostname not in {"localhost", "127.0.0.1"}:
+    raise ValueError("Utiliser un serveur local de démonstration.")
+
+
+def exercise(page):
+    page.goto(URL)
+    expect(page.locator("#resume")).to_be_hidden()
+    page.locator('[data-flight="RX101"]').click()
+    expect(page.locator("#destination")).to_have_text("Porte A03")
+    expect(page.locator("#stats dd").first).to_have_text("30 min")
+    page.locator("#coffee").click()
+    expect(page.locator("#stats dd").first).to_have_text("48 min")
+    page.locator("#coffee").click()
+    expect(page.locator("#stats dd").first).to_have_text("30 min")
+    page.locator("#tourTab").click()
+    expect(page.locator("#tour canvas")).to_be_visible()
+    page.locator("#tour button").last.click()
+    expect(page.locator("#tour strong")).to_contain_text("2 / 4")
+    page.locator("#access").click()
+    page.locator("#content input").last.check()
+    page.locator("#content .major").click()
+    expect(page.locator("#stats dd").first).to_have_text("36 min")
+    page.locator("#move").click()
+    page.locator("#content .major").click()
+    code = page.locator("#content output").inner_text()
+    assert code.isdigit() and len(code) == 6
+    page.locator("#content a").click()
+    page.locator("#resume").click()
+    page.locator("#content input").fill(code)
+    page.locator("#content .major").click()
+    expect(page.locator("#move")).to_be_hidden()
+    expect(page.locator("#stats dd").first).to_have_text("22 min")
+    page.locator("#end").click()
+    expect(page.locator("#guide")).to_be_hidden()
+    page.locator("#question").fill("Where is the prayer room?")
+    page.locator("#send").click()
+    expect(page.locator("#destination")).to_have_text("Prayer room")
+    page.locator("#question").fill("J’ai perdu mon enfant")
+    page.locator("#send").click()
+    expect(page.locator("#content")).to_contain_text("B02")
+    page.locator("#close").click()
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.locator('[data-lang="ar"]').click()
+    expect(page.locator("html")).to_have_attribute("dir", "rtl")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.locator("#end").click()
+    if os.getenv("RIHLA_TEST_CLIPS") == "1":
+        page.goto(URL)
+        for idx, result in enumerate(["Bonjour", "RX102", "détour"]):
+            page.locator("#clips").click()
+            page.locator("#content button").nth(idx).click()
+            expect(page.locator("#modal")).to_contain_text(result, timeout=15000)
+            page.locator("#close").click()
+        page.locator("#end").click()
+
+
+def admin_exercise(page, token):
+    """Exécuté uniquement sur le processus de démo jetable de la recette."""
+    page.goto(URL + "/admin/")
+    page.locator("#key").fill(token)
+    page.locator("#access button").click()
+    page.locator('[data-tab="campaign"]').click()
+    page.locator("#ad").fill("Offre du salon")
+    page.locator("#apply button").first.click()
+    expect(page.locator("#message")).to_contain_text("appliquée")
+    page.goto(URL)
+    expect(page.locator("#ad")).to_be_visible()
+    page.locator("#clips").click()
+    expect(page.locator("#modal")).to_be_visible()
+    page.locator("#close").click()
+    page.goto(URL + "/admin/")
+    page.locator("#key").fill(token)
+    page.locator("#access button").click()
+    page.locator('[data-tab="campaign"]').click()
+    page.locator("#ad").fill("")
+    page.locator("#apply button").first.click()
+    expect(page.locator("#message")).to_contain_text("appliquée")
+    page.locator("#out").click()
+    expect(page.locator("#access")).to_be_visible()
+
+
+def fake_camera(playwright, directory):
+    """La vraie API getUserMedia reçoit uniquement le clip synthétique 02."""
+    clip = Path(__file__).resolve().parents[1] / "fixtures/videos/02.mp4"
+    camera = Path(directory) / "camera.y4m"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-i",
+            str(clip),
+            "-vf",
+            "scale=640:360,fps=10,format=yuv420p",
+            str(camera),
+        ],
+        check=True,
+    )
+    args = [
+        "--use-fake-device-for-media-stream",
+        "--use-fake-ui-for-media-stream",
+        "--use-file-for-fake-video-capture=" + str(camera),
+    ]
+    browser = playwright.chromium.launch(executable_path=os.getenv("RIHLA_BROWSER"), args=args)
+    try:
+        page = browser.new_page()
+        page.goto(URL)
+        page.locator("#scan").click()
+        page.locator("#content .major").click()
+        expect(page.locator("video.mirror")).to_be_visible()
+        expect(page.locator("#content h2")).to_contain_text("RX102", timeout=18000)
+        expect(page.locator("video")).to_have_count(0)
+        page.locator("#content .major").click()
+        expect(page.locator("#destination")).to_have_text("Porte A01")
+        page.locator("#end").click()
+        print("RIHLA • Webcam virtuelle et confirmation de billet validées.")
+    finally:
+        browser.close()
+
+
+if __name__ == "__main__":
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.getenv("RIHLA_BROWSER"))
+        try:
+            screen = browser.new_page(viewport={"width": 1366, "height": 768})
+            errors = []
+            screen.on("pageerror", lambda error: errors.append(error))
+            if os.getenv("RIHLA_TEST_ADMIN") == "1":
+                admin_exercise(screen, os.environ["RIHLA_ADMIN_TOKEN"])
+            exercise(screen)
+            assert not errors, errors
+            print("RIHLA • Recette navigateur réussie.")
+        finally:
+            browser.close()
+        if os.getenv("RIHLA_TEST_CAMERA") == "1":
+            with TemporaryDirectory() as folder:
+                fake_camera(playwright, folder)

@@ -1,0 +1,224 @@
+"""Parcours v2, concurrence, console, isolement caméra et aide humaine."""
+
+from concurrent.futures import ThreadPoolExecutor
+import io
+import os
+import secrets
+import time
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from PIL import Image
+from services.main import app
+from services.core.app import DEMO
+from services.terminal.api import _cache
+from services.terminal.runtime import lab
+from services.terminal.schemas import Settings
+
+
+class Terminal(unittest.TestCase):
+    def setUp(self):
+        key = secrets.token_hex(20)
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                RIHLA_ADMIN_TOKEN=key,
+                RIHLA_FIDS_URL="",
+                RIHLA_LLM_URL="",
+                RIHLA_RTSP_URL="",
+                RIHLA_YOLO_ONNX="",
+            )
+        )
+        _cache.clear()
+        lab.configure(Settings())
+        lab.requests.clear()
+        lab.errors.clear()
+        self.admin = {"Authorization": "Bearer " + key}
+        self.c = self.enterContext(TestClient(app, headers={"X-Rihla": "1"}))
+        self.sid = self.post("session", kiosk="B01", lang="fr")["session_id"]
+
+    def post(self, path, status=200, **data):
+        auth = self.admin if path.startswith("admin/") else {}
+        r = self.c.post("/v2/" + path, headers=auth, json=data)
+        self.assertEqual(r.status_code, status, r.text)
+        return r.json()
+
+    def settings(self, status=200, **changes):
+        return self.post("admin/config", status, **{**lab.settings.model_dump(), **changes})
+
+    def route(self, **opts):
+        return self.post("route", **{"session_id": self.sid, "flight_code": "RX101", **opts})
+
+    def test_all_steps(self):
+        for code, gate in (("RX101", "gate.A03"), ("RX102", "gate.A01"), ("RX103", "gate.B04")):
+            for accessible in [True, False]:
+                p = self.route(flight_code=code, accessible=accessible)["payload"]
+                self.assertEqual(p["gate_id"], gate)
+                self.assertEqual(p["node_ids"][1:], [s["to"] for s in p["steps"]])
+                self.assertEqual(p["node_ids"][:-1], [s["from"] for s in p["steps"]])
+                self.assertEqual(sum(s["minutes"] for s in p["steps"]), p["duration_min"])
+                self.assertEqual(all(s["step_free"] for s in p["steps"]), accessible)
+        self.assertEqual(self.route(coffee=True)["payload"]["duration_min"], 48)
+        self.settings(force_busy=True)
+        self.assertEqual(self.route(coffee=True)["payload"]["duration_min"], 36)
+        self.settings(closed=["hall_a"])
+        self.assertEqual(self.route()["payload"]["reason"], "NO_PATH")
+        self.assertEqual(self.route(flight_code="RX103")["decision"], "GUIDE")
+
+    def test_pois_both_kiosks(self):
+        for kiosk in ["B01", "B02"]:
+            sid = self.post("session", kiosk=kiosk)["session_id"]
+            for p in self.c.get("/v2/status").json()["pois"]:
+                res = self.post("route", session_id=sid, poi=p["id"], accessible=True)
+                self.assertEqual(res["payload"]["node_ids"][-1], p["id"])
+                self.assertNotIn("boarding_at", res["payload"])
+            self.post("route", 422, session_id=sid, poi="poi.secret")
+            self.post("route", 422, session_id=sid, poi="poi.help", flight_code="RX101")
+
+    def test_one_time_transfer_recalculates(self):
+        self.route(accessible=True)
+        code = self.post("transfer", session_id=self.sid, lang="ar")["code"]
+        self.post("route", 410, session_id=self.sid, flight_code="RX101")
+        self.post("resume", 404, code=code, kiosk="B01")
+
+        def claim(i):
+            return self.c.post("/v2/resume", json={"kiosk": "B02", "code": code})
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            claims = list(pool.map(claim, [0, 1]))
+        self.assertEqual(sorted(c.status_code for c in claims), [200, 404])
+        r = next(c.json() for c in claims if c.status_code == 200)
+        self.assertTrue(r["accessible"])
+        self.assertEqual(r["lang"], "ar")
+        self.assertEqual(self.route(session_id=r["session_id"])["payload"]["duration_min"], 22)
+
+    def test_expiry_and_isolation(self):
+        self.route()
+        other = self.post("session", kiosk="B01")["session_id"]
+        for key, expected in [(self.sid, "RX101"), (other, None)]:
+            self.assertEqual(
+                self.post("ask", session_id=key, text="Where is my gate?")["flight_code"], expected
+            )
+        code = self.post("transfer", session_id=self.sid, lang="ar")["code"]
+        lab.passes[code] = (0, *lab.passes[code][1:])
+        self.post("resume", 404, code=code, kiosk="B02")
+        lab.sessions[other].last -= 121
+        self.post("ask", 410, session_id=other, text="bonjour")
+        self.post("end", session_id=other)
+
+    def test_exercise_closes_sessions_and_hides_ad(self):
+        self.settings(ad="Café du hall", ad_flight="RX999")
+        self.assertIsNone(self.c.get("/v2/status").json()["ad"])
+        self.settings(ad_flight="RX101")
+        self.assertTrue(self.c.get("/v2/status").json()["ad"])
+        self.route()
+        code = self.post("transfer", session_id=self.sid)["code"]
+        self.settings(alert="staff")
+        status = self.c.get("/v2/status").json()
+        self.assertFalse(status["ad"] or status["flights"])
+        self.assertIn("EXERCICE", status["alert"])
+        self.post("session", 409, kiosk="B01")
+        self.settings(alert="off")
+        self.post("resume", 404, kiosk="B02", code=code)
+
+    def test_assist_and_ack(self):
+        with patch("services.terminal.api.feed", side_effect=AssertionError("no network")):
+            r = self.post("ask", session_id=self.sid, text="Je ne trouve plus mon enfant")
+        self.assertEqual(r["assist"], "lost_child")
+        issue = self.post("assist", session_id=self.sid, kind="lost_child")
+        self.assertFalse(issue["delivered"])
+        self.assertEqual(issue, self.post("assist", session_id=self.sid, kind="lost_child"))
+        self.post("end", session_id=self.sid)
+        r = self.c.get("/v2/admin/overview", headers=self.admin)
+        self.assertNotIn(self.sid, r.text)
+        self.assertNotIn("mon enfant", r.text)
+        self.assertEqual(len(r.json()["requests"]), 1)
+        self.post("admin/ack/" + issue["reference"])
+        self.post("admin/ack/" + issue["reference"], 404)
+
+    def test_only_admin(self):
+        for p in ["config", "source", "ack/ref"]:
+            self.assertEqual(self.c.post("/v2/admin/" + p, json={}).status_code, 401)
+        self.assertEqual(self.c.get("/v2/admin/overview").status_code, 401)
+        self.assertEqual(
+            self.c.post(
+                "/v2/session", json={"kiosk": "B01"}, headers={"Sec-Fetch-Site": "cross-site"}
+            ).status_code,
+            403,
+        )
+        self.settings(422, closed=["unknown"])
+        self.settings(422, idle_fps=4, active_fps=3)
+        self.settings(409, llm=True)
+        self.settings(409, model="yolo")
+        self.post("admin/source", 422, source="03", role="kiosk")
+        self.post("admin/source", 409, source="rtsp", role="corridor")
+        self.post("admin/source", 422, source="https://example.invalid", role="corridor")
+
+    def test_qr_confirmation(self):
+        image = self.c.get("/v2/ticket/RX102.png")
+        b = io.BytesIO()
+        Image.open(io.BytesIO(image.content)).convert("RGB").save(b, "JPEG")
+
+        def send(raw, role="kiosk", scan="true"):
+            return self.c.post(
+                f"/v2/vision/frame?role={role}&scan={scan}",
+                content=raw,
+                headers={"Content-Type": "image/jpeg", "X-Session-ID": self.sid},
+            )
+
+        self.assertEqual(send(b.getvalue(), "corridor").status_code, 409)
+        self.assertIsNone(send(b.getvalue(), scan="false").json()["flight_code"])
+        self.assertEqual(send(b.getvalue()).json()["flight_code"], "RX102")
+        self.post("transfer", 409, session_id=self.sid)
+        self.assertEqual(self.route(flight_code="RX102")["payload"]["gate_id"], "gate.A01")
+        self.post("vision/reset", session_id=self.sid)
+        self.assertEqual(send(b"invalid").status_code, 422)
+        self.assertEqual(send(bytes(2097153)).status_code, 413)
+        self.settings(scan=False)
+        self.assertEqual(send(b.getvalue()).status_code, 409)
+        self.assertFalse(lab.sessions[self.sid].engines)
+        self.post("end", session_id=self.sid)
+        self.assertEqual(send(b.getvalue()).status_code, 410)
+
+    def test_closed_feed(self):
+        with patch(
+            "services.terminal.api.feed", return_value=("unavailable", {**DEMO, "flights": []})
+        ):
+            self.assertEqual(self.route()["payload"]["reason"], "SOURCE_UNAVAILABLE")
+            self.assertEqual(
+                self.post("route", session_id=self.sid, poi="poi.help")["decision"], "GUIDE"
+            )
+
+    def test_server_corridor(self):
+        self.post("admin/source", source="03", role="corridor")
+        try:
+            until = time.monotonic() + 7
+            while time.monotonic() < until and not lab.busy():
+                time.sleep(0.1)
+            self.assertTrue(lab.busy())
+            self.assertEqual(self.route()["payload"]["duration_min"], 36)
+            self.assertFalse(self.c.get("/v2/status").json()["present"])
+        finally:
+            self.post("admin/source", source="off", role="corridor")
+        self.assertEqual(self.route()["payload"]["duration_min"], 30)
+
+    def test_manual_gate_is_not_a_flight(self):
+        for q in ["A03", "Où est la porte A03 ?", "Gate A 03"]:
+            obj = self.post("ask", session_id=self.sid, text=q)
+            self.assertIsNone(obj["flight_code"])
+            self.assertEqual(obj["poi"], "gate.A03")
+            result = self.post("route", session_id=self.sid, poi=obj["poi"])
+            self.assertNotIn("boarding_at", result["payload"])
+        self.post("transfer", 409, session_id=self.sid)
+
+    def test_match(self):
+        self.settings(
+            match=dict(team="Atlas", opponent="Lions", city="Casa", stadium="Stade démo", time="19 h")
+        )
+        r = self.post("ask", session_id=self.sid, text="Où se joue le match ?")
+        self.assertIn("Stade démo", r["message"])
+
+
+if __name__ == "__main__":
+    unittest.main()

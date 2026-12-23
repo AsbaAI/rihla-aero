@@ -48,6 +48,10 @@ class Assist(Session):
     kind: Literal["lost_child", "medical", "staff"]
 
 
+class Transfer(Session):
+    lang: Lang | None = None
+
+
 class Resume(Strict):
     kiosk: Kiosk
     code: str = Field(pattern=r"^[0-9]{6}$")

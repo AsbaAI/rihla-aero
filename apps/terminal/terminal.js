@@ -1,0 +1,744 @@
+import { languages, label } from "./labels.js";
+import { icon } from "./icons.js";
+import { api } from "./network.js";
+import { renderMap } from "./map.js";
+import { openVideo } from "./scan.js";
+
+const $ = (id) => document.getElementById(id);
+const kiosk = new URLSearchParams(location.search).get("kiosk") === "B02" ? "B02" : "B01";
+const t = (key) => label(key, lang);
+const locale = () => ({ fr: "fr-FR", en: "en-US", ar: "ar-MA" })[lang];
+const time = (value) => {
+  if (!value) return "—";
+  if (state?.source !== "fids") return value.slice(11, 16);
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Casablanca",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(value));
+};
+const mins = (n) => n + " " + t("min");
+const byCode = (code) => state?.flights.find((f) => f.code === code);
+const station = (id) => (id.startsWith("gate.") ? id.slice(5) : t(id));
+const service = (id) => state?.pois?.find((p) => p.id === id)?.[lang] || station(id);
+const modal = $("modal"),
+  content = $("content");
+let state = null,
+  lang = "fr",
+  sid = "",
+  creating,
+  generation = 0,
+  turn = 0;
+let choice,
+  plan,
+  coffee = false,
+  detour = false,
+  accessible = false;
+let timeout,
+  refresh,
+  stopCamera,
+  stopTour,
+  tourVersion = 0,
+  dialogVersion = 0;
+let audio = false,
+  speech,
+  listening = false,
+  lastVersion = "";
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+function element(tag, text, style) {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  if (style) el.className = style;
+  return el;
+}
+function show(id, text, warning = false) {
+  const el = $(id);
+  el.textContent = text || "";
+  el.hidden = !text;
+  el.classList.toggle("warning", warning);
+}
+function say(text) {
+  if (!audio || !state?.voice || !window.speechSynthesis || !text || listening) return;
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = locale();
+  speechSynthesis.speak(utterance);
+}
+function respond(message) {
+  show("reply", message);
+  say(message);
+}
+function stopSpeech() {
+  if (speech) {
+    speech.onresult = speech.onend = speech.onerror = null;
+    speech.abort();
+  }
+  speech = null;
+  listening = false;
+  $("mic").setAttribute("aria-pressed", "false");
+  window.speechSynthesis?.cancel();
+}
+function notice(key, warning = false) {
+  show("modalNotice", t(key), warning);
+}
+function action(text, run, style = "rowLink") {
+  const el = element("button", text, style);
+  el.type = "button";
+  el.onclick = run;
+  if (style === "rowLink") el.append(icon(element("i"), "go"));
+  content.append(el);
+  return el;
+}
+function dismiss() {
+  dialogVersion++;
+  stopCamera?.();
+  stopCamera = null;
+  if (modal.open) modal.close();
+  content.replaceChildren();
+  show("modalNotice");
+}
+function dialog(key) {
+  dismiss();
+  stopSpeech();
+  $("title").textContent = t(key);
+  modal.showModal();
+}
+$("close").onclick = dismiss;
+modal.oncancel = (e) => {
+  e.preventDefault();
+  dismiss();
+};
+
+function retire(id) {
+  if (id) api("end", { session_id: id }).catch(() => {});
+}
+function interact() {
+  clearTimeout(timeout);
+  timeout = setTimeout(reset, 90000);
+  $("ad").hidden = true;
+}
+function session() {
+  if (sid) return Promise.resolve(sid);
+  if (!creating) {
+    const epoch = generation;
+    creating = api("session", { kiosk, lang })
+      .then((data) => {
+        if (epoch !== generation) {
+          retire(data.session_id);
+          throw Error("stale session");
+        }
+        sid = data.session_id;
+        $("end").hidden = false;
+        return sid;
+      })
+      .finally(() => {
+        if (epoch === generation) creating = null;
+      });
+  }
+  return creating;
+}
+async function request(path, data = {}) {
+  const session_id = await session();
+  return api(path, { session_id, ...data });
+}
+function clearPlan() {
+  clearTimeout(refresh);
+  tourVersion++;
+  stopTour?.();
+  stopTour = null;
+  plan = null;
+  $("guide").hidden = true;
+  $("home").hidden = false;
+  for (const id of ["tour", "map", "steps", "stats", "code", "destination", "advice"])
+    $(id).replaceChildren();
+}
+function reset() {
+  generation++;
+  turn++;
+  clearTimeout(timeout);
+  timeout = null;
+  dismiss();
+  stopSpeech();
+  clearPlan();
+  retire(sid);
+  sid = "";
+  creating = null;
+  choice = null;
+  audio = accessible = detour = coffee = false;
+  $("sound").setAttribute("aria-pressed", "false");
+  $("end").hidden = true;
+  $("question").value = "";
+  $("send").disabled = false;
+  document.documentElement.classList.remove("large");
+  show("reply");
+  show("error");
+  translate("fr");
+}
+function problem(e, fallback = "offline") {
+  if (e.status === 410) {
+    reset();
+    show("error", t("expired"), true);
+  } else show(modal.open ? "modalNotice" : "error", t(fallback), true);
+}
+function translate(next) {
+  lang = languages.includes(next) ? next : "fr";
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  document
+    .querySelectorAll("[data-lang]")
+    .forEach((el) => el.setAttribute("aria-pressed", el.dataset.lang === lang));
+  document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = t(el.dataset.t)));
+  for (const id of ["mic", "access", "help", "close", "send", "question"]) {
+    const key = { mic: "speak", send: "ask", question: "ask" }[id] || id;
+    $(id).setAttribute("aria-label", t(key));
+  }
+  $("terminal").textContent = t("kiosk") + " " + kiosk;
+  const other = kiosk === "B01" ? "B02" : "B01";
+  $("other").textContent = kiosk + " → " + t("kiosk") + " " + other;
+  $("other").href = "/?kiosk=" + other;
+  $("question").placeholder = t("question");
+  $("resume").hidden = kiosk !== "B02";
+  $("access").setAttribute(
+    "aria-pressed",
+    accessible || document.documentElement.classList.contains("large"),
+  );
+  lastVersion = "";
+  if (state) renderStatus();
+  if (plan) renderGuide();
+}
+function renderStatus() {
+  $("source").textContent = t(state.source === "fids" ? "fids" : "source");
+  $("time").textContent = time(state.clock);
+  show("flow", state.busy || detour ? t("busy") : "");
+  $("scan").disabled = !state.vision || !state.scan;
+  $("clips").disabled = !state.vision;
+  $("sport").disabled = false;
+  $("sport").hidden = !state.match;
+  $("mic").hidden = $("sound").hidden = !state.voice;
+  $("services").disabled = !state.pois?.length;
+  show("ad", !timeout && !sid && !modal.open && !state.present && !state.alert ? state.ad : "");
+  const version = JSON.stringify([state.source, state.flights]);
+  if (version === lastVersion) return;
+  lastVersion = version;
+  const list = $("flights");
+  list.replaceChildren();
+  if (!state.flights.length || state.source === "unavailable") {
+    list.append(element("p", t("missing"), "warning"));
+    return;
+  }
+  for (const f of state.flights) {
+    const btn = element("button", undefined, "flight");
+    btn.dataset.flight = f.code;
+    const dest = element("span");
+    dest.append(element("b", t(f.city)), element("small", f.code));
+    const status =
+      f.state === "PLANNED"
+        ? /^gate\.(A01|A03|B04)$/.test(f.gate_id)
+          ? f.gate_id.slice(5)
+          : "—"
+        : t(f.state);
+    btn.append(
+      dest,
+      element("bdi", time(f.boarding_at)),
+      element("bdi", status, "gate"),
+      icon(element("i"), "go"),
+    );
+    btn.onclick = () => navigate({ flight_code: f.code });
+    list.append(btn);
+  }
+}
+async function update() {
+  try {
+    const next = await api("status?kiosk=" + kiosk);
+    const prev = state;
+    state = next;
+    if (next.alert && next.alert !== prev?.alert) reset();
+    $("help").disabled = $("access").disabled = !!next.alert;
+    $("normal").hidden = !!next.alert;
+    $("alert").hidden = !next.alert;
+    $("alertText").textContent = next.alert || "";
+    if (next.alert) return;
+    if (!next.voice) {
+      stopSpeech();
+      audio = false;
+      $("sound").setAttribute("aria-pressed", "false");
+    }
+    if (stopCamera && (!next.vision || (prev?.scan && !next.scan))) dismiss();
+    if (!document.hidden && next.present && !prev?.present && !sid && !modal.open) {
+      respond(t("present"));
+      interact();
+    }
+    if (!prev) show("error");
+    const changed =
+      prev &&
+      (next.busy !== prev.busy ||
+        next.revision[0] !== prev.revision[0] ||
+        next.source !== prev.source ||
+        JSON.stringify(next.flights) !== JSON.stringify(prev.flights));
+    renderStatus();
+    if (plan && changed) navigate(choice, coffee, true);
+  } catch {
+    if (state) {
+      state = null;
+      reset();
+    }
+    for (const id of ["scan", "clips", "services", "sport"]) $(id).disabled = true;
+    $("flights").replaceChildren();
+    show("error", t("offline"), true);
+  } finally {
+    setTimeout(update, 3000);
+  }
+}
+
+async function toggleTour(open) {
+  const stamp = ++tourVersion;
+  stopTour?.();
+  stopTour = null;
+  $("tour").replaceChildren();
+  $("tour").hidden = !open;
+  $("map").hidden = open;
+  $("tourTab").setAttribute("aria-pressed", open);
+  $("planTab").setAttribute("aria-pressed", !open);
+  if (!open) return;
+  try {
+    const { mountTour } = await import("/tour/tour.js");
+    if (stamp === tourVersion && plan) stopTour = mountTour($("tour"), plan, lang);
+  } catch {
+    if (stamp === tourVersion) {
+      toggleTour(false);
+      show("error", t("noTour"), true);
+    }
+  }
+}
+function renderGuide() {
+  const p = plan,
+    f = byCode(choice.flight_code);
+  $("home").hidden = true;
+  $("guide").hidden = false;
+  $("code").textContent = f ? t(f.city) + " · " + f.code : t("services");
+  $("destination").textContent = f
+    ? t("gate") + " " + station(p.gate_id)
+    : p.gate_id.startsWith("gate.")
+      ? t("gate") + " " + station(p.gate_id)
+      : service(p.gate_id);
+  const fields = [
+    ["duration", mins(p.duration_min)],
+    ["arrival", time(p.arrival_at)],
+  ];
+  if (f)
+    fields.push(
+      ["boarding", time(p.boarding_at)],
+      ["margin", (p.margin_min > 0 ? "+" : "") + mins(p.margin_min)],
+    );
+  $("stats").replaceChildren(
+    ...fields.map(([key, v]) => {
+      const line = element("div");
+      const dd = element("dd");
+      const value = element("bdi", v);
+      value.dir = "ltr";
+      dd.append(value);
+      line.append(element("dt", t(key)), dd);
+      return line;
+    }),
+  );
+  show(
+    "advice",
+    t(p.advice) + (f ? " " + t("reserve") + " · " + mins(p.reserve_min) : ""),
+    p.advice === "TIGHT",
+  );
+  $("move").hidden = !f || kiosk === "B02";
+  $("coffee").hidden = !["PAUSE_OPTION", "PAUSE_SELECTED"].includes(p.advice);
+  $("coffee").querySelector("span").textContent = t(coffee ? "removeCoffee" : "addCoffee");
+  renderMap($("map"), p, station, kiosk);
+  $("steps").replaceChildren(
+    ...p.steps.map((s) => element("li", t(s.turn) + " · " + station(s.to) + " · " + mins(s.minutes))),
+  );
+  toggleTour(false);
+}
+async function navigate(target, pause = false, automatic = false) {
+  const ticket = ++turn;
+  clearPlan();
+  show("error");
+  if (!automatic) {
+    dismiss();
+    show("reply");
+  }
+  $("send").disabled = false;
+  try {
+    if (!state || state.alert || (target.flight_code && state.source === "unavailable"))
+      throw Error("status");
+    const data = await request("route", {
+      ...target,
+      busy: detour || state.busy,
+      coffee: pause,
+      accessible,
+    });
+    if (ticket !== turn) return;
+    const p = data.payload;
+    const from = kiosk === "B01" ? "node.b01" : "node.checkin";
+    const expected = target.poi || byCode(target.flight_code)?.gate_id;
+    if (
+      data.decision !== "GUIDE" ||
+      data.graph_version !== "terminal-demo-v2" ||
+      p.gate_id !== expected ||
+      !p.steps?.length ||
+      p.node_ids[0] !== from ||
+      p.node_ids.at(-1) !== expected ||
+      p.steps.length !== p.node_ids.length - 1 ||
+      !p.steps.every(
+        (s, i) => s.from === p.node_ids[i] && s.to === p.node_ids[i + 1] && (!accessible || s.step_free),
+      )
+    ) {
+      throw Error("invalid guidance");
+    }
+    plan = p;
+    choice = target;
+    coffee = p.advice === "PAUSE_SELECTED";
+    renderGuide();
+    if (!automatic) {
+      $("destination").focus();
+      say(
+        [
+          $("destination").textContent,
+          mins(p.duration_min),
+          t(p.advice),
+          $("steps").firstChild.textContent,
+        ].join(". "),
+      );
+    }
+    refresh = setTimeout(() => navigate(choice, coffee, true), 55000);
+  } catch (e) {
+    if (ticket !== turn) return;
+    clearPlan();
+    choice = null;
+    problem(e, "blocked");
+  }
+}
+function assist(kind, message) {
+  dialog("help");
+  if (message) content.append(element("p", message));
+  content.append(element("p", t("assist")));
+  for (const item of kind ? [kind] : ["lost_child", "medical", "staff"]) {
+    action(t(item), async (e) => {
+      const version = dialogVersion;
+      e.currentTarget.disabled = true;
+      try {
+        const out = await request("assist", { kind: item });
+        if (version !== dialogVersion) return;
+        content.replaceChildren(
+          element("p", t("sent") + " · " + out.reference),
+          element("p", t("notSent"), "warning"),
+          element("p", t("assist")),
+        );
+      } catch (err) {
+        if (version === dialogVersion) problem(err);
+      }
+    });
+  }
+}
+async function ask(text) {
+  if (!text) return;
+  const ticket = ++turn;
+  show("error");
+  $("question").value = "";
+  $("send").disabled = true;
+  try {
+    const answer = await request("ask", { text, lang });
+    if (ticket !== turn) return;
+    if (answer.lang !== lang) translate(answer.lang);
+    if (answer.assist) {
+      clearPlan();
+      assist(answer.assist, answer.message);
+      return;
+    }
+    if (answer.flight_code || answer.poi) {
+      const pending = navigate(answer.poi ? { poi: answer.poi } : { flight_code: answer.flight_code });
+      const current = turn;
+      await pending;
+      if (turn !== current || !plan) return;
+      show("reply", answer.message);
+    } else {
+      if (answer.agent === "flight") {
+        clearPlan();
+        choice = null;
+      }
+      respond(answer.message);
+    }
+  } catch (e) {
+    if (ticket === turn) problem(e);
+  } finally {
+    if (ticket === turn) $("send").disabled = false;
+  }
+}
+$("ask").onsubmit = (e) => {
+  e.preventDefault();
+  ask($("question").value.trim());
+};
+$("mic").onclick = () => {
+  if (listening) {
+    stopSpeech();
+    show("reply");
+    return;
+  }
+  if (!Recognition) {
+    respond(t("voiceUnavailable"));
+    return;
+  }
+  dialog("speak");
+  content.append(element("p", t("voiceNotice")));
+  action(
+    t("listen"),
+    () => {
+      dismiss();
+      try {
+        speech = new Recognition();
+        speech.lang = locale();
+        speech.interimResults = false;
+        speech.continuous = false;
+        speech.onresult = (e) => {
+          const question = e.results[0][0].transcript;
+          stopSpeech();
+          show("reply");
+          ask(question);
+        };
+        speech.onerror = speech.onend = () => {
+          stopSpeech();
+          show("reply", t("voiceUnavailable"));
+        };
+        speech.start();
+        listening = true;
+        $("mic").setAttribute("aria-pressed", "true");
+        show("reply", t("listening"));
+      } catch {
+        stopSpeech();
+        respond(t("voiceUnavailable"));
+      }
+    },
+    "major",
+  );
+};
+$("sound").onclick = () => {
+  if (!window.speechSynthesis) {
+    show("reply", t("voiceUnavailable"));
+    return;
+  }
+  audio = !audio;
+  stopSpeech();
+  $("sound").setAttribute("aria-pressed", audio);
+  say(
+    plan
+      ? $("destination").textContent + ". " + $("advice").textContent
+      : $("reply").textContent || t("hello") + " " + t("subtitle"),
+  );
+};
+$("help").onclick = () => assist();
+$("access").onclick = () => {
+  dialog("access");
+  const large = document.documentElement.classList.contains("large");
+  const options = {};
+  for (const [key, value] of [
+    ["large", large],
+    ["accessible", accessible],
+  ]) {
+    const wrap = element("label");
+    const check = element("input");
+    check.type = "checkbox";
+    check.checked = value;
+    options[key] = check;
+    wrap.append(check, t(key));
+    content.append(wrap);
+  }
+  action(
+    t("yes"),
+    () => {
+      dismiss();
+      accessible = options.accessible.checked;
+      document.documentElement.classList.toggle("large", options.large.checked);
+      $("access").setAttribute("aria-pressed", accessible || options.large.checked);
+      if (plan) navigate(choice, coffee);
+    },
+    "major",
+  );
+};
+$("services").onclick = () => {
+  dialog("services");
+  for (const p of state.pois) action(p[lang], () => navigate({ poi: p.id }));
+};
+$("sport").onclick = () => {
+  const m = state.match;
+  if (!m) return;
+  dialog("sport");
+  content.append(
+    element("h2", m.team + " · " + m.opponent),
+    element("p", [m.stadium, m.city, m.time].join(" · ")),
+    element("p", t("match")),
+  );
+};
+$("move").onclick = () => {
+  dialog("move");
+  content.append(element("p", t("code") + " B02"));
+  action(
+    t("yes"),
+    async (e) => {
+      const epoch = generation;
+      const version = dialogVersion;
+      e.currentTarget.disabled = true;
+      try {
+        const result = await request("transfer", { lang });
+        if (epoch !== generation) return;
+        const display = version === dialogVersion;
+        const previous = lang;
+        sid = "";
+        reset();
+        if (!display) return;
+        interact();
+        translate(previous);
+        dialog("move");
+        const code = element("output", result.code);
+        code.dir = "ltr";
+        content.append(element("p", t("code") + " B02 · 3 " + t("min")), code);
+        action(t("end"), reset, "major");
+        const link = element("a", t("kiosk") + " B02");
+        link.href = "/?kiosk=B02";
+        content.append(link);
+      } catch (err) {
+        if (version === dialogVersion) problem(err, "blocked");
+      }
+    },
+    "major",
+  );
+};
+$("resume").onclick = () => {
+  dialog("resume");
+  content.append(element("p", t("enter")));
+  const form = element("form"),
+    field = element("input");
+  field.inputMode = "numeric";
+  field.pattern = "[0-9]{6}";
+  field.maxLength = 6;
+  field.required = true;
+  field.autocomplete = "off";
+  field.dir = "ltr";
+  field.setAttribute("aria-label", t("enter"));
+  const submit = element("button", t("yes"), "major");
+  form.append(field, submit);
+  content.append(form);
+  field.focus();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const version = dialogVersion;
+    submit.disabled = true;
+    try {
+      const data = await api("resume", { kiosk, code: field.value });
+      if (version !== dialogVersion) {
+        retire(data.session_id);
+        return;
+      }
+      reset();
+      interact();
+      sid = data.session_id;
+      accessible = data.accessible;
+      $("end").hidden = false;
+      translate(data.lang);
+      navigate({ flight_code: data.flight_code });
+    } catch {
+      if (version === dialogVersion) {
+        notice("invalid", true);
+        submit.disabled = false;
+      }
+    }
+  };
+};
+async function video(clip) {
+  dialog(clip || "scan");
+  const version = dialogVersion;
+  try {
+    const id = await session();
+    if (version !== dialogVersion) return;
+    stopCamera = openVideo({
+      clip,
+      sid: id,
+      holder: content,
+      notice,
+      settings: () => state,
+      onRead: (code) => {
+        const flight = byCode(code);
+        dialog("confirm");
+        if (!flight || flight.state !== "PLANNED") {
+          notice("blocked", true);
+          return;
+        }
+        content.append(element("h2", code + " · " + t(flight.city)));
+        action(t("yes"), () => navigate({ flight_code: code }), "major");
+        action(t("no"), dismiss, "minor");
+      },
+      onExpired: () => problem({ status: 410 }),
+      onBusy: () => {
+        if (kiosk === "B01" && byCode("RX101"))
+          action(
+            t("tryDetour"),
+            () => {
+              detour = true;
+              renderStatus();
+              navigate({ flight_code: "RX101" });
+            },
+            "major",
+          );
+      },
+    });
+  } catch (e) {
+    if (version === dialogVersion) problem(e, "cameraError");
+  }
+}
+function passLink() {
+  const link = element("a", t("demoPass"));
+  link.href = "/tickets/";
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  content.append(link);
+}
+$("scan").onclick = () => {
+  dialog("scan");
+  content.append(element("p", t("cameraPrivacy")));
+  action(t("start"), () => video(null), "major");
+  passLink();
+};
+$("clips").onclick = () => {
+  dialog("clips");
+  for (const n of ["01", "02", "03"]) {
+    action(t(n), () => video(n)).disabled = n === "02" && !state.scan;
+  }
+  passLink();
+};
+$("end").onclick = reset;
+$("back").onclick = () => {
+  turn++;
+  choice = null;
+  coffee = detour = false;
+  clearPlan();
+  show("reply");
+  renderStatus();
+};
+$("coffee").onclick = () => navigate(choice, !coffee);
+$("planTab").onclick = () => toggleTour(false);
+$("tourTab").onclick = () => toggleTour(true);
+document.querySelectorAll("[data-i]").forEach((el) => icon(el, el.dataset.i));
+document.querySelectorAll("[data-lang]").forEach(
+  (el) =>
+    (el.onclick = () => {
+      stopSpeech();
+      show("reply");
+      translate(el.dataset.lang);
+    }),
+);
+window.addEventListener("pagehide", reset);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) reset();
+});
+document.addEventListener("click", interact, true);
+document.addEventListener("keydown", interact);
+$("clips").disabled = $("scan").disabled = $("services").disabled = true;
+translate(lang);
+update();

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f7f2" />
+    <title>Rihla · Casablanca</title>
+    <link href="/terminal.css" rel="stylesheet" />
+    <script type="module" src="/terminal.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand" lang="fr" dir="ltr">
+        <svg viewBox="0 0 44 44" aria-hidden="true">
+          <rect width="44" height="44" rx="14" fill="#063f48" />
+          <path
+            d="M8 24h8c7 0 8-8 8-12m-7 6 7-8 8 7M11 32q7-6 13-4t10 0"
+            fill="none"
+            stroke="#93ead0"
+            stroke-width="3.5"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          />
+        </svg>
+        Rihla
+      </div>
+      <div class="place"><b>Casablanca</b><span id="terminal"></span></div>
+      <div class="languages" role="group" aria-label="Language">
+        <button lang="fr" data-lang="fr">Français</button>
+        <button lang="en" data-lang="en">English</button>
+        <button lang="ar" data-lang="ar">العربية</button>
+      </div>
+      <button id="access" class="minor"><i data-i="access"></i><span data-t="access"></span></button>
+      <button id="help" class="major"><i data-i="headset"></i><span data-t="help"></span></button>
+    </header>
+    <main>
+      <section id="alert" hidden role="alert">
+        <i data-i="alert"></i>
+        <div>
+          <h1 data-t="alert"></h1>
+          <p id="alertText"></p>
+          <b data-t="staffNotice"></b>
+        </div>
+      </section>
+      <p id="error" role="alert" hidden></p>
+      <div id="normal">
+        <div id="home" class="split">
+          <section class="hero">
+            <div class="greeting">
+              <div class="overline"><span class="dot"></span><span data-t="welcome"></span></div>
+              <h1 data-t="hello"></h1>
+              <p data-t="subtitle"></p>
+            </div>
+            <button id="scan" class="major">
+              <i data-i="scan"></i><span data-t="scan"></span><i data-i="go"></i>
+            </button>
+          </section>
+          <section class="board">
+            <div class="boardHead">
+              <h2><i data-i="flight"></i><span data-t="depart"></span></h2>
+              <bdi id="time"></bdi>
+            </div>
+            <p class="hint" data-t="pick"></p>
+            <div id="flights"></div>
+            <button id="services" class="minor">
+              <i data-i="map"></i><span data-t="services"></span><i data-i="go"></i>
+            </button>
+          </section>
+        </div>
+        <section id="guide" class="split" hidden>
+          <div class="summary">
+            <div class="boardHead">
+              <button class="plain" id="back"><i data-i="back"></i><span data-t="back"></span></button
+              ><bdi id="code"></bdi>
+            </div>
+            <h1 id="destination" tabindex="-1"></h1>
+            <dl id="stats"></dl>
+            <p id="advice"></p>
+            <div class="row">
+              <button id="coffee" class="minor"><i data-i="cup"></i><span></span></button>
+              <button id="move" class="major"><i data-i="link"></i><span data-t="move"></span></button>
+            </div>
+          </div>
+          <div class="plan">
+            <div class="row">
+              <button id="planTab" class="tab" data-t="plan"></button
+              ><button id="tourTab" class="tab" data-t="tour"></button>
+            </div>
+            <div id="map"></div>
+            <div id="tour" hidden></div>
+            <ol id="steps"></ol>
+          </div>
+        </section>
+        <div class="dialogue">
+          <img src="/tour/avatar.svg" alt="" class="companion" />
+          <p id="reply" role="status" aria-live="polite" hidden></p>
+          <form id="ask" autocomplete="off">
+            <button type="button" id="mic" class="minor">
+              <i data-i="mic"></i><span data-t="speak"></span>
+            </button>
+            <input
+              id="question"
+              maxlength="180"
+              required
+              enterkeyhint="send"
+              spellcheck="false"
+              dir="auto"
+            />
+            <button type="submit" id="send" class="major"><i data-i="go"></i></button>
+          </form>
+        </div>
+        <div class="tools">
+          <button id="clips" class="plain"><i data-i="play"></i><span data-t="clips"></span></button>
+          <button id="resume" class="plain"><i data-i="link"></i><span data-t="resume"></span></button>
+          <button id="sport" class="plain" hidden>
+            <i data-i="sport"></i><span data-t="sport"></span>
+          </button>
+          <button id="sound" class="plain" aria-pressed="false">
+            <i data-i="sound"></i><span data-t="sound"></span>
+          </button>
+          <button id="end" class="plain" hidden><i data-i="close"></i><span data-t="end"></span></button>
+        </div>
+        <p id="ad" hidden></p>
+      </div>
+    </main>
+    <footer>
+      <span id="source"></span><span id="flow"></span><a id="other"></a
+      ><a href="/budget/" data-t="budget"></a>
+    </footer>
+    <dialog id="modal" aria-labelledby="title">
+      <div class="boardHead">
+        <h2 id="title"></h2>
+        <button id="close" class="minor"><i data-i="close"></i></button>
+      </div>
+      <div id="content"></div>
+      <p id="modalNotice" role="status" hidden></p>
+    </dialog>
+  </body>
+</html>

@@ -1,7 +1,18 @@
-"""Exécuter python start.py depuis un environnement disposant des dépendances."""
+"""Serveur local, un seul worker afin de partager B01 et B02."""
+
+import os
+import secrets
 import uvicorn
 from services.main import app
 
 if __name__ == "__main__":
-    print("RIHLA • http://127.0.0.1:8765/ • Simulation sur données fictives")
+    print("RIHLA • http://127.0.0.1:8765/ • Terminal fictif")
+    if not os.environ.get("RIHLA_ADMIN_TOKEN"):
+        if os.isatty(1):
+            os.environ["RIHLA_ADMIN_TOKEN"] = secrets.token_urlsafe(18)
+            print("Accès local /admin/ pour ce démarrage •", os.environ["RIHLA_ADMIN_TOKEN"])
+        else:
+            print("Console verrouillée. Configurer RIHLA_ADMIN_TOKEN pour l'activer.")
+    elif len(os.environ["RIHLA_ADMIN_TOKEN"]) < 16:
+        raise SystemExit("RIHLA_ADMIN_TOKEN trop court (minimum 16 caractères).")
     uvicorn.run(app, host="127.0.0.1", port=8765, access_log=False)

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Billets de démonstration · Rihla</title>
+  <style>
+    body {
+      font: 18px system-ui;
+      color: #123b43;
+      background: #f4f6f2;
+      max-width: 900px;
+      margin: 4vh auto;
+      padding: 16px;
+    }
+    a {
+      color: #086458;
+    }
+    article {
+      background: white;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      break-inside: avoid;
+      padding: 20px 5%;
+      border: 2px dashed #8bb5b0;
+      border-radius: 24px;
+      margin: 20px 0;
+    }
+    b {
+      font-size: clamp(25px, 5vw, 44px);
+      display: block;
+      color: #0c6e60;
+    }
+    img {
+      width: 30%;
+      max-width: 165px;
+    }
+    small {
+      font-size: 12px;
+      letter-spacing: 2px;
+    }
+    @media print {
+      a,
+      button {
+        display: none;
+      }
+      body {
+        padding: 0;
+        margin: 0;
+      }
+      article {
+        margin: 10px 0;
+      }
+    }
+  </style>
+  <a href="/">← Borne</a>
+  <h1>Billets de démonstration</h1>
+  <p>
+    Imprimez cette page ou affichez-la sur un autre écran. Sur la borne, lancez le scanner et cadrez un
+    seul QR. Confirmez la destination proposée.
+  </p>
+  <article>
+    <div><small>RIHLA ◇ SIMULATION</small><b>Séoul</b>VOL RX101</div>
+    <img src="/v2/ticket/RX101.png" alt="QR fictif RX101" />
+  </article>
+  <article>
+    <div><small>RIHLA ◇ SIMULATION</small><b>Paris</b>VOL RX102</div>
+    <img src="/v2/ticket/RX102.png" alt="QR fictif RX102" />
+  </article>
+  <article>
+    <div><small>RIHLA ◇ SIMULATION</small><b>Dakar</b>VOL RX103</div>
+    <img src="/v2/ticket/RX103.png" alt="QR fictif RX103" />
+  </article>
+  <p>Vols fictifs · Sans valeur de voyage. Chaque QR contient uniquement un numéro de vol d’essai.</p>
+</html>

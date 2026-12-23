@@ -61,6 +61,9 @@ def exercise(page, url):
                 clips.push(src);
                 if (src === '/voice/left-fr.mp3') {
                     document.body.dataset.left = String(clips.filter(value=>value === src).length);
+                    clip.addEventListener("ended", () => {
+                        window.leftFinishedWithCue = !document.querySelector("#turnCue").hidden;
+                    });
                 }
             });
             return clip;
@@ -80,6 +83,9 @@ def exercise(page, url):
         });
     }""") == [[turn, "right", turn == "straight"]
               for turn in ("straight", "left", "backTurn", "right")]
+    page.locator("#access").click()
+    page.get_by_role("checkbox", name="Parler plus lentement").check()
+    page.locator("#content .major").click()
     page.locator("#sound").click()
     page.evaluate("spoken.length = 0")
     page.locator("#services").click()
@@ -97,6 +103,8 @@ def exercise(page, url):
         "src", "/v2/films/b01-prayer-direct.mp4", timeout=8000
     )
     expect(cue).to_be_hidden()
+    assert page.evaluate("leftFinishedWithCue")
+    expect(page.locator("#seconds")).to_have_text("12 s")
     expect(page.locator("#stageSlot #stage")).to_have_count(1)
     page.locator("#repeatTurn").click()
     check_side(page, "left")
@@ -130,16 +138,46 @@ def exercise(page, url):
     page.locator("#content button").filter(has_text="Toilettes").click()
     expect(page.locator("#map.tracing .routeStroke")).to_be_visible()
     page.locator("#end").click()
-    page.wait_for_timeout(3400)
+    page.wait_for_timeout(4400)
     expect(cue).to_be_hidden()
     expect(page.locator("#stageSlot #stage")).to_be_visible()
     expect(page.locator("#film video")).to_have_count(0)
 
-    # Même destination, première direction différente sur chaque borne.
-    # Aucun film à panneau fixe ne doit contredire l'orientation corrigée.
     from services.terminal.runtime import lab
     from services.terminal.schemas import Settings
 
+    # Un nouveau calcul sans changement garde la position et respecte la pause.
+    page.set_viewport_size({"width": 1366, "height": 768})
+    page.locator('[data-flight="RX101"]').click()
+    expect(page.locator("#seconds")).to_have_text("27 s")
+    page.locator("#filmTab").click()
+    movie = page.locator("#film video")
+    expect(movie).to_have_js_property("readyState", 4)
+    page.locator("#replay").click()
+    movie.evaluate("v => v.currentTime = 13")
+    expect(movie).to_have_js_property("paused", True)
+    for size, paused in [(110, True), (115, False)]:
+        with page.expect_response("**/v2/route", timeout=10000):
+            lab.configure(Settings(arrow_size=size))
+        expect(movie).to_have_js_property("readyState", 4)
+        expect(movie).to_have_js_property("paused", paused)
+        assert movie.evaluate("v => v.currentTime >= 12.9")
+        if paused:
+            page.locator("#replay").click()
+            expect(movie).to_have_js_property("paused", False)
+    # Une déviation, en revanche, révoque l'ancienne vue et sa position.
+    with page.expect_response("**/v2/route", timeout=10000):
+        lab.configure(Settings(force_busy=True))
+    expect(movie).to_have_count(0)
+    expect(page.locator("#firstStep")).to_contain_text("À droite")
+    page.locator("#filmTab").click()
+    expect(movie).to_have_attribute("src", "/v2/films/b01-a03-east.mp4")
+    expect(movie).to_have_js_property("readyState", 4)
+    assert movie.evaluate("v => v.currentTime < 5")
+    page.locator("#end").click()
+
+    # Même destination, première direction différente sur chaque borne.
+    # Aucun film à panneau fixe ne doit contredire l'orientation corrigée.
     lab.configure(Settings(orientation={"B01": 90, "B02": 180}, arrow_seconds=0, arrow_size=125))
     for kiosk, turn in (("B01", "left"), ("B02", "backTurn")):
         page.goto(url + "/?kiosk=" + kiosk)

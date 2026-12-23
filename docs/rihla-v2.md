@@ -13,7 +13,7 @@ La démo fonctionne sur un poste avec Python 3.12 et Chromium. Lancer `python3.1
 | Enfant perdu | « Je ne retrouve plus mon enfant » ou **Assistance → Enfant perdu** | Le plan disparaît. Le numéro de la borne reste visible. Consulter le personnel immédiatement. La demande de démonstration reste locale. |
 | Demande combinée | « Toilettes et salle de prière » | Choisir un service avant tout guidage. Une demande simple mène directement au plan. |
 | Prochain vol | « Quel est le prochain vol ? » | La borne annonce RX102 pour Paris à 15 h 36 puis attend le choix. Le programme renseigne l’embarquement uniquement. |
-| Direction | Choisir **Services → Salle de prière** ou demander « Où est la salle de prière ? » | Le trajet se dessine. La flèche pulse à gauche et l’avatar pointe à gauche. Le bouton de répétition rejoue le départ. |
+| Direction | Choisir **Services → Salle de prière** ou demander « Où est la salle de prière ? » | Le trajet se dessine. La flèche pulse à gauche et l’avatar pointe à gauche. Le film de 12 secondes montre le virage et l’arrivée. Le bouton de répétition rejoue le départ. |
 | Vol | Dire « Je veux scanner mon billet » ou saisir RX101 | Le lecteur demande confirmation du billet scanné. Le numéro saisi directement suffit au calcul du trajet. |
 | En avance | RX101, puis **Gestes** ou « Pas de café », puis « Oui » | Une visite de la boutique est proposée si le temps le permet. La carte du bon s’affiche après recalcul. Le QR s’agrandit au toucher. |
 | Refus | Répondre « Non merci » ou sélectionner **Sans offre** | Les sollicitations cessent pour la session. On peut toujours continuer vers la porte. |

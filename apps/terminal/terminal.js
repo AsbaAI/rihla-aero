@@ -614,7 +614,7 @@ async function update() {
   }
 }
 
-async function view(mode) {
+async function view(mode, resume) {
   cue.stop();
   if (!plan) return;
   const film = plan.video;
@@ -646,6 +646,7 @@ async function view(mode) {
       },
       $("replay"),
       t,
+      resume,
     );
     return;
   }
@@ -726,7 +727,7 @@ function renderOptions(p) {
   $("shopAction").textContent = t(selected === "shop" ? "removeShop" : "visitShop");
 }
 
-function renderGuide(preferred, announceCoupon = false) {
+function renderGuide(preferred, announceCoupon = false, resume) {
   const p = plan,
     f = byCode(choice.flight_code);
   $("home").hidden = true;
@@ -817,6 +818,7 @@ function renderGuide(preferred, announceCoupon = false) {
   cue.start({
     plan: p,
     preferred,
+    resume,
     atShop,
     shop,
     seconds: p.coupon ? 0 : state.arrow_seconds,
@@ -843,8 +845,13 @@ async function navigate(target, activity, automatic = false) {
   robot.act("idle");
   const priorGate = automatic && plan?.gate_id;
   const priorTiming = automatic && plan?.timing;
-  const priorVideo = automatic && plan?.video?.url;
+  const prior = automatic && plan;
   const priorView = currentView;
+  // La carte périmée et le lecteur sont retirés avant la requête, même en pause.
+  const video = prior && priorView === "film" && $("film").querySelector("video");
+  const position = video && !video.ended && video.readyState >= 1
+    ? { time: video.currentTime, paused: video.paused }
+    : null;
   const started = performance.now();
   clearPlan();
   show("error");
@@ -903,12 +910,16 @@ async function navigate(target, activity, automatic = false) {
     plan = p;
     if (target.flight_code) plan.departure = flight;
     choice = target;
-    // À trajet inchangé, ne pas relancer la vidéo à chaque actualisation périodique.
-    const samePath = automatic && priorGate === p.gate_id && priorVideo === p.video?.url;
-    renderGuide(
-      samePath ? (priorView === "film" ? "map" : priorView) : undefined,
-      !automatic && !!p.coupon,
-    );
+    // Ne reprendre le film que si le passage et les consignes sont toujours valides.
+    const samePath = prior && priorGate === p.gate_id &&
+      prior.steps[0].turn === p.steps[0].turn &&
+      JSON.stringify(prior.edge_ids) === JSON.stringify(p.edge_ids);
+    const resume = samePath && position && priorTiming === p.timing &&
+      prior.advice === p.advice && p.video && prior.video?.url === p.video.url &&
+      prior.video.source === p.video.source && prior.video.duration_s === p.video.duration_s
+      ? position : null;
+    const preferred = priorView === "film" && !resume ? "map" : priorView;
+    renderGuide(samePath ? preferred : undefined, !automatic && !!p.coupon, resume);
     const gateChanged = priorGate && priorGate !== p.gate_id;
     const urgent = p.timing === "TIGHT" || p.timing === "LATE";
     const withdrawn = activity && activity !== selection();

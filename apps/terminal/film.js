@@ -1,5 +1,5 @@
 // Le film illustre le parcours validé. Aucune destination n’est déduite d’un fichier.
-export function playFilm(holder, film, title, fallback, control, t) {
+export function playFilm(holder, film, title, fallback, control, t, resume) {
   const video = document.createElement("video");
   let active = true;
   let loading;
@@ -36,14 +36,17 @@ export function playFilm(holder, film, title, fallback, control, t) {
   video.preload = "auto";
   video.onerror = fail;
   video.onloadedmetadata = () => {
-    if (!(video.duration >= 7 && video.duration <= 10 &&
-      Math.abs(video.duration - film.duration_s) < 0.2)) fail();
+    if (
+      !(video.duration >= 7 && video.duration <= 45 &&
+        Math.abs(video.duration - film.duration_s) < 0.2)
+    ) return fail();
+    if (resume && resume.time < video.duration) video.currentTime = resume.time;
   };
   video.onloadeddata = () => clearTimeout(loading);
   holder.append(video);
   loading = setTimeout(fail, 6000);
   video.src = film.url;
-  video.play().catch((e) => {
+  if (!resume?.paused) video.play().catch((e) => {
     // Un navigateur qui refuse l’autoplay laisse la lecture manuelle disponible.
     if (active && !["NotAllowedError", "AbortError"].includes(e.name)) fail();
   });

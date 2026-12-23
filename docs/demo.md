@@ -1,4 +1,4 @@
-# Préparer la démo vidéo 0.4
+# Préparer la démo vidéo de la borne V2
 
 [Accueil](../README.md) · [Liste de tournage](tournage.csv) · [Catalogue de la borne](../fixtures/guidage/catalogue.json) · [Mesures YOLO](mesures/vision-0.3.json)
 
@@ -28,11 +28,11 @@ Ouvrir [B01](http://127.0.0.1:8765/), puis [la supervision](http://127.0.0.1:876
 
 | Action | Résultat attendu |
 | --- | --- |
-| 1. Dans B01, demander « Comment aller à la zone 1 ? » ou ouvrir Services du terminal, puis Zone 1. | Film de 8 **secondes** vers les formalités. La durée du trajet est de 8 **minutes** dans la maquette. |
+| 1. Dans B01, demander « Comment aller à la zone 1 ? » ou ouvrir Services du terminal, puis Zone 1. | Film de 17 **secondes** vers les formalités. La durée du trajet est de 8 **minutes** dans la maquette. |
 | 2. Activer Accessibilité → Trajet sans marches. | Nouveau film par l’Est. Le trajet dure 14 minutes. Le plan et la visite 3D restent consultables. |
 | 3. Terminer. Ouvrir Essais vidéo → 02, puis confirmer RX102. | Paris, A01, 29 minutes, marge −13 minutes. Le film correspondant se lance. |
 | 4. Terminer et sélectionner Séoul. Puis, dans la console, activer Simuler une forte affluence au centre. | Recalcul de 30 à 36 minutes, passage Est. L’ancien film est arrêté. Désactiver ensuite l’affluence simulée. |
-| 5. Choisir Continuer sur une autre borne. Reprendre le code sur [B02](http://127.0.0.1:8765/?kiosk=B02). | Départ depuis les formalités. Film plus court en distance représentée, toujours 8 secondes. Trajet de 22 minutes vers A03. |
+| 5. Choisir Continuer sur une autre borne. Reprendre le code sur [B02](http://127.0.0.1:8765/?kiosk=B02). | Départ depuis les formalités. Le film direct dure 17 secondes au lieu de 27 au départ de B01. Trajet de 22 minutes vers A03. |
 | 6. Dans la console, ouvrir Caméras puis démarrer le clip 03 du passage central. | Observer le moteur effectif, les images et l’occupation. Le signal retombe après la fin du clip. Dans Guidage vidéo, contrôler les fichiers disponibles et les variantes. |
 
 Les trois vidéos d’analyse se trouvent dans `fixtures/videos`. Le clip 01 déclenche l’accueil, le 02 contient un code de démonstration, le 03 illustre la charge du couloir. Le scan volontaire au navigateur est le seul circuit qui propose un numéro de vol. YOLO estime la présence de personnes, ZXing lit le code, le calculateur décide du trajet.
@@ -48,7 +48,7 @@ flowchart TD
     E -->|Non| F["Plan et étapes"]
     E -->|Oui| G{"MP4 disponible et lisible ?"}
     G -->|Non| F
-    G -->|Oui| H["Lecture locale de 7 à 10 secondes"]
+    G -->|Oui| H["Film adapté au parcours, de 12 à 37 secondes dans la démo"]
     H -->|Nouveau trajet| B
 ```
 
@@ -61,13 +61,13 @@ Le serveur compare la suite **ordonnée** des arcs et la destination. La borne n
 | Origine | Nom de la borne, lieu et sens dans lequel le voyageur regarde. Pour la démo, B01 représente l’accueil. |
 | Destination | Nom réel de la zone 1 et étape finale. Ici, « Zone 1 » désigne provisoirement les formalités, à B02. |
 | Parcours | Plan validé, embranchements, repères visibles, passages fermés, escaliers et variante sans marches, durées mesurées. |
-| Film | Une vidéo autorisée par trajet, de préférence sans passagers reconnaissables, depuis le point de vue du voyageur. Format paysage 16:9, MP4 H.264, 7 à 10 s, 40 Mio maximum, sans audio. Recommandation de 24 ou 30 images/s. |
+| Film | Une vidéo autorisée par trajet, de préférence sans passagers reconnaissables, depuis le point de vue du voyageur. Format paysage 16:9, MP4 H.264, 7 à 45 s, 40 Mio maximum, sans audio. Recommandation de 24 ou 30 images/s. |
 | Borne physique | Système d’exploitation, taille et résolution de l’écran, CPU, RAM, GPU éventuel, caméra USB ou flux IP d’essai autorisé. |
 | Essai avec billets | Utiliser les [billets fictifs](http://127.0.0.1:8765/tickets/). Un échantillon synthétique du format local suffit pour étendre la recette. |
 
 Pour la première substitution, mettre le film dans `local/guidage/b01-zone1-direct.mp4` et le détour dans `local/guidage/b01-zone1-east.mp4`. Créer les dossiers si nécessaire. Relancer le diagnostic, puis vérifier la console. Le libellé `local` identifie un remplacement. Un fichier local illisible supprime la vidéo de ce trajet au profit du plan. Les autres trajets restent simulés. Les noms et repères des 48 films figurent dans [le CSV](tournage.csv).
 
-Cette substitution présuppose que les étapes et les durées correspondent à la maquette. Si le plan du site est différent, adapter le graphe et le catalogue ensemble avant toute présentation sur place. Les films livrés portent une signalétique française. Les boutons et les étapes textuelles sont disponibles en français, anglais et arabe.
+Cette substitution présuppose que les étapes et les durées correspondent à la maquette. Si le plan du site est différent, adapter le graphe et le catalogue ensemble avant toute présentation sur place. Les films livrés portent une signalétique française. Les boutons et les étapes textuelles sont disponibles en français, anglais, arabe, espagnol et darija.
 
 ## Vérifier des caméras physiques
 

@@ -50,10 +50,9 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
   document.body.append(overlay);
   $("firstTurn").append(replay);
 
-  let timer, speechTimer, finish;
+  let timer, finish;
   function stop() {
     clearTimeout(timer);
-    clearTimeout(speechTimer);
     finish = undefined;
     $("map").classList.remove("tracing");
     if (overlay.hidden) return;
@@ -74,7 +73,7 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
   // Une sélection tactile de carte, film ou visite 3D prime sur les délais.
   // view() et clearPlan() invoquent stop() pour toute transition, y compris
   // lors d'un changement de vol, de langue ou d'une actualisation de trajet.
-  function start({ plan, preferred, atShop, shop, seconds = 3, size = 100 }) {
+  function start({ plan, preferred, resume, atShop, shop, seconds = 4, size = 100 }) {
     stop();
     const { turn } = plan.steps[0];
     const text = $("firstStep").textContent;
@@ -84,7 +83,7 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
     const replayEnabled = () => !$("guide").hidden && !$("modal").open && !document.hidden;
     const staying = plan.advice === "STAY_SELECTED";
     const autoFilm = () => !plan.coupon && !shop && !staying && !!plan.video && !reduced.matches;
-    const duration = Math.min(6, Math.max(0, seconds)) * 1000;
+    const duration = Math.min(12, Math.max(0, seconds)) * 1000;
     const urgent = ["LATE", "TIGHT"].includes(plan.timing);
 
     function show(manual) {
@@ -99,19 +98,34 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
       detail.textContent = text.split(" · ").slice(1).join(" · ");
       overlay.hidden = false;
       overlay.append(stage);
-      robot.act(turn === "left" || turn === "right" ? turn : "present", duration || 3000);
-      // Un service n'annonce que sa courte introduction pendant le tracé.
-      // Sur les vols, la consigne fait déjà partie de l'annonce complète.
-      function announce() {
-        if (manual || canSpeak()) say(text);
-        else if (plan.advice === "SERVICE") speechTimer = setTimeout(announce, 250);
-      }
-      announce();
+      const minimum = duration || 4000;
+      // La fin réelle de la voix prime sur le délai, y compris en débit lent.
+      // Un moteur de synthèse sans événement de fin ne doit pas bloquer la borne.
+      const started = performance.now();
+      const limit = 18000;
+      robot.act(turn === "left" || turn === "right" ? turn : "present", limit);
       finish = () => {
         stop();
         if (autoFilm() && replayEnabled()) view("film");
       };
-      timer = setTimeout(finish, duration || 3000);
+
+      // Sur un vol, l’annonce complète contient déjà la première direction.
+      // Pour un service, attendre la fin de l’introduction puis dire la direction.
+      let pending = manual || plan.advice === "SERVICE";
+      let until = started + minimum;
+      function advance() {
+        const now = performance.now();
+        if (now >= started + limit) return finish();
+        if (pending && (manual || canSpeak())) {
+          pending = false;
+          say(text);
+          until = Math.max(until, now + minimum);
+        }
+        if (!pending && now >= until && canSpeak()) return finish();
+        const nextCheck = !pending && now < until ? until - now : 120;
+        timer = setTimeout(advance, Math.min(nextCheck, started + limit - now));
+      }
+      advance();
     }
 
     replay.onclick = () => {
@@ -120,12 +134,14 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
       show(true);
     };
     if (preferred || reduced.matches || atShop || !duration || staying) {
-      view(preferred || (autoFilm() ? "film" : "map"));
+      view(preferred || (autoFilm() ? "film" : "map"), resume);
       return;
     }
     view("map");
-    const delay = urgent ? 900 : 3000;
-    $("map").style.setProperty("--travel-time", delay - 200 + "ms");
+    // Laisser le plan entier visible après le tracé, avant le geste.
+    const delay = urgent ? 1800 : Math.min(7000, 4000 + 600 * (plan.steps.length - 1));
+    const hold = urgent ? 700 : 1500;
+    $("map").style.setProperty("--travel-time", delay - hold - 200 + "ms");
     $("map").classList.add("tracing");
     timer = setTimeout(() => show(false), delay);
   }

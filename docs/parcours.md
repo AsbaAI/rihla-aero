@@ -145,6 +145,7 @@ Le code court expire après **180 secondes** et ne peut être utilisé qu’une 
 | Contrôle de la borne | Lecture de `/v2/status` après la réponse précédente | Environ 3 s entre les lectures, plus la latence |
 | Mesure d’affluence | Ignorer l’observation du couloir si elle devient trop ancienne | Plus de 4 s sans actualisation |
 | Plan actif | Actualiser en cas de changement ou à échéance | Échéance nominale de 55 s, réduite selon la validité FIDS. Une fenêtre ou une demande en cours peut différer le recalcul. Un départ invalidé est retiré. |
+| [Guidage visuel](guidage-v2.md) | Tracer le parcours, montrer le premier geste puis le film compatible. La pause et la position du film sont restaurées après vérification si parcours, conseil et vidéo restent identiques. | Plan de 4 à 7 s ou 1,8 s si départ prioritaire. Flèche de 4 s minimum par défaut. Film de 12 à 37 s dans la démo. |
 | Inactivité | Effacer le dialogue, le plan, la caméra et les préférences | 90 s côté écran ou passage en arrière-plan |
 | Session serveur | Invalider un contexte sans activité applicative | 120 s. L’attente du salut par webcam entretient la session, contrairement au scan |
 | Assistance | Demande locale visible dans la console | Acquittement ou expiration après 30 min |

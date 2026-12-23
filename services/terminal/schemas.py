@@ -182,7 +182,7 @@ class Settings(Strict):
     events: list[Match] = Field(default_factory=list, max_length=12)
     zone_labels: ZoneLabels = Field(default_factory=ZoneLabels)
     orientation: Orientation = Field(default_factory=Orientation)
-    arrow_seconds: int = Field(default=3, ge=0, le=6)
+    arrow_seconds: int = Field(default=4, ge=0, le=12)
     arrow_size: int = Field(default=100, ge=60, le=125)
 
     @model_validator(mode="after")

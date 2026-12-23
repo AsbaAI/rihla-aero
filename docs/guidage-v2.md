@@ -1,13 +1,29 @@
 # Départ guidé sur une borne Rihla
 
-Sur la borne de démonstration B01, choisir **Services**, puis **Salle de prière**. Le parcours se trace de la borne à destination. Après trois secondes, la flèche apparaît à gauche et Rihla pointe du même côté. Le premier tronçon reste lisible sous la flèche. Elle pulse doucement pendant trois secondes, puis le film du trajet commence s’il existe. Pour vérifier la droite, choisir **Toilettes**.
+Sur B01, choisir **Services → Salle de prière**. Le trajet se trace, puis le plan reste entièrement visible. Au bout de 4 secondes, l’avatar pointe à gauche et la flèche apparaît de ce côté. Elle reste visible au moins 4 secondes par défaut. Le film montre ensuite le virage et l’arrivée pendant 12 secondes. Le passager peut ainsi voir la séquence entière en une vingtaine de secondes. Pour vérifier la droite, choisir **Toilettes**.
+
+## Temps d’affichage
+
+La durée de présentation dépend du nombre de tronçons. Les temps en minutes dans le plan indiquent la marche et les pauses de la maquette. La durée en secondes dans l’onglet **Vidéo** indique seulement le film.
+
+| Itinéraire fictif | Tronçons | Plan avant le geste, hors urgence | Film |
+| --- | ---: | ---: | ---: |
+| B01 vers la salle de prière | 1 | 4 s | 12 s |
+| B01 vers la zone 1 | 2 | 4,6 s | 17 s |
+| B01 vers la gare par le passage Est | 3 | 5,2 s | 22 s |
+| B01 vers A03 par le centre | 4 | 5,8 s | 27 s |
+| B01 vers A03 par l’Est et le café | 6 | 7 s | 37 s |
+
+Le tracé terminé reste visible pendant 1,5 s. En cas de départ prioritaire, la séquence du plan dure 1,8 s, dont 0,7 s avec le tracé complet. La [visite 3D](../apps/tour/tour.js) et les 48 films utilisent la même répartition du temps. Chaque virage reçoit une seconde de plus qu’une ligne droite à l’intérieur d’un parcours. La caméra ralentit dans les courbes et consacre les deux dernières secondes au panneau d’arrivée.
 
 ## Interagir sans attendre
 
 - Toucher la flèche ou appuyer sur Échap pour passer directement à la suite.
 - Utiliser le bouton circulaire **Revoir** à côté de la première instruction pour répéter le geste et la consigne. La voix doit être active sur la borne.
 - Pendant le tracé, sélectionner le plan, la vidéo ou la visite 3D pour arrêter la séquence automatique. L’alerte opérateur et la fin de session doivent faire disparaître immédiatement le guidage.
-- Si le départ est urgent, le tracé dure 900 ms. La séquence laisse finir une annonce vocale en cours. La réécoute demandée par le voyageur reste prioritaire.
+- Sélectionner **Pause** pour garder un repère à l’écran, **Lire** pour continuer ou **Revoir** à la fin du film. Dans **Visite 3D**, choisir **Précédent** ou **Suivant** pour examiner un tronçon.
+- Une actualisation interrompt la vidéo pendant la vérification du parcours. Si le chemin, le sens de départ, le niveau d’urgence, le conseil et le film restent identiques, le lecteur reprend à la même position et respecte la pause. Un changement de porte ou de chemin retire l’ancien guidage. La fin de session et la validité des données de vol restent prioritaires.
+- En débit lent, la flèche reste à l’écran pendant la consigne. Si le moteur vocal ne signale jamais la fin, la borne quitte cet écran au bout de 18 s au plus. La réécoute demandée par le voyageur reste prioritaire.
 - Avec la réduction des animations du système, le plan complet est affiché sans lecture automatique. La flèche reste disponible sur demande et apparaît sans pulsation. L’écriture arabe conserve le côté physique du geste.
 
 ## Régler l’orientation
@@ -23,7 +39,7 @@ Mesurer l’orientation du **passager face à l’écran** sur le plan de réfé
 
 À 0°, la vidéo de simulation peut être utilisée si le trajet exact correspond au catalogue. Les panneaux filmés indiquent déjà le sens du départ. Les films sont donc écartés quand l’orientation change. Le plan schématique reste disponible. Pour un autre site, mesurer la position réelle de chaque borne, vérifier le premier virage dans les deux sens avec un agent et valider tous les itinéraires accessibles sur place. **Les données et plans fournis ici sont fictifs.**
 
-La durée de la flèche peut être réglée de 0 à 6 secondes. La valeur 0 désactive l’apparition automatique. La taille de référence est 100 %, ajustable de 60 % à 125 % dans la limite de l’espace disponible.
+Dans **Parcours passager → Flèche de départ**, choisir une durée minimale de 1 à 12 secondes. La valeur 0 désactive l’apparition automatique. Les profils précédemment enregistrés conservent leur réglage. La taille de référence est 100 %, ajustable de 60 % à 125 % dans la limite de l’espace disponible.
 
 ## Recette locale
 
@@ -33,4 +49,4 @@ Installer les dépendances de test du dépôt et un Chromium compatible H.264, p
 RIHLA_BROWSER=/usr/bin/chromium python tests/browser_directions.py
 ```
 
-La [recette Chromium](../tests/browser_directions.py) démarre sa propre simulation sur un port local temporaire. Elle vérifie les orientations, le déroulement plan, flèche et film, la réécoute, la disposition arabe en portrait, la réduction du mouvement et l’annulation en cours de trajet.
+La [recette Chromium](../tests/browser_directions.py) démarre sa propre simulation sur un port local temporaire. Elle vérifie les orientations, le déroulement plan, flèche et film, la réécoute, la disposition arabe en portrait, la réduction du mouvement, une annonce lente, la reprise après actualisation, un détour et l’annulation en cours de trajet.

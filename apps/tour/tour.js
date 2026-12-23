@@ -1,7 +1,7 @@
 const tourLanguages = ["fr", "en", "ar", "es", "ary-MA"];
 
 // Maquette fictive. Projection perspective de surfaces 3D sur une toile 1120 × 490.
-function renderLeg(canvas, leg, locale, rtl) {
+function renderLeg(canvas, leg, locale, rtl, captions = true) {
   const gate = leg.to.slice(5),
     departure = leg.to.startsWith("gate.");
   const left = leg.turn === "left",
@@ -443,20 +443,21 @@ function renderLeg(canvas, leg, locale, rtl) {
       ratio = t < 0.09 ? (t * t) / 0.18 : t > 0.91 ? 0.91 - ((1 - t) * (1 - t)) / 0.18 : t - 0.045;
     const s = 3 + (ratio / 0.91) * (straight ? 22 : 24 + (5 * pi) / 2 + 25 - 3),
       loc = path(s);
-    glow = 0.5 - 0.5 * Math.cos(progress * 14 * pi);
+    glow = 0.5 - 0.5 * Math.cos(progress * 4 * pi);
     camX = loc[0];
     camZ = loc[2];
-    eye = 1.68 + 0.018 * Math.sin(s * 4) * Math.sin(pi * t);
+    eye = 1.68 + 0.007 * Math.sin(s * 2) * Math.sin(pi * t);
     const h = straight ? 0 : Math.min(pi / 2, Math.max(0, (s - 24) / 5));
     sn = Math.sin(h);
     cs = Math.cos(h);
-    cy = 272 + 17 * t - 71 * Math.max(0, 1 - Math.abs(s - 28) / 7);
+    cy = 283 + 18 * t - 36 * Math.max(0, 1 - Math.abs(s - 28) / 7);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
     draw(ground);
     draw(roof);
     draw(walls, true);
     draw(objects, true);
+    if (!captions) return;
     const text = caption[progress > 0.91 ? 3 : s < 14 ? 0 : s < 31.85 ? 1 : 2];
     ctx.save();
     ctx.direction = rtl ? "rtl" : "ltr";
@@ -479,7 +480,7 @@ function renderLeg(canvas, leg, locale, rtl) {
 }
 
 const namesById = {
-  "node.central": ["Passage central", "Central passage", "الممر الأوسط", "Centro", "الوسط"],
+  "node.central": ["Centre", "Central passage", "الممر الأوسط", "Centro", "الوسط"],
   "node.checkin": ["Formalités", "Check-in", "التسجيل", "Facturación", "التسجيل"],
   "node.east": ["Passage Est", "East passage", "الممر الشرقي", "Este", "الشرق"],
   "node.hallA": ["Galerie A", "Hall A", "قاعة A", "Sala A", "القاعة A"],
@@ -490,6 +491,30 @@ const namesById = {
   "poi.train": ["Gare", "Train station", "المحطة", "Estación de tren", "محطة التران"],
   "poi.wc": ["Toilettes", "Restrooms", "المراحيض", "Aseos", "الطواليط"],
 };
+
+// Même cadence pour les films du catalogue et la visite interactive.
+// Les secondes de présentation sont indépendantes des minutes de marche.
+function routeTimeline(steps, fps) {
+  const arrival = 2 * fps;
+  const total = (12 + 5 * (steps.length - 1)) * fps;
+  const turns = steps.map((s) => (s.turn === "straight" ? 0 : fps));
+  const travel = total - arrival - turns.reduce((sum, n) => sum + n, 0);
+  const base = Math.floor(travel / steps.length);
+  const extra = travel % steps.length;
+  const durations = turns.map((bonus, i) => base + bonus + (i < extra ? 1 : 0));
+  durations[durations.length - 1] += arrival;
+  return { total, arrival, durations };
+}
+
+function cameraAt(legs, timeline, index, frame) {
+  const final = index === legs.length - 1;
+  const travel = timeline.durations[index] - (final ? timeline.arrival : 0);
+  // Freiner dans le virage, puis laisser deux secondes pour lire le dernier panneau.
+  const t = frame >= travel
+    ? 0.96 + 0.04 * (frame - travel + 1) / timeline.arrival
+    : ((final ? 0.96 : 1) * frame) / (travel - 1);
+  return legs[index].turn === "straight" ? t : t + 0.065 * Math.sin(2 * Math.PI * t);
+}
 
 // Chaque tronçon est une scène pédagogique indépendante. La maquette ne décrit
 // ni les distances réelles ni le plan d'un aéroport existant.
@@ -514,6 +539,8 @@ export function mountTour(container, payload, lang = "fr") {
       "Vista no disponible", "هاد العرض ما متوفرش");
     return () => {};
   }
+  const fps = 24;
+  const timeline = routeTimeline(steps, fps);
   const canvas = document.createElement("canvas"),
     controls = document.createElement("div");
   controls.lang = tourLanguages[i];
@@ -576,10 +603,12 @@ export function mountTour(container, payload, lang = "fr") {
   }
   function tick(now) {
     if (!canvas.isConnected || !playing) return;
-    if (last && !document.hidden) t = Math.min(1, t + Math.min(100, now - last) / 5600);
+    const frames = timeline.durations[index];
+    if (last && !document.hidden)
+      t = Math.min(1, t + (Math.min(100, now - last) * fps) / (1000 * frames));
     last = now;
     if (now - lastPaint >= 40 || t === 1) {
-      paint(t);
+      paint(cameraAt(steps, timeline, index, t * (frames - 1)));
       lastPaint = now;
     }
     if (t === 1) {

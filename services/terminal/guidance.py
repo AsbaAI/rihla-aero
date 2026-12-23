@@ -78,7 +78,7 @@ def probe(path: Path, size: int, modified_ns: int):
             codec = int(cap.get(cv.CAP_PROP_FOURCC)).to_bytes(4, "little").lower()
             if not (
                 math.isfinite(seconds)
-                and 7 <= seconds <= 10
+                and 7 <= seconds <= 45
                 and codec in (b"avc1", b"h264")
             ):
                 return None

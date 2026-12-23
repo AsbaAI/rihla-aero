@@ -75,7 +75,7 @@ def exercise(page, host, key):
     expect(page.locator("#previewB02")).to_contain_text("À droite")
     expect(page.locator("#journey a")).to_have_attribute("href", "/v2/merchant")
     requested = dict(
-        voice_rate=90, presence_ms=660, zellige=3, arrow_seconds=4, arrow_size=115,
+        voice_rate=90, presence_ms=660, zellige=3, arrow_seconds=9, arrow_size=115,
         priority_minutes=13, coffee_minutes=31, shopping_minutes=46, coupon_minutes=12,
     )
     for field, value in requested.items():

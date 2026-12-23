@@ -1,4 +1,4 @@
-"""Render each synthetic route as an eight-second MP4 from the local RIHLA canvas."""
+"""Render each synthetic route at a pace adapted to its landmarks from the local RIHLA canvas."""
 
 import argparse
 import base64
@@ -10,7 +10,6 @@ from time import monotonic
 from playwright.sync_api import sync_playwright
 
 FPS = 24
-COUNT = FPS * 8
 ROUTES = {
     "checkin_cafe": ("poi.cafe", "left"),
     **{
@@ -50,7 +49,6 @@ def entries():
             origin="node.b01" if source == "b01" else "node.checkin",
             edge_ids=path,
             destination=ROUTES[path[-1]][0],
-            duration_s=8,
         )
 
     for source, mode in (
@@ -99,35 +97,20 @@ def entries():
 
 
 def prepare_js(tour):
-    # Reuse only the geometry, camera motion and directional signage of the tour.
-    js = tour.read_text(encoding="utf-8")
-    js = (
-        js[: js.index("    const text = caption[")]
-        + "\n  }\n  return paint;\n}\n\n"
-        + js[js.index("const namesById =") : js.index("export function mountTour")]
-    )
-    js = js.replace("progress * 14 * pi", "progress * 4 * pi")
-    js = js.replace("0.018 * Math.sin(s * 4)", "0.007 * Math.sin(s * 2)")
-    js = js.replace("272 + 17 * t - 71", "283 + 18 * t - 36")
-    js = js.replace(
-        '"Passage central", "Central passage"', '"Centre", "Central passage"'
-    )
-    js += Path(__file__).with_name("footer.js").read_text(encoding="utf-8")
-    return js
+    # Keep the same camera, signs and timing as the interactive tour.
+    js = tour.read_text(encoding="utf-8").split("export function mountTour", 1)[0]
+    return js + Path(__file__).with_name("footer.js").read_text(encoding="utf-8")
+
+
+def legs(entry):
+    return [dict(to=ROUTES[e][0], turn=ROUTES[e][1]) for e in entry["edge_ids"]]
 
 
 def render(page, entry, folder, crf):
     filename = entry["filename"]
     p = folder / filename
     started = monotonic()
-    page.evaluate(
-        "route=>setRoute(route)",
-        dict(
-            **entry,
-            frames=COUNT,
-            legs=[dict(to=ROUTES[e][0], turn=ROUTES[e][1]) for e in entry["edge_ids"]],
-        ),
-    )
+    count = page.evaluate("route => setRoute(route)", dict(**entry, fps=FPS, legs=legs(entry)))
     parts = [
         "ffmpeg",
         "-nostdin",
@@ -145,11 +128,11 @@ def render(page, entry, folder, crf):
         "pipe:0",
         "-an",
         "-vf",
-        "scale=960:540:flags=lanczos:out_range=tv,format=yuv420p",
+        "scale=out_range=tv,format=yuv420p",
         "-c:v",
         "libx264",
         "-preset",
-        "fast",
+        "veryfast",
         "-crf",
         str(crf),
         "-g",
@@ -162,8 +145,11 @@ def render(page, entry, folder, crf):
     ]
     cmd = subprocess.Popen(parts, stdin=subprocess.PIPE)
     try:
-        for i in range(0, COUNT, 6):
-            frames = page.evaluate("i=>Array.from({length:6},(_,j)=>paint(i+j))", i)
+        for i in range(0, count, 8):
+            frames = page.evaluate(
+                "([i, n]) => Array.from({length: n}, (_, j) => paint(i+j))",
+                [i, min(8, count - i)],
+            )
             for f in frames:
                 cmd.stdin.write(base64.b64decode(f.split(",")[1]))
         cmd.stdin.close()
@@ -195,15 +181,19 @@ if __name__ == "__main__":
         "services": catalog[36:],
         "all": catalog,
     }[args.group]
-    (args.out / "manifest.json").write_text(
-        json.dumps(routes, indent=2) + "\n", encoding="utf-8"
-    )
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv("RIHLA_BROWSER"))
         try:
             page = browser.new_page()
             page.set_content('<!DOCTYPE html><html lang="fr"><body></body></html>')
             page.add_script_tag(content=prepare_js(args.tour))
+            for r in routes:
+                r["duration_s"] = page.evaluate(
+                    "([legs, fps]) => routeTimeline(legs, fps).total / fps", [legs(r), FPS]
+                )
+            (args.out / "manifest.json").write_text(
+                json.dumps(routes, indent=2) + "\n", encoding="utf-8"
+            )
             for r in routes:
                 if args.names and r["filename"][:-4] not in args.names:
                     continue

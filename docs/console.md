@@ -18,7 +18,7 @@ La voix masculine est sélectionnée par défaut. La voix originale reste dispon
 
 ### Départ, pauses et bons
 
-1. Dans **Flèche de départ**, sélectionner l’angle du passager face à chaque écran. Vérifier sur place les indications de l’aperçu pour un départ droit. Un angle différent de 0° exclut les films dont les panneaux ne correspondent plus. La durée par défaut est de 3 secondes. Régler à 0 pour supprimer la flèche automatique, ou choisir jusqu’à 6 secondes. La taille varie entre 60 et 125 %. Consulter la [fiche de guidage](guidage-v2.md).
+1. Dans **Flèche de départ**, sélectionner l’angle du passager face à chaque écran. Vérifier sur place les indications de l’aperçu pour un départ droit. Un angle différent de 0° exclut les films dont les panneaux ne correspondent plus. La durée minimale par défaut est de 4 secondes. Régler à 0 pour supprimer la flèche automatique, ou choisir de 1 à 12 secondes. Une annonce plus longue prolonge le geste. La taille varie entre 60 et 125 %. Consulter la [fiche de guidage](guidage-v2.md).
 2. Dans **Pauses et bons famille**, fixer les seuils de marge nette en minutes. Le calcul déduit déjà le trajet et la réserve. Par défaut, sous 15 minutes, la porte est prioritaire. À partir de 30 minutes, une pause café est envisageable et à partir de 45 minutes, une visite en boutique. Le calcul vérifie aussi la marge après le détour et la pause.
 3. Activer les offres commerciales dans **IA & agents** pour les bons de démonstration de 10 %. Leur validité maximale se règle entre 1 et 60 minutes (15 par défaut), dans la limite de la marge restante. Le lien **Ouvrir la caisse de démonstration** mène au poste marchand. Utiliser une clé de caisse distincte et la [procédure de vérification](commerce.md).
 

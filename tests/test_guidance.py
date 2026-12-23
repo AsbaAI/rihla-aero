@@ -33,9 +33,36 @@ class Catalog(unittest.TestCase):
         self.assertEqual(
             {p.name for p in guidance.BUNDLED.glob("*.mp4")}, set(guidance.BY_NAME)
         )
+        durations = {1: 12, 2: 17, 3: 22, 4: 27, 6: 37}
+        self.assertEqual({len(row["edges"]) for row in rows}, set(durations))
         for row in rows:
-            self.assertEqual(row["video"]["duration_s"], 8)
-            self.assertEqual(row["video"]["source"], "simulation")
+            with self.subTest(filename=row["filename"]):
+                self.assertIsNotNone(row["video"])
+                self.assertEqual(row["video"]["duration_s"], durations[len(row["edges"])])
+                self.assertEqual(row["video"]["source"], "simulation")
+
+    def test_duration_limits_and_legacy_films(self):
+        import cv2 as cv
+        import numpy as np
+
+        for frames, expected in (
+            (7 * 24 - 1, None),
+            (7 * 24, 7),
+            (8 * 24, 8),
+            (45 * 24, 45),
+            (45 * 24 + 1, None),
+        ):
+            with self.subTest(frames=frames), patch.object(cv, "VideoCapture") as capture:
+                cap = capture.return_value
+                cap.get.side_effect = {
+                    cv.CAP_PROP_FPS: 24,
+                    cv.CAP_PROP_FRAME_COUNT: frames,
+                    cv.CAP_PROP_FOURCC: int.from_bytes(b"avc1", "little"),
+                }.__getitem__
+                cap.read.return_value = True, np.zeros((9, 16, 3), dtype=np.uint8)
+                path = self.local / f"clip-{frames}.mp4"
+                self.assertEqual(guidance.probe(path, 1024, 0), expected)
+                cap.release.assert_called_once()
 
     def test_ambiguous_and_disconnected_catalog(self):
         data = json.loads((guidance.BUNDLED / "catalogue.json").read_text())

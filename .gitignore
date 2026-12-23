@@ -31,3 +31,4 @@ captures/
 runtime/
 *.avi
 *.mkv
+!fixtures/guidage/*.mp4

@@ -1,0 +1,489 @@
+{
+  "graph_version": "terminal-demo-v2",
+  "routes": [
+    {
+      "filename": "b01-a01-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "cafe_in",
+        "cafe_out",
+        "hall_a",
+        "gate_a01"
+      ],
+      "destination": "gate.A01"
+    },
+    {
+      "filename": "b01-a01-central-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "central_in",
+        "central_out",
+        "checkin_cafe",
+        "cafe_out",
+        "hall_a",
+        "gate_a01"
+      ],
+      "destination": "gate.A01"
+    },
+    {
+      "filename": "b01-a01-direct.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "central_in",
+        "central_out",
+        "hall_a",
+        "gate_a01"
+      ],
+      "destination": "gate.A01"
+    },
+    {
+      "filename": "b01-a01-east-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "east_in",
+        "east_out",
+        "checkin_cafe",
+        "cafe_out",
+        "hall_a",
+        "gate_a01"
+      ],
+      "destination": "gate.A01"
+    },
+    {
+      "filename": "b01-a01-east.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "east_in",
+        "east_out",
+        "hall_a",
+        "gate_a01"
+      ],
+      "destination": "gate.A01"
+    },
+    {
+      "filename": "b01-a03-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "cafe_in",
+        "cafe_out",
+        "hall_a",
+        "gate_a03"
+      ],
+      "destination": "gate.A03"
+    },
+    {
+      "filename": "b01-a03-central-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "central_in",
+        "central_out",
+        "checkin_cafe",
+        "cafe_out",
+        "hall_a",
+        "gate_a03"
+      ],
+      "destination": "gate.A03"
+    },
+    {
+      "filename": "b01-a03-direct.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "central_in",
+        "central_out",
+        "hall_a",
+        "gate_a03"
+      ],
+      "destination": "gate.A03"
+    },
+    {
+      "filename": "b01-a03-east-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "east_in",
+        "east_out",
+        "checkin_cafe",
+        "cafe_out",
+        "hall_a",
+        "gate_a03"
+      ],
+      "destination": "gate.A03"
+    },
+    {
+      "filename": "b01-a03-east.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "east_in",
+        "east_out",
+        "hall_a",
+        "gate_a03"
+      ],
+      "destination": "gate.A03"
+    },
+    {
+      "filename": "b01-b04-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "cafe_in",
+        "cafe_out",
+        "hall_b",
+        "gate_b04"
+      ],
+      "destination": "gate.B04"
+    },
+    {
+      "filename": "b01-b04-central-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "central_in",
+        "central_out",
+        "checkin_cafe",
+        "cafe_out",
+        "hall_b",
+        "gate_b04"
+      ],
+      "destination": "gate.B04"
+    },
+    {
+      "filename": "b01-b04-direct.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "central_in",
+        "central_out",
+        "hall_b",
+        "gate_b04"
+      ],
+      "destination": "gate.B04"
+    },
+    {
+      "filename": "b01-b04-east-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "east_in",
+        "east_out",
+        "checkin_cafe",
+        "cafe_out",
+        "hall_b",
+        "gate_b04"
+      ],
+      "destination": "gate.B04"
+    },
+    {
+      "filename": "b01-b04-east.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "east_in",
+        "east_out",
+        "hall_b",
+        "gate_b04"
+      ],
+      "destination": "gate.B04"
+    },
+    {
+      "filename": "b01-cafe-central.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "central_in",
+        "central_out",
+        "checkin_cafe"
+      ],
+      "destination": "poi.cafe"
+    },
+    {
+      "filename": "b01-cafe-direct.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "cafe_in"
+      ],
+      "destination": "poi.cafe"
+    },
+    {
+      "filename": "b01-cafe-east.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "east_in",
+        "east_out",
+        "checkin_cafe"
+      ],
+      "destination": "poi.cafe"
+    },
+    {
+      "filename": "b01-help-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "cafe_in",
+        "cafe_out",
+        "checkin_help"
+      ],
+      "destination": "poi.help"
+    },
+    {
+      "filename": "b01-help-central.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "central_in",
+        "central_out",
+        "checkin_help"
+      ],
+      "destination": "poi.help"
+    },
+    {
+      "filename": "b01-help-direct.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "b01_help"
+      ],
+      "destination": "poi.help"
+    },
+    {
+      "filename": "b01-help-east.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "east_in",
+        "east_out",
+        "checkin_help"
+      ],
+      "destination": "poi.help"
+    },
+    {
+      "filename": "b01-prayer-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "cafe_in",
+        "cafe_out",
+        "checkin_prayer"
+      ],
+      "destination": "poi.prayer"
+    },
+    {
+      "filename": "b01-prayer-central.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "central_in",
+        "central_out",
+        "checkin_prayer"
+      ],
+      "destination": "poi.prayer"
+    },
+    {
+      "filename": "b01-prayer-direct.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "b01_prayer"
+      ],
+      "destination": "poi.prayer"
+    },
+    {
+      "filename": "b01-prayer-east.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "east_in",
+        "east_out",
+        "checkin_prayer"
+      ],
+      "destination": "poi.prayer"
+    },
+    {
+      "filename": "b01-train-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "cafe_in",
+        "cafe_out",
+        "checkin_train"
+      ],
+      "destination": "poi.train"
+    },
+    {
+      "filename": "b01-train-central.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "central_in",
+        "central_out",
+        "checkin_train"
+      ],
+      "destination": "poi.train"
+    },
+    {
+      "filename": "b01-train-direct.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "b01_train"
+      ],
+      "destination": "poi.train"
+    },
+    {
+      "filename": "b01-train-east.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "east_in",
+        "east_out",
+        "checkin_train"
+      ],
+      "destination": "poi.train"
+    },
+    {
+      "filename": "b01-wc-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "cafe_in",
+        "cafe_out",
+        "checkin_wc"
+      ],
+      "destination": "poi.wc"
+    },
+    {
+      "filename": "b01-wc-central.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "central_in",
+        "central_out",
+        "checkin_wc"
+      ],
+      "destination": "poi.wc"
+    },
+    {
+      "filename": "b01-wc-direct.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "b01_wc"
+      ],
+      "destination": "poi.wc"
+    },
+    {
+      "filename": "b01-wc-east.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "east_in",
+        "east_out",
+        "checkin_wc"
+      ],
+      "destination": "poi.wc"
+    },
+    {
+      "filename": "b01-zone1-cafe.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "cafe_in",
+        "cafe_out"
+      ],
+      "destination": "node.checkin"
+    },
+    {
+      "filename": "b01-zone1-direct.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "central_in",
+        "central_out"
+      ],
+      "destination": "node.checkin"
+    },
+    {
+      "filename": "b01-zone1-east.mp4",
+      "kiosk": "B01",
+      "edge_ids": [
+        "east_in",
+        "east_out"
+      ],
+      "destination": "node.checkin"
+    },
+    {
+      "filename": "b02-a01-cafe.mp4",
+      "kiosk": "B02",
+      "edge_ids": [
+        "checkin_cafe",
+        "cafe_out",
+        "hall_a",
+        "gate_a01"
+      ],
+      "destination": "gate.A01"
+    },
+    {
+      "filename": "b02-a01-direct.mp4",
+      "kiosk": "B02",
+      "edge_ids": [
+        "hall_a",
+        "gate_a01"
+      ],
+      "destination": "gate.A01"
+    },
+    {
+      "filename": "b02-a03-cafe.mp4",
+      "kiosk": "B02",
+      "edge_ids": [
+        "checkin_cafe",
+        "cafe_out",
+        "hall_a",
+        "gate_a03"
+      ],
+      "destination": "gate.A03"
+    },
+    {
+      "filename": "b02-a03-direct.mp4",
+      "kiosk": "B02",
+      "edge_ids": [
+        "hall_a",
+        "gate_a03"
+      ],
+      "destination": "gate.A03"
+    },
+    {
+      "filename": "b02-b04-cafe.mp4",
+      "kiosk": "B02",
+      "edge_ids": [
+        "checkin_cafe",
+        "cafe_out",
+        "hall_b",
+        "gate_b04"
+      ],
+      "destination": "gate.B04"
+    },
+    {
+      "filename": "b02-b04-direct.mp4",
+      "kiosk": "B02",
+      "edge_ids": [
+        "hall_b",
+        "gate_b04"
+      ],
+      "destination": "gate.B04"
+    },
+    {
+      "filename": "b02-cafe-direct.mp4",
+      "kiosk": "B02",
+      "edge_ids": [
+        "checkin_cafe"
+      ],
+      "destination": "poi.cafe"
+    },
+    {
+      "filename": "b02-help-direct.mp4",
+      "kiosk": "B02",
+      "edge_ids": [
+        "checkin_help"
+      ],
+      "destination": "poi.help"
+    },
+    {
+      "filename": "b02-prayer-direct.mp4",
+      "kiosk": "B02",
+      "edge_ids": [
+        "checkin_prayer"
+      ],
+      "destination": "poi.prayer"
+    },
+    {
+      "filename": "b02-train-direct.mp4",
+      "kiosk": "B02",
+      "edge_ids": [
+        "checkin_train"
+      ],
+      "destination": "poi.train"
+    },
+    {
+      "filename": "b02-wc-direct.mp4",
+      "kiosk": "B02",
+      "edge_ids": [
+        "checkin_wc"
+      ],
+      "destination": "poi.wc"
+    }
+  ]
+}

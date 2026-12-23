@@ -191,7 +191,7 @@ function render() {
     ["Trajets refusés", c.refusals || 0],
     ["Détours", c.advice_DETOUR || 0],
     ["Marges serrées", c.advice_TIGHT || 0],
-    ["Pauses acceptées", c.advice_PAUSE_SELECTED || 0],
+    ["Calculs avec pause", c.advice_PAUSE_SELECTED || 0],
     ["Demandes acquittées", c.ack || 0],
   ]);
   for (const role of ["kiosk", "corridor"]) {

@@ -25,6 +25,7 @@ const words = {
     "محاكاة · رحلات وخريطة افتراضية",
   ],
   fids: ["Test FIDS · Plan fictif", "FIDS test · Sample map", "اختبار الرحلات · خريطة افتراضية"],
+  unavailable: ["Vols indisponibles · Plan fictif", "Flights unavailable · Sample map", "الرحلات غير متاحة · خريطة افتراضية"],
   alert: ["Exercice d’alerte", "Alert drill", "تمرين إنذار"],
   staffNotice: [
     "En situation réelle, suivez les consignes du personnel.",
@@ -112,6 +113,13 @@ const words = {
     "المسار غير متاح. تحقق من الرحلة والبوابة مع الموظفين.",
   ],
   CANCELLED: ["Annulé", "Cancelled", "ملغاة"],
+  DELAYED: ["Retardé", "Delayed", "متأخرة"],
+  UNKNOWN: ["À vérifier", "Check", "تحقق"],
+  gateChanged: [
+    "La porte a changé. Consultez le nouveau trajet.",
+    "Your gate has changed. Check the new route.",
+    "تغيرت البوابة. راجع المسار الجديد.",
+  ],
   STALE: ["À vérifier", "Check", "تحقق"],
   offline: [
     "Service interrompu. Consultez un agent sur place.",

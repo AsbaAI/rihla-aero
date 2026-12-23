@@ -312,6 +312,17 @@ dialog {
 .flight:last-child {
   border-bottom: 0;
 }
+.flight:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+.flight:disabled .gate {
+  color: #703918;
+  background: #ffebcf;
+}
+.flight:disabled i {
+  visibility: hidden;
+}
 .flight:hover,
 .rowLink:hover {
   color: var(--primary);

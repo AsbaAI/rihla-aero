@@ -8,6 +8,7 @@ Avec RIHLA_TEST_CAMERA=1, injecte une webcam synthétique FFmpeg dans Chromium.
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
@@ -24,8 +25,10 @@ def exercise(page):
     page.locator('[data-flight="RX101"]').click()
     expect(page.locator("#destination")).to_have_text("Porte A03")
     expect(page.locator("#stats dd").first).to_have_text("30 min")
+    expect(page.locator("#stats dd").last).to_have_text("+55 min")
     page.locator("#coffee").click()
     expect(page.locator("#stats dd").first).to_have_text("48 min")
+    expect(page.locator("#stats dd").last).to_have_text("+37 min")
     page.locator("#coffee").click()
     expect(page.locator("#stats dd").first).to_have_text("30 min")
     page.locator("#tourTab").click()
@@ -47,6 +50,17 @@ def exercise(page):
     expect(page.locator("#move")).to_be_hidden()
     expect(page.locator("#stats dd").first).to_have_text("22 min")
     page.locator("#end").click()
+    expect(page.locator("#guide")).to_be_hidden()
+    page.locator('[data-flight="RX102"]').click()
+    expect(page.locator("#stats dd").last).to_have_text("-5 min")  # Reprise à B02, 21 minutes de trajet.
+    expect(page.locator("#coffee")).to_be_hidden()
+    page.locator("#question").fill("Mon vol ZZ 999")
+    page.locator("#send").click()
+    expect(page.locator("#guide")).to_be_hidden()
+    expect(page.locator("#reply")).to_contain_text("retrouvé")
+    page.locator("#question").fill("Où est ma porte ?")
+    page.locator("#send").click()
+    expect(page.locator("#reply")).to_contain_text("numéro de vol")
     expect(page.locator("#guide")).to_be_hidden()
     page.locator("#question").fill("Where is the prayer room?")
     page.locator("#send").click()
@@ -84,6 +98,28 @@ def admin_exercise(page, token):
     page.locator("#clips").click()
     expect(page.locator("#modal")).to_be_visible()
     page.locator("#close").click()
+    page.locator('[data-flight="RX101"]').click()
+    expect(page.locator("#guide")).to_be_visible()
+    auth = {"Authorization": "Bearer " + token, "X-Rihla": "1"}
+    settings = page.request.get(URL + "/v2/admin/overview", headers=auth).json()[
+        "settings"
+    ]
+    # Un exercice prioritaire coupe le guidage et retire l'annonce. Ne pas restaurer l'ancien plan.
+    try:
+        res = page.request.post(
+            URL + "/v2/admin/config", headers=auth, data={**settings, "alert": "paused"}
+        )
+        assert res.ok
+        expect(page.locator("#alert")).to_be_visible(timeout=9500)
+        expect(page.locator("#guide")).to_be_hidden()
+        expect(page.locator("#ad")).to_be_hidden()
+    finally:
+        assert page.request.post(
+            URL + "/v2/admin/config", headers=auth, data=settings
+        ).ok
+    expect(page.locator("#normal")).to_be_visible(timeout=9500)
+    expect(page.locator("#guide")).to_be_hidden()
+    expect(page.locator("#end")).to_be_hidden()
     page.goto(URL + "/admin/")
     page.locator("#key").fill(token)
     page.locator("#access button").click()
@@ -118,7 +154,9 @@ def fake_camera(playwright, directory):
         "--use-fake-ui-for-media-stream",
         "--use-file-for-fake-video-capture=" + str(camera),
     ]
-    browser = playwright.chromium.launch(executable_path=os.getenv("RIHLA_BROWSER"), args=args)
+    browser = playwright.chromium.launch(
+        executable_path=os.getenv("RIHLA_BROWSER"), args=args
+    )
     try:
         page = browser.new_page()
         page.goto(URL)
@@ -129,6 +167,7 @@ def fake_camera(playwright, directory):
         expect(page.locator("video")).to_have_count(0)
         page.locator("#content .major").click()
         expect(page.locator("#destination")).to_have_text("Porte A01")
+        expect(page.locator("#stats dd").last).to_have_text("-13 min")  # Départ de B01.
         page.locator("#end").click()
         print("RIHLA • Webcam virtuelle et confirmation de billet validées.")
     finally:
@@ -152,3 +191,7 @@ if __name__ == "__main__":
         if os.getenv("RIHLA_TEST_CAMERA") == "1":
             with TemporaryDirectory() as folder:
                 fake_camera(playwright, folder)
+    subprocess.run(
+        [sys.executable, "-B", str(Path(__file__).with_name("browser_feed.py"))],
+        check=True,
+    )

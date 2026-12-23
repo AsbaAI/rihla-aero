@@ -10,7 +10,7 @@ const t = (key) => label(key, lang);
 const locale = () => ({ fr: "fr-FR", en: "en-US", ar: "ar-MA" })[lang];
 const time = (value) => {
   if (!value) return "—";
-  if (state?.source !== "fids") return value.slice(11, 16);
+  if (state?.source === "simulation") return value.slice(11, 16);
   return new Intl.DateTimeFormat("en-GB", {
     timeZone: "Africa/Casablanca",
     hour: "2-digit",
@@ -19,7 +19,11 @@ const time = (value) => {
   }).format(new Date(value));
 };
 const mins = (n) => n + " " + t("min");
-const byCode = (code) => state?.flights.find((f) => f.code === code);
+function byCode(code) {
+  const matches = state?.flights.filter((f) => f.code === code);
+  return matches?.length === 1 ? matches[0] : null;
+}
+const usable = (f) => f?.state === "PLANNED" && /^gate\.(A01|A03|B04)$/.test(f.gate_id);
 const station = (id) => (id.startsWith("gate.") ? id.slice(5) : t(id));
 const service = (id) => state?.pois?.find((p) => p.id === id)?.[lang] || station(id);
 const modal = $("modal"),
@@ -209,9 +213,9 @@ function translate(next) {
   if (plan) renderGuide();
 }
 function renderStatus() {
-  $("source").textContent = t(state.source === "fids" ? "fids" : "source");
+  $("source").textContent = t(state.source === "simulation" ? "source" : state.source);
   $("time").textContent = time(state.clock);
-  show("flow", state.busy || detour ? t("busy") : "");
+  show("flow", kiosk === "B01" && !accessible && (state.busy || detour) ? t("busy") : "");
   $("scan").disabled = !state.vision || !state.scan;
   $("clips").disabled = !state.vision;
   $("sport").disabled = false;
@@ -228,24 +232,22 @@ function renderStatus() {
     list.append(element("p", t("missing"), "warning"));
     return;
   }
+  const counts = new Map();
+  for (const f of state.flights) counts.set(f.code, (counts.get(f.code) || 0) + 1);
   for (const f of state.flights) {
     const btn = element("button", undefined, "flight");
     btn.dataset.flight = f.code;
     const dest = element("span");
     dest.append(element("b", t(f.city)), element("small", f.code));
-    const status =
-      f.state === "PLANNED"
-        ? /^gate\.(A01|A03|B04)$/.test(f.gate_id)
-          ? f.gate_id.slice(5)
-          : "—"
-        : t(f.state);
+    btn.disabled = !usable(f) || counts.get(f.code) !== 1;
+    const status = btn.disabled ? t(f.state === "PLANNED" ? "UNKNOWN" : f.state) : f.gate_id.slice(5);
     btn.append(
       dest,
       element("bdi", time(f.boarding_at)),
       element("bdi", status, "gate"),
       icon(element("i"), "go"),
     );
-    btn.onclick = () => navigate({ flight_code: f.code });
+    btn.onclick = () => navigate({ flight_code: f.code, flight_id: f.id });
     list.append(btn);
   }
 }
@@ -359,16 +361,22 @@ function renderGuide() {
 }
 async function navigate(target, pause = false, automatic = false) {
   const ticket = ++turn;
+  const priorGate = automatic && plan?.gate_id;
+  const started = performance.now();
   clearPlan();
   show("error");
+  show("reply");
   if (!automatic) {
     dismiss();
-    show("reply");
   }
   $("send").disabled = false;
   try {
-    if (!state || state.alert || (target.flight_code && state.source === "unavailable"))
-      throw Error("status");
+    if (!state || state.alert) throw Error("status");
+    if (target.flight_code && !target.flight_id) {
+      const f = byCode(target.flight_code);
+      if (!usable(f)) throw Error("flight");
+      target = { ...target, flight_id: f.id };
+    }
     const data = await request("route", {
       ...target,
       busy: detour || state.busy,
@@ -378,10 +386,19 @@ async function navigate(target, pause = false, automatic = false) {
     if (ticket !== turn) return;
     const p = data.payload;
     const from = kiosk === "B01" ? "node.b01" : "node.checkin";
-    const expected = target.poi || byCode(target.flight_code)?.gate_id;
+    const flight = byCode(target.flight_code);
+    const expected = target.poi || flight?.gate_id;
+    let refreshIn = 55000;
+    if (target.flight_code && data.source === "fids") {
+      const validity = Date.parse(data.valid_until) - Date.parse(data.as_of);
+      refreshIn = Math.min(refreshIn, validity - (performance.now() - started));
+      if (!Number.isFinite(refreshIn) || refreshIn <= 0) throw Error("expired");
+    }
     if (
       data.decision !== "GUIDE" ||
       data.graph_version !== "terminal-demo-v2" ||
+      (target.flight_code && (!usable(flight) || flight.id !== target.flight_id ||
+        p.flight_id !== target.flight_id || Date.parse(flight.boarding_at) !== Date.parse(p.boarding_at))) ||
       p.gate_id !== expected ||
       !p.steps?.length ||
       p.node_ids[0] !== from ||
@@ -397,6 +414,7 @@ async function navigate(target, pause = false, automatic = false) {
     choice = target;
     coffee = p.advice === "PAUSE_SELECTED";
     renderGuide();
+    if (priorGate && priorGate !== p.gate_id) respond(t("gateChanged"));
     if (!automatic) {
       $("destination").focus();
       say(
@@ -408,7 +426,7 @@ async function navigate(target, pause = false, automatic = false) {
         ].join(". "),
       );
     }
-    refresh = setTimeout(() => navigate(choice, coffee, true), 55000);
+    refresh = setTimeout(() => navigate(choice, coffee, true), refreshIn);
   } catch (e) {
     if (ticket !== turn) return;
     clearPlan();
@@ -557,6 +575,7 @@ $("access").onclick = () => {
       accessible = options.accessible.checked;
       document.documentElement.classList.toggle("large", options.large.checked);
       $("access").setAttribute("aria-pressed", accessible || options.large.checked);
+      if (state) renderStatus();
       if (plan) navigate(choice, coffee);
     },
     "major",
@@ -642,7 +661,7 @@ $("resume").onclick = () => {
       accessible = data.accessible;
       $("end").hidden = false;
       translate(data.lang);
-      navigate({ flight_code: data.flight_code });
+      navigate({ flight_code: data.flight_code, flight_id: data.flight_id });
     } catch {
       if (version === dialogVersion) {
         notice("invalid", true);
@@ -666,12 +685,12 @@ async function video(clip) {
       onRead: (code) => {
         const flight = byCode(code);
         dialog("confirm");
-        if (!flight || flight.state !== "PLANNED") {
+        if (!usable(flight)) {
           notice("blocked", true);
           return;
         }
         content.append(element("h2", code + " · " + t(flight.city)));
-        action(t("yes"), () => navigate({ flight_code: code }), "major");
+        action(t("yes"), () => navigate({ flight_code: code, flight_id: flight.id }), "major");
         action(t("no"), dismiss, "minor");
       },
       onExpired: () => problem({ status: 410 }),
@@ -715,6 +734,7 @@ $("clips").onclick = () => {
 $("end").onclick = reset;
 $("back").onclick = () => {
   turn++;
+  $("send").disabled = false;
   choice = null;
   coffee = detour = false;
   clearPlan();

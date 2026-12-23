@@ -1,0 +1,190 @@
+"""Console sur un serveur temporaire. Aucun modèle, compte ou capteur externe."""
+
+import os
+from pathlib import Path
+import secrets
+import socket
+import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
+import time
+from unittest.mock import patch
+
+from playwright.sync_api import expect, sync_playwright
+import uvicorn
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from services.main import app
+from services.terminal.config_store import restore
+from services.terminal.runtime import lab
+from services.terminal.schemas import Source
+
+
+def history():
+    """Minutes fictives antérieures aux deux vidéos qui tournent réellement."""
+    kiosk = Source(source="01", role="kiosk", kiosk="B01")
+    centre = Source(source="03", role="corridor")
+    with lab.lock:
+        start = int(time.time() // 60) - 13
+        for i, n in enumerate([2, 5, 7, 4, 5, 9, 13, 7, 5, 3, 4, 6]):
+            minute = lab.zone_minutes[start + i]
+            minute.observe(kiosk, dict(count=3, entries=n, exits=n // 2, busy=False))
+            minute.observe(centre, dict(count=4, entries=n // 3, exits=2, busy=True))
+
+
+def exercise(page, host, key):
+    page.set_default_timeout(7000)
+    page.goto(host + "/admin/")
+
+    def shot(name):
+        if folder := os.getenv("RIHLA_CONSOLE_CAPTURES"):
+            page.evaluate("document.fonts.ready")
+            page.screenshot(path=str(Path(folder) / (name + ".png")), full_page=True)
+
+    def tab(name):
+        page.locator('[data-tab="' + name + '"]').click()
+        expect(page.locator("#" + name)).to_be_visible()
+
+    def apply():
+        with page.expect_response("**/v2/admin/config") as result:
+            page.locator("#apply button").first.click()
+        assert result.value.ok, result.value.text()
+        expect(page.locator("#apply button").first).to_be_enabled()
+        expect(page.locator("#saved")).to_contain_text("enregistré")
+
+    shot("entree")
+    page.locator("#key").fill(key)
+    page.locator("#access button").click()
+    expect(page.locator("#emptyFlow")).to_be_visible()
+    expect(page.locator("#zoneRows tr")).to_have_count(3)
+    shot("accueil")
+    tab("campaign")
+    page.locator("#sampleMatch").click()
+    page.locator("#phase").select_option("finished")
+    page.locator("#team_score").fill("2")
+    page.locator("#opponent_score").fill("1")
+    apply()
+    assert lab.settings.match.phase == "finished"
+    expect(page.locator("#ticketCode")).to_have_text("RIHLA:MATCH:MATCH01")
+    expect(page.locator("#qr")).to_be_visible()
+    page.reload()
+    page.locator("#key").fill(key)
+    page.locator("#access button").click()
+    tab("campaign")
+    expect(page.locator("#qr")).to_be_visible()
+    page.set_viewport_size({"width": 1440, "height": 1150})
+    shot("match")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.locator("#sampleMatch").click()
+    page.locator("#team").fill("Rif")
+    page.locator("#event").check()
+    apply()
+    expect(page.locator("#ticketCode")).to_have_text("RIHLA:MATCH:MATCH02")
+    assert lab.settings.events[0].event_id == "MATCH01"
+    page.locator("#deleteMatch").click()
+    page.locator("#revert").click()
+    expect(page.locator("#eventCount")).to_contain_text("2 / 12")
+
+    tab("intelligence")
+    page.locator("#tryLlm").click()
+    expect(page.locator("#llmResult")).to_contain_text("Mode local")
+    page.locator("#llm").check()
+    page.locator("#llm_effort").select_option("medium")
+    page.locator("#llm_model").select_option("gpt-5.4-mini")
+    page.locator("#llm_calls_per_min").fill("5")
+    page.locator("#agent_commercial").uncheck()
+    apply()
+    assert lab.settings.llm and lab.settings.llm_effort == "medium"
+    assert not lab.settings.agents.commercial
+    assert lab.settings.llm_model == "gpt-5.4-mini"
+    assert lab.store.load() == lab.settings
+    page.reload()
+    page.locator("#key").fill(key)
+    page.locator("#access button").click()
+    tab("intelligence")
+    expect(page.locator("#agent_commercial")).not_to_be_checked()
+    shot("agents")
+    tab("policy")
+    page.locator("#zoneB02").fill("Comptoirs")
+    apply()
+    tab("cameras")
+    page.locator("#assignedKiosk").select_option("B02")
+    page.locator("#sources article").first.locator("button").first.click()
+    expect(page.locator("#kioskLive")).to_contain_text("01")
+    page.locator("#sources article").last.locator("button").first.click()
+    expect(page.locator("#corridorLive")).to_contain_text("03")
+    tab("activity")
+    page.locator("#period").select_option("5")
+    expect(page.locator("#origin")).to_have_value("clip")
+    expect(page.locator("#chart")).to_be_visible(timeout=12000)
+    expect(page.locator("#row-B02")).to_contain_text("Comptoirs")
+    expect(page.locator("#row-CENTRAL td").nth(5)).to_have_text("4", timeout=20000)
+    history()
+    page.reload()
+    page.locator("#key").fill(key)
+    page.locator("#access button").click()
+    expect(page.locator("#zoneRows tr")).to_have_count(3)
+    page.locator("#origin").select_option("clip")
+    page.locator("#period").select_option("15")
+    expect(page.locator("#row-B01 td").nth(3)).to_have_text("70")
+    expect(page.locator("#scale span").first).to_have_text("20")
+    page.locator("#row-B01 button").click()
+    expect(page.locator("#flowKpis b").first).to_have_text("70")
+    page.locator("#cursor").press("Home")
+    expect(page.locator("#bucket")).to_contain_text("Sans mesure")
+    page.locator("#cursor").press("End")
+    page.locator("#row-B01 button").click()
+    shot("flux")
+    page.locator("#period").select_option("5")
+    page.locator("#row-CENTRAL button").click()
+    expect(page.locator("#zone")).to_have_value("CENTRAL")
+    with page.expect_download() as download:
+        page.locator("#exportFlow").click()
+    records = Path(download.value.path()).read_text().splitlines()
+    assert len(records) == 6 and all(",CENTRAL,clip," in r for r in records[1:])
+    page.locator("#origin").select_option("live")
+    expect(page.locator("#emptyFlow")).to_be_visible()
+    page.set_viewport_size({"width": 390, "height": 844})
+    for section in ("activity", "campaign", "policy", "intelligence", "cameras", "operations"):
+        tab(section)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), section
+        if section in ("campaign", "activity"):
+            shot(section + "-mobile")
+    page.locator("#out").click()
+    expect(page.locator("#access")).to_be_visible()
+    expect(page.locator("#content")).to_be_hidden()
+
+
+if __name__ == "__main__":
+    key = secrets.token_hex(20)
+    with TemporaryDirectory() as root, socket.socket() as sock, patch.dict(
+        os.environ, RIHLA_SETTINGS_PATH=str(Path(root) / "profile.json"),
+        RIHLA_USB_KIOSK="", RIHLA_FIDS_URL="", RIHLA_ADMIN_TOKEN=key,
+        RIHLA_LLM_URL="http://127.0.0.1:1/v1/responses", RIHLA_LLM_MODEL="gpt-5.4-mini",
+        RIHLA_LLM_MODELS="", RIHLA_LLM_TOKEN="", RIHLA_LLM_CALLS_PER_MIN="8",
+    ):
+        restore(lab, Path(root))
+        sock.bind(("127.0.0.1", 0))
+        server = uvicorn.Server(uvicorn.Config(app, log_level="error", access_log=False))
+        thread = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(0.05)
+            assert server.started
+            with sync_playwright() as p:
+                browser = p.chromium.launch(executable_path=os.getenv("RIHLA_BROWSER"))
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errors = []
+                page.on("pageerror", lambda e: errors.append(e))
+                try:
+                    exercise(page, f"http://127.0.0.1:{sock.getsockname()[1]}", key)
+                finally:
+                    browser.close()
+                    assert not errors, errors
+        finally:
+            server.should_exit = True
+            thread.join(6)
+    print("RIHLA • Événements, IA, agrégats et filtres vérifiés dans Chromium.")

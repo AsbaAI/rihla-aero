@@ -98,6 +98,43 @@ class Match(Strict):
     stadium: Label
     city: Label
     time: Label
+    event_id: str = Field(default="MATCH01", pattern=r"^[A-Z0-9]{2,16}$")
+    phase: Literal["upcoming", "live", "finished"] = "upcoming"
+    team_score: int | None = Field(default=None, ge=0, le=99)
+    opponent_score: int | None = Field(default=None, ge=0, le=99)
+    team_color: str = Field(default="#C1272D", pattern=r"^#[0-9A-Fa-f]{6}$")
+    opponent_color: str = Field(default="#1559B7", pattern=r"^#[0-9A-Fa-f]{6}$")
+    jersey: bool = False
+
+    @model_validator(mode="after")
+    def check_score(self):
+        if self.team.casefold() == self.opponent.casefold():
+            raise ValueError("Deux équipes distinctes sont requises")
+        if self.phase == "upcoming" and self.team_score is not None:
+            raise ValueError("Score avant le début du match")
+        if (self.team_score is None) != (self.opponent_score is None):
+            raise ValueError("Saisir les deux scores ensemble")
+        if self.phase == "finished" and self.team_score is None:
+            raise ValueError("Le résultat final est obligatoire")
+        return self
+
+
+class ZoneLabels(Strict):
+    B01: Label = "Hall d’accueil"
+    B02: Label = "Formalités"
+    CENTRAL: Label = "Passage central"
+
+
+class Agents(Strict):
+    commercial: bool = True
+    baggage: bool = True
+    transport: bool = True
+    connection: bool = True
+    checkin: bool = True
+
+
+class ArbitrationTest(Strict):
+    """Aucun texte ni paramètre de connexion fourni par la console."""
 
 
 class Settings(Strict):
@@ -106,6 +143,11 @@ class Settings(Strict):
     threshold: int = Field(default=3, ge=1, le=40)
     model: Literal["motion", "yolo"] = "motion"
     llm: bool = False
+    llm_model: str | None = Field(default=None, min_length=1, max_length=128)
+    llm_effort: Literal["low", "medium", "high"] = "low"
+    llm_calls_per_min: int | None = Field(default=None, ge=1, le=60)
+    llm_max_tokens: int = Field(default=256, ge=16, le=1024)
+    agents: Agents = Field(default_factory=Agents)
     voice: bool = True
     guidance: bool = True
     vision: bool = True
@@ -116,9 +158,16 @@ class Settings(Strict):
     ad: str = Field(default="", max_length=180, pattern=r"^[^<>\x00-\x1f]*$")
     ad_flight: Code | None = None
     match: Match | None = None
+    events: list[Match] = Field(default_factory=list, max_length=12)
+    zone_labels: ZoneLabels = Field(default_factory=ZoneLabels)
 
     @model_validator(mode="after")
     def check_config(self):
+        ids = [m.event_id for m in self.events]
+        if self.match:
+            ids.append(self.match.event_id)
+        if len(ids) > 12 or len(set(ids)) != len(ids):
+            raise ValueError("Douze matchs au plus avec des codes distincts")
         if self.idle_fps > self.active_fps or not set(self.closed).issubset(EDGES):
             raise ValueError("Cadences ou passages incorrects")
         return self

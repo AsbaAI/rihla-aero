@@ -28,6 +28,7 @@ jobs:
       - name: Recette de la borne avec caméra virtuelle
         env:
           RIHLA_TEST_CAMERA: '1'
+          RIHLA_SETTINGS_PATH: ':memory:'
           RIHLA_TEST_ADMIN: '1'
           RIHLA_TEST_CLIPS: '1'
         run: |
@@ -39,3 +40,5 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8765/health
           python -B tests/browser_smoke.py
+          python -B tests/browser_match.py
+          python -B tests/browser_console.py

@@ -81,10 +81,12 @@ class Engine:
                 enable_ocr = now >= self.next_ocr
                 if enable_ocr:
                     self.next_ocr = now + 1
-                code, _ = read_ticket(gray, ocr=enable_ocr)
+                code, method = read_ticket(gray, ocr=enable_ocr)
                 return {
                     "present": False, "busy": False, "count": 0, "entries": 0,
-                    "exits": 0, "flight_code": code, "model": "ticket",
+                    "exits": 0, "model": "ticket",
+                    "flight_code": None if method == "match" else code,
+                    **({"match_id": code} if method == "match" else {}),
                 }
             if now - self.last > 2.5:
                 self.line = Line()

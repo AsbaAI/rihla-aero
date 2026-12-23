@@ -76,6 +76,7 @@ def main():
             "LLM_URL",
             "LLM_TOKEN",
             "LLM_MODEL",
+            "LLM_MODELS",
             "RTSP_URL",
         ):
             env.pop("RIHLA_" + key, None)

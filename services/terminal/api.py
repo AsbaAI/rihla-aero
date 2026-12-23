@@ -15,12 +15,15 @@ from starlette.responses import FileResponse
 
 from preparer_visage import verify as verify_face
 from services.agents import FeedError, answer, display_flights, load_dataset
+from services.agents.llm import policy
+from services.agents.router import probe_llm
 from services.core.app import DEMO
 
 from .guidance import BY_NAME, inventory, media, select_film
 from .navigation import EDGES, POIS, ZONE_ONE, navigate
 from .runtime import lab
 from .schemas import (
+    ArbitrationTest,
     Ask,
     Assist,
     Forget,
@@ -196,7 +199,7 @@ def route(req: Route):
                 lab.settings.closed,
                 shop=req.shop,
                 stay=req.stay,
-                demo_offer=source == "simulation",
+                demo_offer=source == "simulation" and lab.settings.agents.commercial,
             )
             if req.flight_code and result["decision"] == "GUIDE":
                 # Un numéro peut être réutilisé pour un départ ultérieur. Une
@@ -255,6 +258,7 @@ def ask(req: Ask):
         previous_poi = s.poi
     context = {
         "kiosk": "kiosk." + s.kiosk.lower(),
+        "agents": c.agents.model_dump(),
         "match": c.match.model_dump() if c.match else None,
         "selected_poi": previous_poi,
         "scan": c.vision and c.scan,
@@ -269,7 +273,8 @@ def ask(req: Ask):
         ):
             selected = None
             context["lost_flight"] = True
-        result = answer(req.text, req.lang, {**data, **context}, selected, c.llm)
+        llm = policy(c.model_dump()) if c.llm else False
+        result = answer(req.text, req.lang, {**data, **context}, selected, llm)
     with lab.lock:
         running()
         s = lab.get(req.session_id)
@@ -333,14 +338,20 @@ def reset(req: Session):
 @router.post("/vision/code")
 def scan_code(req: TicketCode) -> dict[str, str | None]:
     """Lire un code du lecteur 2D. Seul le choix confirmé sur /route engage le guidage."""
-    from services.vision.ticket import extract_code
+    from services.vision.ticket import parse_ticket
 
     with lab.lock:
         running()
         lab.get(req.session_id, touch=False)
         if not lab.settings.vision or not lab.settings.scan:
             raise HTTPException(409, "DISABLED")
-        candidate = extract_code(req.code)
+        candidate, method = parse_ticket(req.code)
+        if method == "match":
+            active = lab.settings.match
+            return {
+                "flight_code": None,
+                "match_id": candidate if active and candidate == active.event_id else None,
+            }
         if candidate:
             lab.count("ticket_candidates")
         return {"flight_code": candidate}
@@ -410,6 +421,7 @@ def _analyse(sid, role, scan, raw, attention=False, outfit=False):
         with lab.lock:
             epoch = s.epoch
             cfg = lab.settings
+            running()
             if not cfg.vision or (scan and (not cfg.scan or role != "kiosk")):
                 raise HTTPException(409, "DISABLED")
             if (attention and (scan or role != "kiosk")) or (outfit and not attention):
@@ -428,8 +440,14 @@ def _analyse(sid, role, scan, raw, attention=False, outfit=False):
         except ValueError:
             raise HTTPException(422, "INVALID_IMAGE") from None
         with lab.lock:
+            running()
             if lab.get(sid, touch=False).epoch != epoch:
                 raise HTTPException(409, "RESET")
+            if "match_id" in result:
+                # Un changement d'affiche pendant le décodage invalide ce billet.
+                active = lab.settings.match
+                if not active or active != cfg.match or result["match_id"] != active.event_id:
+                    result["match_id"] = None
             s.engines[role] = engine
             lab.delays.append((time.monotonic() - begin) * 1000)
             lab.observe(result, "browser")
@@ -494,8 +512,10 @@ def list_films():
 
 @ops.get("/overview")
 def overview():
+    snapshot = lab.snapshot()
     return {
-        **lab.snapshot(),
+        **snapshot,
+        "llm": policy(snapshot["settings"]),
         "edges": sorted(EDGES),
         "feed": feed()[0],
         "available": {
@@ -507,13 +527,36 @@ def overview():
     }
 
 
+@ops.get("/match-ticket/{event_id}.png")
+def match_ticket(event_id: str):
+    """Exemple sans identifiant personnel, limité à la rencontre publiée."""
+    with lab.lock:
+        match = lab.settings.match
+        if not match or match.event_id != event_id or lab.settings.alert != "off":
+            raise HTTPException(404, "MATCH_NOT_ACTIVE")
+    return Response(_demo_ticket("RIHLA:MATCH:" + event_id), media_type="image/png")
+
+
 @ops.post("/config")
-def configure(req: Settings):
-    if req.llm and not (os.getenv("RIHLA_LLM_URL") and os.getenv("RIHLA_LLM_MODEL")):
+def configure(req: Settings, if_match: str | None = Header(None)):
+    cfg = policy(req.model_dump())
+    if req.llm_model and req.llm_model not in cfg.models:
+        raise HTTPException(409, "MODEL_NOT_ALLOWED")
+    if req.llm and not cfg.configured:
         raise HTTPException(409, "NO_LLM")
     if req.model == "yolo" and not os.getenv("RIHLA_YOLO_ONNX"):
         raise HTTPException(409, "NO_YOLO")
-    return lab.configure(req)
+    return lab.configure(req, expected=if_match)
+
+
+@ops.post("/llm/test")
+def test_arbitration(req: ArbitrationTest = ArbitrationTest()):
+    result = probe_llm(policy(lab.settings.model_dump()))
+    if result["status"] in {"ok", "fallback"}:
+        with lab.lock:
+            lab.count("model_calls")
+            lab.count("tokens", result["tokens"])
+    return result
 
 
 @ops.post("/source")

@@ -1,4 +1,5 @@
 """Lecture locale, best effort. Aucun texte libre ne quitte ce module."""
+import os
 import re
 import shutil
 import subprocess
@@ -12,6 +13,7 @@ except ImportError:
 
 _CODE = re.compile(r"([A-Z][A-Z0-9]|[0-9][A-Z])\s?([0-9]{1,5})")
 _LABEL = re.compile(r"\b(?:VOL|FLIGHT|FLT)\s*[:#-]?\s*(" + _CODE.pattern + r")\b")
+_MATCH = re.compile(r"RIHLA:MATCH:([A-Z0-9]{2,16})")
 
 
 def _normalize(value):
@@ -40,8 +42,18 @@ def extract_code(text, *, ocr=False):
     return candidates.pop() if len(candidates) == 1 else None
 
 
+def parse_ticket(text: str):
+    """Même contrat pour lecteur USB et code 2D. Aucun contrôle de validité d'entrée."""
+    if text.lstrip().upper().startswith("RIHLA:MATCH"):
+        match = _MATCH.fullmatch(text)
+        # Un marqueur incorrect ne doit jamais entraîner une recherche de vol par OCR.
+        return (match[1] if match else None), "match"
+    code = extract_code(text)
+    return (code, "barcode") if code else (None, None)
+
+
 def read_ticket(gray: np.ndarray, *, ocr=False):
-    """Entrée en niveaux de gris, sortie limitée au vol candidat et à la méthode."""
+    """Entrée en niveaux de gris, sortie limitée à un identifiant et sa méthode."""
     if zxingcpp is not None:
         try:
             codes = set()
@@ -49,9 +61,11 @@ def read_ticket(gray: np.ndarray, *, ocr=False):
                 if not barcode.valid:
                     continue
                 text = barcode.text
-                code = extract_code(text)
+                code, method = parse_ticket(text)
                 if code:
-                    codes.add(code)
+                    codes.add((code, method))
+                elif method == "match":
+                    return None, "match"
                 elif len(text) >= 60 and re.match(r"^M[0-9]", text, re.IGNORECASE):
                     # Un BCBP multi-tronçon ou inexploitable impose le choix manuel.
                     # L'OCR d'une seule ligne ne peut pas trancher l'itinéraire.
@@ -59,7 +73,7 @@ def read_ticket(gray: np.ndarray, *, ocr=False):
         except (ValueError, RuntimeError, UnicodeError):
             codes = set()
         if codes:
-            return (codes.pop(), "barcode") if len(codes) == 1 else (None, None)
+            return codes.pop() if len(codes) == 1 else (None, None)
     if not ocr or not shutil.which("tesseract"):
         return None, None
     h, w = gray.shape
@@ -68,6 +82,8 @@ def read_ticket(gray: np.ndarray, *, ocr=False):
         result = subprocess.run(
             ["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "11"],
             input=pgm, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            # Éviter que l'OCR monopolise les cœurs utilisés par le rendu et les capteurs.
+            env={**os.environ, "OMP_THREAD_LIMIT": "1"},
             timeout=2, check=True,
         )
     except (OSError, subprocess.SubprocessError):

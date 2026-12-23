@@ -78,7 +78,7 @@ Le résultat attendu est `GUIDE` vers A01, durée 29 min, marge −13 min, conse
 
 - « Gare routière » constitue une intention de transport unique. Aucun appel au modèle.
 - « Café et gare » peut produire `["coffee", "rail"]`. Quand le modèle est actif, ces deux étiquettes accompagnent une consigne fixe. Si la réponse est `rail`, la borne propose la gare. Une autre réponse hors liste ou un échec ramène au premier service reconnu.
-- La limite par défaut est de 8 appels par minute et par processus. Le plafond de sortie demandé est de 16 jetons. Le tableau de bord additionne les jetons déclarés par le fournisseur. Sans champ de consommation fiable, cette somme peut être incomplète.
+- La limite par défaut est de 8 appels par minute et par processus. La [console](console.md) règle la sortie de 16 à 1 024 jetons, avec 256 par défaut. Le tableau de bord additionne les jetons déclarés par le fournisseur. Sans champ de consommation fiable, cette somme peut être incomplète.
 - Les messages d’assistance et la sélection d’une porte ne dépendent jamais du classifieur. La reconnaissance vocale du navigateur a son propre circuit de données.
 
 ## 4. Vidéo continue et lecture volontaire

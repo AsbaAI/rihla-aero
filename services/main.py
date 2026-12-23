@@ -57,7 +57,8 @@ async def guard(request: Request, call_next):
             return JSONResponse({"detail": "ORIGIN"}, status_code=403)
         if request.url.path != "/v2/vision/frame":
             length = request.headers.get("content-length", "")
-            if not length.isdecimal() or len(length) > 5 or int(length) > 8192:
+            limit = 32768 if request.url.path == "/v2/admin/config" else 8192
+            if not length.isdecimal() or len(length) > 5 or int(length) > limit:
                 return JSONResponse({"detail": "REQUEST_SIZE"}, status_code=413)
     response = await call_next(request)
     response.headers.update(

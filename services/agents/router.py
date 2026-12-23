@@ -3,13 +3,11 @@ from collections import deque
 from datetime import datetime
 from threading import Lock
 from time import monotonic
-import json
-import os
 import re
 import unicodedata
 
 from .catalog import LANGUAGES, POIS, phrase
-from .network import request_json, SourceError
+from .llm import Policy, choose, policy, server_limit
 
 
 def normalize(text: str) -> str:
@@ -41,10 +39,14 @@ SERVICE_RULES = {
     "toilet": "toilettes?|wc|bathrooms?|rest ?rooms?|toilets?|washrooms?|المرحاض|مرحاض|المراحيض|مراحيض|الحمام|حمام|دورة المياه|دورات المياه|الطواليط|طواليط|twalit|toilette|toiletat|toalit|twaliṭ",
     "prayer": "priere|prier|mosquee|pray|prayer|salat|salah|musalla|mosque|مصلي|المصلي|الصلاة|الصلاه|نصلي|المسجد|مسجد|مصلى|المصلى|nselli|nsali|nsalli|salla|msalla",
     "coffee": "cafe|coffee|restaurant[s]?|snack[s]?|manger|boire|pause|drink|eat|food|المقهى|مقهى|القهوة|قهوة|ناكل|ناكلو|مطعم|المطعم|راحة|l?qahwa|l?9ahwa|l?kahwa",
-    "match": "match|football|soccer|stade|stadium|game|ماتش|الماتش|الملعب|ملعب|مباراة|المباراة",
+    "match": "match|football|soccer|stade|stadium|game|score|ماتش|الماتش|الملعب|ملعب|مباراة|المباراة|النتيجة",
     "rail": "gare|lagare|lgare|lgar|la gare|trains?|rail(?:way)?|station|oncf|quai|قطار|القطار|المحطة|محطة|التران|tran",
     "transport": "taxis?|bus|navettes?|shuttle|parking|transport[s]?|autocar|gare routiere|طاكسي|تاكسي|التاكسي|الطاكسي|حافلة|الحافلة|حافلات|الحافلات|الطوبيس|طوبيس|سيار(?:ة|ات) (?:ال)?اجرة|النقل|نقل",
     "information": "accueil|information|information desk|help desk|renseignements?|استعلامات|الاستعلامات|مكتب المعلومات",
+}
+SERVICE_AGENTS = {
+    "rail": "transport", "transport": "transport", "match": "event",
+    "baggage": "baggage", "transfer": "connection", "checkin": "checkin",
 }
 EXIT = r"sortie (?:de secours|d urgence)|emergency exit|مخرج الطواري"
 MEDICAL = ("urgence[s]?|emergenc(?:y|ies)|medecin|doctor|ambulance|malade|malaise|medical[e]?|"
@@ -95,12 +97,10 @@ _calls = deque()
 _call_lock = Lock()
 
 
-def reserve_call() -> bool:
+def reserve_call(limit: int | None = None) -> bool:
     """Fenêtre glissante par processus. Les erreurs du fournisseur comptent aussi."""
-    try:
-        limit = min(60, int(os.environ.get("RIHLA_LLM_CALLS_PER_MIN", "8")))
-    except ValueError:
-        return False
+    if limit is None:
+        limit = server_limit()
     with _call_lock:
         now = monotonic()
         while _calls and now - _calls[0] >= 60:
@@ -111,34 +111,23 @@ def reserve_call() -> bool:
         return True
 
 
-def classify(intents: list[str], enabled: bool) -> tuple[str, int, str]:
+def classify(intents: list[str], enabled: bool | Policy) -> tuple[str, int, str]:
     """Le modèle départage uniquement des concepts connus. Jamais de texte, de vol ou d'image."""
-    chosen = intents[0]
-    model = os.environ.get("RIHLA_LLM_MODEL", "")
-    if (not enabled or len(intents) < 2 or not model
-            or not os.environ.get("RIHLA_LLM_URL") or not reserve_call()):
-        return chosen, 0, "rules"
-    tokens = 0
-    try:
-        response = request_json("LLM", {
-            "model": model, "temperature": 0, "max_tokens": 16,
-            "messages": [
-                {"role": "system", "content": (
-                    "An airport visitor requested several services in order. Select the most time-sensitive "
-                    "one, giving priority to check-in and connections over leisure. Reply only with its label.")},
-                {"role": "user", "content": json.dumps(intents)},
-            ],
-        })
-        usage = response.get("usage", {})
-        count = usage.get("total_tokens") if isinstance(usage, dict) else None
-        if type(count) is int and 0 <= count < 1_000_000:
-            tokens = count
-        value = response["choices"][0]["message"]["content"]
-        if isinstance(value, str) and value.strip() in intents:
-            return value.strip(), tokens, model
-    except (SourceError, IndexError, KeyError, TypeError):
-        pass
-    return chosen, tokens, "fallback"
+    if not enabled or len(intents) < 2 or not all(key in SERVICE_RULES for key in intents):
+        return intents[0], 0, "rules"
+    cfg = enabled if isinstance(enabled, Policy) else policy({"llm": True})
+    if cfg.status != "ready" or not reserve_call(cfg.calls_per_min):
+        return intents[0], 0, "rules"
+    return choose(intents, cfg)
+
+
+def probe_llm(cfg: Policy) -> dict:
+    """La console utilise les mêmes garde-fous et le même budget que les bornes."""
+    label, tokens, model = classify(["coffee", "checkin"], cfg)
+    status = cfg.status
+    if status == "ready":
+        status = {"rules": "limited", "fallback": "fallback"}.get(model, "ok")
+    return {"status": status, "choice": label, "tokens": tokens}
 
 
 # Après RX101, « Where is my gate? » peut reprendre le vol. Ajouter la
@@ -246,7 +235,7 @@ def flight_status(data: dict, code: str | None, status: bool = False):
     return ("status" if status else "identified"), code
 
 
-def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm: bool = False) -> dict:
+def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm: bool | Policy = False) -> dict:
     """Produit uniquement des messages localisés et des indications d'action typées."""
     norm = normalize(text[:512])
     # « للصلاة » et « بالمطار » redeviennent « الصلاة » et « المطار ».
@@ -316,6 +305,7 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
             return reply("poi", "already_here")
         return reply("poi", "zone_one", poi="node.checkin")
 
+    agents = data.get("agents", {})
     services = []
     # « Gare routière » et « محطة الحافلات » ne désignent pas la gare ferroviaire.
     rail_text = re.sub(r"\b(?:gare routiere|(?:bus|taxi) station|station de (?:bus|taxis?)|"
@@ -330,6 +320,17 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
             if rule == "baggage" and checkin and checkin.start() <= match.start() < checkin.end():
                 continue
             services.append((match.start(), rule))
+
+    # Une demande de vol explicite reste locale même au milieu de plusieurs services.
+    if len(services) > 1 and has(norm, FLIGHT + "|" + STATUS + r"|(?:[a-z]{2,3}|\d[a-z]|[a-z]\d) ?\d{1,4}"):
+        intent, code = identify(norm, data, flight_code)
+        if intent:
+            return reply("flight", intent, code=code)
+        llm = False
+    if services:
+        services = [(pos, key) for pos, key in services if agents.get(SERVICE_AGENTS.get(key), True)]
+        if not services:
+            return reply("poi", "service_disabled")
 
     # Une préférence de pause ne fixe ni le temps disponible ni une offre.
     # La décision revient au calculateur de trajet après validation du départ.
@@ -349,6 +350,8 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
                 return reply("flight", intent)
             if not code and data.get("lost_flight"):
                 return reply("flight", "unavailable")
+            if shop and not agents.get("commercial", True):
+                return reply("poi", "service_disabled")
             negated = not decline and has(norm, "pas|non|no|not|don t|لا")
             if not code and (shop or stay or negated):
                 return reply("flight", "flight")
@@ -359,13 +362,12 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
                 return {**reply("flight", choice + "_flight", code=code), choice: True}
 
     if services:
-        label, count, model = classify([key for _, key in sorted(services)], llm)
+        label, count, model = classify([key for _, key in sorted(services)], False if step_free else llm)
         if label == "baggage" and has(
             norm, "recuperer|retrait|livraison|claim|collect|pick up|استلام|استلم|ناخد"
         ) and not has(norm, "perdu[s]?|egare[s]?|manquant[s]?|missing|lost|ضاع|ضاعت|مفقود"):
-            return reply("baggage", "baggage_claim")
-        agent = {"rail": "transport", "transport": "transport", "match": "event",
-                 "baggage": "baggage", "transfer": "connection", "checkin": "checkin"}.get(label, "poi")
+            return reply("baggage", "baggage_claim", tokens=count, model=model)
+        agent = SERVICE_AGENTS.get(label, "poi")
         fields = {}
         if label == "match":
             event = data.get("match") or {}
@@ -374,6 +376,13 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
                 if not isinstance(field, str) or not field.strip() or len(field) > 100 or not field.isprintable():
                     return reply(agent, "no_match", tokens=count, model=model)
                 fields[name] = field
+            phase = event.get("phase", "upcoming")
+            if phase not in ("upcoming", "live", "finished"):
+                return reply(agent, "no_match", tokens=count, model=model)
+            fields.update(phase=phrase("match_" + phase, locale), score="", other_score="")
+            scores = event.get("team_score"), event.get("opponent_score")
+            if phase != "upcoming" and all(type(v) is int and 0 <= v <= 99 for v in scores):
+                fields.update(score=f" {scores[0]}", other_score=f"{scores[1]} ")
         return reply(agent, label, tokens=count, model=model, values=fields)
 
     gate_request = re.fullmatch(

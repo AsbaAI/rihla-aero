@@ -1073,6 +1073,91 @@ dialog.scanMode #content {
   background: #f9ecd5;
   color: var(--ink);
 }
+.matchPanel,
+.matchBoard,
+.matchChoices,
+.jerseyPrompt,
+.jerseyPreview:not(:empty) {
+  display: grid;
+  gap: 0.65rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.matchBoard {
+  padding: 1rem;
+  border-radius: 1rem;
+  background: var(--ink);
+  color: white;
+}
+.matchBoard strong {
+  color: #ffda93;
+}
+.matchBoard p {
+  text-wrap: balance;
+}
+.matchTeams,
+.matchChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.matchTeams span {
+  display: grid;
+  gap: 0.35rem;
+  align-content: space-between;
+  padding-inline: 0.25rem;
+}
+.matchTeams span + span {
+  border-inline-start: 1px solid #ffffff61;
+}
+.matchTeams b {
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+.matchMessage {
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+.matchChoices button {
+  min-width: 0;
+  padding-inline: 0.5rem;
+}
+.matchChoices button[aria-pressed="true"] {
+  background: var(--mint);
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+.teamColour {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #0004;
+  flex: none;
+}
+.matchChoices [data-side="neutral"] {
+  grid-column: 1 / -1;
+}
+.jerseyPrompt {
+  padding: 0.85rem;
+  background: var(--paper);
+  border-radius: 1rem;
+}
+.jerseyPrompt p {
+  font-size: 0.93rem;
+}
+.jerseyPreview:empty {
+  display: none;
+}
+.jerseyFrame video {
+  object-fit: cover;
+}
+.jerseyFrame::after {
+  content: "";
+  position: absolute;
+  inset: 30%;
+  outline: 3px solid white;
+  box-shadow: 0 0 0 100vw #0b384085;
+}
 .reader i {
   font-size: 2.8rem;
 }

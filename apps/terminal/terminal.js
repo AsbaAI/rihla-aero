@@ -4,6 +4,7 @@ import { api } from "./network.js";
 import { renderMap } from "./map.js";
 import { playFilm } from "./film.js";
 import { openVideo } from "./scan.js";
+import { openMatch } from "./match.js";
 import { scene, watchPresence } from "./scene.js";
 import { watchFace } from "./welcome.js";
 
@@ -44,6 +45,7 @@ let choice,
 let timeout,
   refresh,
   stopCamera,
+  supporter,
   stopTour,
   stopFilm,
   currentView = "map",
@@ -179,6 +181,8 @@ function dismiss() {
   dialogVersion++;
   stopCamera?.();
   stopCamera = null;
+  supporter?.close();
+  supporter = null;
   if (modal.open) modal.close();
   content.replaceChildren();
   show("modalNotice");
@@ -383,6 +387,7 @@ async function update() {
       stopSpeech();
       setAudio(false);
     }
+    if (supporter && !supporter.update(next)) dismiss();
     if (
       (stopCamera || modal.classList.contains("scanMode")) &&
       (!next.vision || (prev?.scan && !next.scan))
@@ -706,6 +711,10 @@ async function ask(text) {
       show("reply");
       return inviteScan();
     }
+    if (answer.intent === "match" && state?.match) {
+      show("reply");
+      return showMatch();
+    }
     if (answer.intent === "leisure_choice" && plan?.advice === "TIGHT") {
       show("reply");
       speakGuide();
@@ -872,16 +881,17 @@ $("services").onclick = () => {
   dialog("services");
   for (const p of state.pois) action(p[lang], () => navigate({ poi: p.id }));
 };
-$("sport").onclick = () => {
-  const m = state.match;
-  if (!m) return;
+function showMatch(scanned = false) {
+  if (!state?.match || state.alert) return;
   dialog("sport");
-  content.append(
-    element("h2", m.team + " · " + m.opponent),
-    element("p", [m.stadium, m.city, m.time].join(" · ")),
-    element("p", t("match")),
-  );
-};
+  if (!soundSuppressed) setAudio(true);
+  supporter = openMatch({ state, scanned, t, element, content, say });
+}
+$("sport").onclick = () => showMatch();
+function matchTicket(id) {
+  if (!id || id !== state?.match?.event_id) return scannerFailed("matchUnavailable");
+  showMatch(true);
+}
 function option(id, key, checked = false) {
   const wrap = element("label");
   const input = element("input");
@@ -1123,6 +1133,7 @@ function scannerFailed(key = "cameraError") {
   scanner();
   notice(key, true);
   action(t("retry"), inviteScan, "major");
+  if (state?.match) action(t("sport"), () => showMatch(), "minor");
   manualEntry();
 }
 function startScanTimeout() {
@@ -1148,6 +1159,7 @@ function usbScan() {
     try {
       const out = await request("vision/code", { code });
       if (version !== dialogVersion) return;
+      if (Object.hasOwn(out, "match_id")) return matchTicket(out.match_id);
       if (out.flight_code) return confirmTicket(out.flight_code);
       scannerFailed("blocked");
     } catch (e) {
@@ -1167,8 +1179,14 @@ async function inviteScan() {
   const version = dialogVersion;
   const usb = new URLSearchParams(location.search).get("reader") === "usb";
   const reader = element("div", undefined, "reader");
-  reader.append(icon(element("i"), "scan"), element("strong", t("ticket")));
-  content.append(reader, element("p", t(usb ? "usbPrivacy" : "cameraPrivacy")));
+  reader.append(
+    icon(element("i"), "scan"),
+    element("strong", t(state.match ? "bothTickets" : "ticket")),
+  );
+  content.append(
+    reader,
+    element("p", t(usb ? (state.match ? "bothUsb" : "usbPrivacy") : "cameraPrivacy")),
+  );
   if (usb) {
     say(t("scanning"), "scan");
     usbScan();
@@ -1209,6 +1227,7 @@ async function video(clip) {
       },
       settings: () => state,
       onRead: confirmTicket,
+      onMatch: matchTicket,
       onExpired: () => problem({ status: 410 }),
       onBusy: () => {
         if (kiosk === "B01" && byCode("RX101"))

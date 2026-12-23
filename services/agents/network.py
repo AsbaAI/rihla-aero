@@ -2,7 +2,7 @@
 import json
 import os
 from time import monotonic
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 import httpx
 
@@ -11,15 +11,23 @@ class SourceError(Exception):
     """Erreur volontairement opaque, sans URL ni extrait du flux."""
 
 
-def request_json(service: str, payload: dict | None = None) -> dict:
-    url = os.environ.get(f"RIHLA_{service}_URL", "").strip()
-    token = os.environ.get(f"RIHLA_{service}_TOKEN", "").strip()
+def endpoint(service: str) -> SplitResult:
+    """Vérifier la destination du serveur sans tenter de connexion."""
     try:
-        parts = urlsplit(url)
-        if (not parts.hostname or parts.username is not None or parts.fragment or parts.query
+        parts = urlsplit(os.environ.get(f"RIHLA_{service}_URL", "").strip())
+        if (not parts.hostname or parts.port == 0 or parts.username is not None or parts.fragment or parts.query
                 or parts.scheme != "https" and not (
                     parts.scheme == "http" and parts.hostname in {"localhost", "127.0.0.1", "::1"})):
             raise SourceError
+        return parts
+    except ValueError:
+        raise SourceError from None
+
+
+def request_json(service: str, payload: dict | None = None) -> dict:
+    url = endpoint(service).geturl()
+    token = os.environ.get(f"RIHLA_{service}_TOKEN", "").strip()
+    try:
         headers = {"Accept": "application/json", "Accept-Encoding": "identity"}
         if token:
             headers["Authorization"] = "Bearer " + token

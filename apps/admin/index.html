@@ -4,77 +4,217 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Rihla · Supervision</title>
+    <link href="/emblem.svg" rel="icon" type="image/svg+xml" />
     <link rel="stylesheet" href="admin.css" />
+    <script defer src="flows.js"></script>
+    <script defer src="settings.js"></script>
     <script defer src="admin.js"></script>
   </head>
   <body>
-    <header>
-      <a href="/" class="logo">Rihla</a><strong>Supervision</strong>
-      <nav>
-        <a href="/">B01</a><a href="/?kiosk=B02">B02</a><a href="/tickets/">Billets</a
-        ><a href="/budget/">Coûts</a><button id="out" hidden>Verrouiller</button>
-      </nav>
-    </header>
-    <main>
-      <form id="access">
-        <small>CASABLANCA · LABORATOIRE</small>
-        <h1>Console locale</h1>
-        <p>Saisissez la clé affichée au démarrage de la borne ou définie sur le serveur.</p>
-        <label
-          >Clé d’administration<input
-            type="password"
-            id="key"
-            autocomplete="off"
-            required
-            minlength="16" /></label
-        ><button>Ouvrir la console</button>
-      </form>
-      <p id="message" role="status" hidden></p>
-      <div id="content" hidden>
-        <div class="title">
+    <form id="access">
+      <a href="/" class="logo"><img src="/emblem.svg" alt="" />Rihla <span lang="ar">رحلة</span></a>
+      <small>Casablanca · Simulation</small>
+      <h1>Console de supervision</h1>
+      <p>Utilisez la clé d’administration du serveur de la borne.</p>
+      <label
+        >Clé d’administration<input
+          type="password"
+          id="key"
+          autocomplete="off"
+          required
+          minlength="16"
+      /></label>
+      <button>
+        Ouvrir la console
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+      </button>
+    </form>
+    <p id="message" role="status" hidden></p>
+    <div id="content" hidden>
+      <aside>
+        <a href="/" class="logo"
+          ><img src="/emblem.svg" alt="" />Rihla <span lang="ar">رحلة</span></a
+        >
+        <nav class="tabs" aria-label="Vues de la console">
+          <small>Supervision</small
+          ><button data-tab="activity" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 3v18h18M7 16l4-5 4 2 6-9" /></svg
+            >Flux par zone
+          </button>
+          <button data-tab="operations" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4" /></svg
+            >Activité & aide
+          </button>
+          <small>Configuration</small
+          ><button data-tab="campaign" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M7 14h2m3 0h2m3 0h1M7 17h2m3 0h2" /></svg
+            >Événements
+          </button>
+          <button data-tab="intelligence" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M6 6h12q2 0 2 2v10H4V8q0-2 2-2M12 6V2M8 11v2m8-2v2M1 10v4m22-4v4M8 18v3m8-3v3"
+              /></svg
+            >IA & agents
+          </button>
+          <button data-tab="cameras" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6h12v12H3zM15 10l6-3v10l-6-3" /></svg
+            >Caméras
+          </button>
+          <button data-tab="films" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 4h18v16H3zM10 9l5 3-5 3z" /></svg
+            >Guidage vidéo
+          </button>
+          <button data-tab="policy" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 7h5m4 0h9M3 17h9m4 0h5M8 4h4v6H8zm4 10h4v6h-4z" /></svg
+            >Paramètres
+          </button>
+        </nav>
+        <div class="links">
+          <small>Accès rapide</small> <a href="/">Borne B01 ↗</a
+          ><a href="/?kiosk=B02">Borne B02 ↗</a><a href="/tickets/">Billets ↗</a
+          ><a href="/budget/">Coûts ↗</a>
+        </div>
+        <button id="out" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></svg
+          >Verrouiller
+        </button>
+      </aside>
+      <main>
+        <header>
           <div>
-            <small>CASABLANCA · SIMULATION</small>
-            <h1>Activité du terminal</h1>
+            <small>Casablanca &nbsp; / &nbsp; Simulation</small>
+            <h1 id="pageTitle">Flux par zone</h1>
           </div>
-          <span id="stamp"></span>
+          <div class="health">
+            <strong id="connection">Connexion…</strong><span id="stamp"></span>
+          </div>
+        </header>
+        <div id="drill" role="alert" hidden>
+          Exercice actif · Les interactions avec les passagers sont suspendues.
         </div>
-        <div class="tabs" role="group" aria-label="Vues">
-          <button data-tab="activity" aria-pressed="true">Vue générale</button
-          ><button data-tab="cameras">Caméras</button><button data-tab="films">Guidage vidéo</button><button data-tab="policy">Pilotage</button
-          ><button data-tab="campaign">Accueil & matchs</button>
-        </div>
+        <div id="stale" role="alert" hidden>Données figées. Reconnexion en cours…</div>
         <section id="activity">
+          <div class="toolbar">
+            <label
+              >Zone<select id="zone">
+                <option value="all">Toutes les zones</option>
+              </select></label
+            >
+            <label
+              >Source<select id="origin">
+                <option value="live">Capteurs directs</option>
+                <option value="clip">Vidéos d’essai</option>
+              </select></label
+            >
+            <label
+              >Période<select id="period">
+                <option value="5">5 minutes</option>
+                <option value="15" selected>15 minutes</option>
+                <option value="30">30 minutes</option>
+                <option value="60">60 minutes</option>
+              </select></label
+            >
+            <button class="ghost" id="exportFlow">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg
+              >Exporter CSV
+            </button>
+          </div>
+          <div class="kpis" id="flowKpis"></div>
+          <article id="timeline">
+            <div class="head">
+              <div>
+                <h2>Passages par minute</h2>
+                <p id="coverage"></p>
+              </div>
+              <div class="legend"><span>Entrées</span><span>Sorties</span></div>
+            </div>
+            <div id="plot" hidden>
+              <div id="scale" aria-hidden="true"></div>
+              <div
+                id="chart"
+                aria-label="Historique des entrées et sorties par minute"
+                role="img"
+              ></div>
+            </div>
+            <div id="axis" class="axis"></div>
+            <div id="inspect">
+              <output id="bucket" for="cursor"></output
+              ><input
+                type="range"
+                id="cursor"
+                aria-label="Examiner une minute"
+                min="0"
+                max="14"
+                value="14"
+              />
+            </div>
+            <div class="empty" id="emptyFlow" hidden>
+              <strong id="emptyTitle"></strong>
+              <p id="emptyText"></p>
+              <button class="ghost" id="openSources">Configurer les caméras</button>
+            </div>
+          </article>
+          <article>
+            <div class="head">
+              <h2>Comparaison des zones</h2>
+              <span class="chip" id="typeLabel"></span>
+            </div>
+            <div class="scroll">
+              <table id="zoneTable">
+                <thead>
+                  <tr>
+                    <th>Zone</th>
+                    <th>Source actuelle</th>
+                    <th>Présents</th>
+                    <th>Entrées</th>
+                    <th>Sorties</th>
+                    <th>Pic</th>
+                    <th>Sessions</th>
+                  </tr>
+                </thead>
+                <tbody id="zoneRows"></tbody>
+              </table>
+            </div>
+            <p>
+              Les passages et les présences sont des estimations. Un voyageur peut traverser
+              plusieurs zones. Les sessions désignent les interactions à la borne, toutes sources
+              confondues. Un tiret indique une mesure indisponible.
+            </p>
+          </article>
+        </section>
+        <section id="operations" hidden>
           <div id="kpis" class="kpis"></div>
           <div class="pair">
             <article>
-              <h2>Passages estimés</h2>
-              <p>Franchissements estimés sur 60 minutes, borne et couloir confondus. Une personne peut être comptée plusieurs fois.</p>
-              <div id="bars" aria-label="Historique par minute"></div>
-              <div class="axis"><span>−60 min</span><span>−30 min</span><span>Maintenant</span></div>
-              <p id="flow"></p>
-              <button class="ghost" id="download">Exporter les agrégats CSV</button>
-            </article>
-            <article>
               <h2>Assistance <span class="chip">Exercice</span></h2>
-              <p>
-                File locale uniquement. Aucun service externe n’est averti. Les demandes expirent après 30
-                min.
-              </p>
+              <p>File locale, sans appel externe. Expiration après 30 minutes.</p>
               <div id="requests"></div>
             </article>
-          </div>
-          <div class="pair">
             <article>
               <h2>Ressources</h2>
               <div id="resources"></div>
               <p>
-                CPU moyen du processus API depuis le démarrage, hors sous-processus. Le délai p95 mesure
-                le traitement des 256 derniers JPEG au maximum.
+                CPU moyen du processus depuis le démarrage. Délai p95 sur les 256 dernières images
+                au maximum.
               </p>
             </article>
             <article>
               <h2>Dialogue & parcours</h2>
               <div id="agents"></div>
+            </article>
+            <article>
+              <h2>Activité des agents</h2>
+              <div id="agentActivity"></div>
+              <p>Demandes traitées depuis le démarrage du serveur.</p>
+              <button class="ghost" id="download">Exporter les agrégats sur 60 min</button>
             </article>
           </div>
         </section>
@@ -84,9 +224,9 @@
             <h2>Connexions</h2>
             <div id="systems"></div>
             <p>
-              Les caméras et poids sont configurés sur le serveur. Les relectures alimentent les mêmes
-              compteurs que les caméras. Ces valeurs sont des estimations de laboratoire. Aucun
-              enregistrement d’image sur disque.
+              Les caméras et les modèles sont configurés sur le serveur. La vue Flux par zone sépare
+              les essais vidéo des capteurs directs. Les compteurs d’activité globale incluent les
+              deux sources. Aucune image n’est enregistrée sur disque.
             </p>
           </article>
         </section>
@@ -99,13 +239,16 @@
                 <label>Trajet à vérifier<select id="filmPick"></select></label>
                 <p id="filmFile"></p>
                 <p id="filmEdges"></p>
-                <p>La borne choisit le film selon le chemin calculé. Sans film compatible, elle affiche le plan. Les vidéos de simulation ne décrivent aucun terminal réel.</p>
+                <p>
+                  La borne choisit le film selon le chemin calculé. Sans film compatible, elle
+                  affiche le plan. Les vidéos de simulation ne décrivent aucun terminal réel.
+                </p>
               </div>
               <div id="preview"></div>
             </div>
           </article>
         </section>
-        <form id="settings">
+        <form id="settings" novalidate>
           <section id="policy" hidden>
             <div class="pair">
               <article>
@@ -125,7 +268,12 @@
                       id="idle_fps"
                       required /></label
                   ><label
-                    >Activité · images/s<input type="number" min="2" max="15" id="active_fps" required
+                    >Activité · images/s<input
+                      type="number"
+                      min="2"
+                      max="15"
+                      id="active_fps"
+                      required
                   /></label>
                 </div>
                 <label
@@ -138,17 +286,11 @@
                 /></label>
                 <label><input type="checkbox" id="vision" /> Autoriser l’analyse vidéo</label>
                 <label
-                  ><input type="checkbox" id="scan" /> Autoriser la lecture volontaire d’un billet</label
+                  ><input type="checkbox" id="scan" /> Autoriser la lecture volontaire d’un
+                  billet</label
                 >
                 <label><input type="checkbox" id="voice" /> Afficher les commandes vocales</label>
-                <label
-                  ><input type="checkbox" id="llm" /> Arbitrer les demandes multiples avec le modèle
-                  configuré</label
-                >
-                <p>
-                  Un changement vidéo arrête les capteurs. Relancez-les dans Caméras. Les modèles externes
-                  restent facultatifs.
-                </p>
+                <p>Un changement vidéo arrête les capteurs. Relancez-les dans Caméras.</p>
               </article>
               <article>
                 <h2>Circulation & alertes</h2>
@@ -161,11 +303,12 @@
                   </select></label
                 >
                 <p>
-                  Un changement d’exercice clôt les sessions et annule les codes de reprise. Aucun ordre
-                  réel d’évacuation.
+                  Un changement d’exercice clôt les sessions et annule les codes de reprise. Aucun
+                  ordre réel d’évacuation.
                 </p>
                 <label
-                  ><input type="checkbox" id="force_busy" /> Simuler une forte affluence au centre</label
+                  ><input type="checkbox" id="force_busy" /> Simuler une forte affluence au
+                  centre</label
                 >
                 <details>
                   <summary>Fermer des passages du plan</summary>
@@ -173,49 +316,240 @@
                 </details>
               </article>
             </div>
+
+            <article>
+              <h2>Libellés des zones</h2>
+              <div class="triple">
+                <label>Borne B01<input id="zoneB01" maxlength="70" required /></label>
+                <label>Borne B02<input id="zoneB02" maxlength="70" required /></label>
+                <label>Couloir central<input id="zoneCENTRAL" maxlength="70" required /></label>
+              </div>
+            </article>
           </section>
           <section id="campaign" hidden>
-            <div class="pair">
+            <div class="toolbar">
+              <label>Catalogue des matchs<select id="eventPicker"></select></label>
+              <button type="button" id="addMatch">＋ Nouveau match</button>
+              <button type="button" class="ghost" id="sampleMatch">Exemple de match</button>
+              <button type="button" class="remove" id="deleteMatch">Supprimer</button>
+            </div>
+            <div class="pair events">
               <article>
-                <h2>Écran de veille</h2>
-                <label
-                  >Annonce locale<input
-                    id="ad"
-                    maxlength="180"
-                    placeholder="Ex. Café du hall A · Offre découverte"
-                /></label>
-                <label
-                  >Vol planifié requis, facultatif<input
-                    id="ad_flight"
-                    maxlength="8"
-                    pattern="[A-Z0-9]{2,8}"
-                    placeholder="RX101"
-                /></label>
-                <p>
-                  Annonce visible à tous pendant la présence du vol au programme, sans ciblage individuel.
-                  Laisser vide pour retirer l’annonce.
-                </p>
-              </article>
-              <article>
-                <h2>Évènement sportif</h2>
-                <label><input id="event" type="checkbox" /> Afficher le match de démonstration</label>
-                <div class="pair">
-                  <label>Équipe<input id="team" maxlength="70" placeholder="Atlas" /></label
-                  ><label>Adversaire<input id="opponent" maxlength="70" placeholder="Lions" /></label>
+                <div class="head">
+                  <h2>Match de football</h2>
+                  <span class="chip" id="eventCount"></span>
                 </div>
-                <label>Stade<input id="stadium" maxlength="70" /></label>
-                <label>Ville<input id="city" maxlength="70" /></label>
-                <label>Date et heure locales<input id="time" maxlength="70" /></label>
+                <p id="noMatch">
+                  Créez un match ou chargez un exemple pour préparer l’accueil des supporters.
+                </p>
+                <fieldset id="matchEditor" hidden disabled>
+                  <label class="switch"
+                    ><input id="event" type="checkbox" />Publier sur les bornes</label
+                  >
+                  <p id="eventState"></p>
+                  <div class="pair">
+                    <label
+                      >Code de rencontre<input
+                        id="event_id"
+                        required
+                        minlength="2"
+                        maxlength="16"
+                        pattern="[A-Z0-9]{2,16}"
+                        placeholder="MATCH01"
+                    /></label>
+                    <label
+                      >Phase<select id="phase">
+                        <option value="upcoming">Avant le match</option>
+                        <option value="live">En cours</option>
+                        <option value="finished">Terminé</option>
+                      </select></label
+                    >
+                  </div>
+                  <div class="pair">
+                    <div>
+                      <label>Équipe 1<input id="team" required maxlength="70" /></label>
+                      <label>Couleur du maillot<input type="color" id="team_color" /></label>
+                      <label
+                        >Score<input type="number" min="0" max="99" id="team_score" placeholder="—"
+                      /></label>
+                    </div>
+                    <div>
+                      <label>Équipe 2<input id="opponent" required maxlength="70" /></label>
+                      <label>Couleur du maillot<input type="color" id="opponent_color" /></label>
+                      <label
+                        >Score<input
+                          type="number"
+                          min="0"
+                          max="99"
+                          id="opponent_score"
+                          placeholder="—"
+                      /></label>
+                    </div>
+                  </div>
+                  <label class="switch"
+                    ><input type="checkbox" id="jersey" />Proposer de montrer son maillot</label
+                  >
+                  <p>
+                    Après accord, la couleur suggère une équipe à confirmer. Le choix manuel reste
+                    disponible.
+                  </p>
+                  <div class="pair">
+                    <label>Stade<input id="stadium" required maxlength="70" /></label>
+                    <label>Ville<input id="city" required maxlength="70" /></label>
+                  </div>
+                  <label
+                    >Date et heure locales<input
+                      id="time"
+                      maxlength="70"
+                      required
+                      placeholder="Samedi 14 juin à 19 h"
+                  /></label>
+                </fieldset>
+              </article>
+              <div>
+                <article class="scorecard" id="scorecard" hidden>
+                  <small>Aperçu de la rencontre</small>
+                  <div id="scoreboard"></div>
+                  <p id="matchPlace"></p>
+                  <div id="fanGreeting"></div>
+                </article>
+                <article>
+                  <div class="head">
+                    <h2>Ticket supporter</h2>
+                    <span class="chip">Exercice</span>
+                  </div>
+                  <p id="qrNotice">Le QR de test sera disponible après publication du match.</p>
+                  <div id="ticketBox" hidden>
+                    <img id="qr" alt="QR du match publié" />
+                    <div>
+                      <strong id="printedMatch"></strong>
+                      <code id="ticketCode"></code>
+                      <a id="saveQr" download>Télécharger le QR</a>
+                    </div>
+                  </div>
+                  <p>
+                    Sur la borne, ouvrez le scanner de billet. Ce ticket de test ne donne aucun
+                    droit d’entrée.
+                  </p>
+                </article>
+                <article>
+                  <h2>Écran de veille</h2>
+                  <label
+                    >Annonce locale<input
+                      id="ad"
+                      maxlength="180"
+                      placeholder="Ex. Café du hall A · Offre découverte"
+                  /></label>
+                  <label
+                    >Vol planifié requis, facultatif<input
+                      id="ad_flight"
+                      maxlength="8"
+                      pattern="[A-Z0-9]{2,8}"
+                      placeholder="RX101"
+                  /></label>
+                  <p>
+                    Annonce visible à tous pendant la présence du vol au programme, sans ciblage
+                    individuel. Laisser vide pour retirer l’annonce.
+                  </p>
+                </article>
+              </div>
+            </div>
+          </section>
+          <section id="intelligence" hidden>
+            <div class="pair">
+              <div>
+                <article>
+                  <div class="head">
+                    <h2>Modèle de langage</h2>
+                    <span id="modelStatus" class="chip"></span>
+                  </div>
+                  <p id="modelHint"></p>
+                  <label class="switch"
+                    ><input type="checkbox" id="llm" />Activer l’arbitrage par le LLM</label
+                  >
+                  <label>Modèle autorisé<select id="llm_model"></select></label>
+                  <label
+                    >Effort de raisonnement<select id="llm_effort">
+                      <option value="low">Faible · Réponse rapide</option>
+                      <option value="medium">Moyen · Équilibré</option>
+                      <option value="high">Élevé · Analyse approfondie</option>
+                    </select></label
+                  >
+                  <p id="effortHint"></p>
+                  <div class="pair">
+                    <label
+                      >Appels par minute<input
+                        type="number"
+                        id="llm_calls_per_min"
+                        min="1"
+                        max="60"
+                    /></label>
+                    <label
+                      >Jetons de sortie max.<input
+                        required
+                        type="number"
+                        id="llm_max_tokens"
+                        min="16"
+                        max="1024"
+                    /></label>
+                  </div>
+                  <p id="limits"></p>
+                </article>
+                <article>
+                  <h2>Vérifier l’arbitrage</h2>
+                  <p>
+                    Le test utilise les réglages enregistrés et les catégories « café » et «
+                    enregistrement ». Si le modèle est actif, un appel peut être facturé.
+                  </p>
+                  <button id="tryLlm" type="button" class="ghost">Tester la configuration</button>
+                  <p role="status" id="llmResult"></p>
+                </article>
+              </div>
+              <article>
+                <h2>Agents de service</h2>
+                <p>
+                  Choisissez les demandes que Rihla peut traiter. Un service désactivé renvoie vers
+                  le personnel.
+                </p>
+                <label class="switch service"
+                  ><input type="checkbox" id="agent_commercial" /><span
+                    >Offres commerciales<span>Boutique Atlas et réduction familiale</span></span
+                  ></label
+                ><label class="switch service"
+                  ><input type="checkbox" id="agent_baggage" /><span
+                    >Bagages<span>Retrait et bagages manquants</span></span
+                  ></label
+                ><label class="switch service"
+                  ><input type="checkbox" id="agent_checkin" /><span
+                    >Enregistrement<span>Comptoirs et dépôt de bagages</span></span
+                  ></label
+                ><label class="switch service"
+                  ><input type="checkbox" id="agent_connection" /><span
+                    >Correspondances<span>Transit et changement de vol</span></span
+                  ></label
+                ><label class="switch service"
+                  ><input type="checkbox" id="agent_transport" /><span
+                    >Transports<span>Gare, bus et taxis</span></span
+                  ></label
+                >
+                <div class="safe">
+                  <strong>Toujours actifs</strong>
+                  <p>
+                    Vols, calcul du trajet, urgences et assistance restent locaux. Le modèle
+                    facultatif choisit uniquement entre catégories reconnues. Il ne reçoit ni
+                    l’image, ni le billet, ni la question du passager.
+                  </p>
+                </div>
               </article>
             </div>
           </section>
           <div id="apply" hidden>
             <button>Appliquer les réglages</button
             ><button type="button" class="ghost" id="revert">Annuler les modifications</button>
-            <p>Réglages en mémoire jusqu’au prochain redémarrage.</p>
+            <p id="saved"></p>
           </div>
         </form>
-      </div>
-    </main>
+      </main>
+    </div>
   </body>
 </html>

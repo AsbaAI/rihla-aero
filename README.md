@@ -33,6 +33,7 @@ Le PC 1 exécute RIHLA. Le PC 2 lance `py -3.12 lancer_b02.py demo@PC1` sous Win
 | Pour comprendre… | Fichier à ouvrir |
 | --- | --- |
 | Le parcours du voyageur, les calculs de marge et la reprise B01 → B02 | [Flux de fonctionnement](docs/parcours.md) |
+| Publier un match et son QR, régler l’IA et suivre les passages | [Console administrateur](docs/console.md) |
 | Qui prend chaque décision, les métadonnées vidéo et les limites du LLM | [Flux des agents, API et MCP](docs/orchestration.md) |
 | Ce que chaque rôle doit pouvoir faire et comment le vérifier | [33 user stories testées et 6 sujets avant pilote](docs/user-stories.md) |
 | Les anomalies corrigées, les preuves et les limites du laboratoire | [Revue de cohérence 0.2.1 et recette](docs/revue.md) |
@@ -101,7 +102,7 @@ Les liens locaux fonctionnent sur l’ordinateur qui exécute le serveur. Le dé
 | [Agents](docs/agents.md) | Français, anglais, arabe, quelques expressions de darija, messages contrôlés, classification facultative par LLM | Vérification linguistique terrain et fournisseur autorisé. Le LLM ne décide jamais de la porte. |
 | Plan et animation | Graphe orienté, deux bornes, trois portes, cinq services, zone 1, 48 films, fermetures et pauses | Scènes pédagogiques en perspective calculée. Il manque la cartographie homologuée et les temps du site. |
 | [Connecteurs](examples/airport_feed.py) | Serveur MCP stdio, flux HTTP normalisé, sept scénarios de vols | Adaptateur et accès de l’exploitant pour le système d’information réel. |
-| [Supervision](docs/exploitation.md) | Réglages, métriques, CSV, alerte fictive, match, annonce, demande d’aide locale | Un seul processus. Stockage temporaire. Le relais humain réel, la haute disponibilité et le déploiement multi-sites restent à intégrer. |
+| [Supervision](docs/console.md) | Profils locaux, catalogue des matchs, QR, suggestion de maillot, réglages des agents, flux par zone et CSV | Un seul processus. Historique de 60 minutes en mémoire. Billetterie, scores et relais humain réels restent à raccorder. |
 
 La reprise ne compare aucun visage. L’option tenue se limite à deux couleurs. La borne ne déduit pas l’âge, l’origine ou le handicap. Le visiteur choisit ses préférences. L’aide écrite et les boutons complètent la voix. La traduction automatique de la langue des signes et la recherche de personnes par vidéo ne sont pas implémentées.
 

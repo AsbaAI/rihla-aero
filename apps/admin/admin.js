@@ -6,13 +6,18 @@ let token = "",
   toast,
   tab = "activity",
   generation = 0,
-  revision;
+  revision,
+  dirty = false,
+  polling = 0;
 const captions = {
   "01": "01 · Présence",
   "02": "02 · Billet",
   "03": "03 · Affluence",
   usb: "Caméra USB",
   rtsp: "Caméra IP · RTSP",
+  off: "À l’arrêt",
+  disabled: "Suspendue",
+  stale: "Signal perdu",
   idle: "Repos",
   starting: "Démarrage",
   running: "En cours",
@@ -25,6 +30,10 @@ const captions = {
   lost_child: "Enfant perdu",
 };
 const messages = {
+  CONFIG_CHANGED:
+    "Ce profil a été modifié ailleurs. Rechargez-le avant d’appliquer vos changements.",
+  CONFIG_WRITE_FAILED: "Échec de la sauvegarde. Les réglages précédents restent en vigueur.",
+  MODEL_NOT_ALLOWED: "Modèle absent de la liste autorisée.",
   NO_RTSP: "Définissez RIHLA_RTSP_URL sur le serveur.",
   NO_YOLO: "Indiquez le fichier ONNX sur le serveur.",
   NO_LLM: "Configurez l’URL et le nom du modèle sur le serveur.",
@@ -48,12 +57,13 @@ function notice(msg) {
 function error(e) {
   notice(messages[e.message] || "Opération impossible. Vérifiez le serveur local.");
 }
-async function api(path, body) {
+async function api(path, body, image = false) {
   const opts = {
     headers: { Authorization: "Bearer " + token, "X-Rihla": "1" },
     cache: "no-store",
     redirect: "error",
   };
+  if (path === "config") opts.headers["If-Match"] = String(revision);
   if (body) {
     opts.method = "POST";
     opts.headers["Content-Type"] = "application/json";
@@ -61,7 +71,7 @@ async function api(path, body) {
   }
   const r = await fetch("/v2/admin/" + path, opts);
   if (!r.ok) throw Error((await r.json()).detail);
-  return r.json();
+  return image ? r.blob() : r.json();
 }
 function metric(parent, title, v) {
   const div = make("div");
@@ -80,8 +90,9 @@ function command(text, fn) {
   b.onclick = async () => {
     b.disabled = true;
     try {
+      const epoch = generation;
       await fn();
-      await refresh();
+      if (epoch === generation) await refresh();
     } catch (e) {
       error(e);
     } finally {
@@ -103,6 +114,8 @@ function sources() {
     const kiosk = make("select");
     kiosk.setAttribute("aria-label", "Borne");
     for (const name of ["B01", "B02"]) kiosk.add(new Option(name, name));
+    source.id = role + "Input";
+    if (camera) kiosk.id = "assignedKiosk";
     const item = data.sources[role];
     if (item) {
       source.value = item.source;
@@ -112,7 +125,14 @@ function sources() {
     status.id = role + "Live";
     block.append(status, source);
     if (camera) block.append(kiosk);
-    const set = (s) => api("source", { source: s, role, kiosk: kiosk.value });
+    const set = async (s) => {
+      await api("source", { source: s, role, kiosk: kiosk.value });
+      if (s !== "off") {
+        $("origin").value = ["01", "02", "03"].includes(s) ? "clip" : "live";
+        $("zone").value = "all";
+        notice("Source lancée. Consultez les mesures dans Flux par zone.");
+      }
+    };
     block.append(
       command("Démarrer", () => set(source.value)),
       command("Arrêter", () => set("off")),
@@ -132,12 +152,16 @@ function render() {
   const d = data,
     c = d.totals;
   $("stamp").textContent =
-    (d.settings.alert !== "off" ? "Exercice actif · " : "") +
-    "Mise à jour " +
-    new Date().toLocaleTimeString("fr-FR") +
-    " · " +
-    Math.floor(d.uptime_s / 60) +
-    " min";
+    "Mis à jour à " +
+    new Date().toLocaleTimeString("fr-FR", { timeZone: "Africa/Casablanca" }) +
+    " · toutes les 2,5 s";
+  $("stale").hidden = true;
+  $("connection").textContent = "Connecté";
+  $("drill").hidden = d.settings.alert === "off";
+  $("exportFlow").disabled = false;
+  $("download").disabled = false;
+  if (tab === "campaign") updateTicket();
+  renderFlows();
   $("kpis").replaceChildren();
   for (const [k, v] of [
     ["Sessions ouvertes", d.active_sessions],
@@ -151,28 +175,26 @@ function render() {
     cell.append(make("span", k), make("b", v));
     $("kpis").append(cell);
   }
-  const values = d.series.map((item) => (item.sensor_entries || 0) + (item.sensor_exits || 0));
-  const max = Math.max(1, ...values);
-  $("bars").replaceChildren(
-    ...values.map((v, i) => {
-      const col = make("span");
-      col.style.height = (100 * v) / max + "%";
-      col.title = new Date(d.series[i].minute * 60000).toLocaleTimeString("fr-FR") + " · " + v;
-      return col;
-    }),
-  );
-  $("flow").textContent =
-    "Depuis le démarrage · " +
-    (c.sensor_entries || 0) +
-    " entrées, " +
-    (c.sensor_exits || 0) +
-    " sorties. Mesures du navigateur exclues.";
+  rows("agentActivity", [
+    ["Vols", c.agent_flight || 0],
+    ["Services", c.agent_poi || 0],
+    ["Événements", c.agent_event || 0],
+    ["Transport", c.agent_transport || 0],
+    ["Correspondances", c.agent_connection || 0],
+    ["Bagages", c.agent_baggage || 0],
+    ["Enregistrement", c.agent_checkin || 0],
+    ["Assistance", c.agent_assistance || 0],
+  ]);
   $("requests").replaceChildren();
   if (!d.requests.length) $("requests").append(make("p", "Aucune demande en attente."));
   for (const item of d.requests) {
     const line = metric(
       $("requests"),
-      item.kiosk + " · " + captions[item.kind] + " · " + new Date(item.time).toLocaleTimeString("fr-FR"),
+      item.kiosk +
+        " · " +
+        captions[item.kind] +
+        " · " +
+        new Date(item.time).toLocaleTimeString("fr-FR"),
       item.reference,
     );
     line.append(command("Acquitter", () => api("ack/" + item.reference, {})));
@@ -194,7 +216,9 @@ function render() {
     ["Calculs avec vidéo disponible", c.routes_with_film || 0],
     ["Détours", c.advice_DETOUR || 0],
     ["Marges serrées", c.advice_TIGHT || 0],
-    ["Calculs avec pause", c.advice_PAUSE_SELECTED || 0],
+    ["Pauses café", c.advice_PAUSE_SELECTED || 0],
+    ["Visites de boutique", c.advice_SHOP_SELECTED || 0],
+    ["Attentes sur place", c.advice_STAY_SELECTED || 0],
     ["Demandes acquittées", c.ack || 0],
   ]);
   for (const role of ["kiosk", "corridor"]) {
@@ -227,14 +251,16 @@ const types = {
   num: ["idle_fps", "active_fps", "threshold"],
   bool: ["guidance", "vision", "llm", "voice", "scan", "force_busy"],
 };
-const eventFields = ["team", "opponent", "stadium", "city", "time"];
 function load() {
   revision = data.revision;
   const c = data.settings;
   for (const id of [...types.str, ...types.num]) $(id).value = c[id] ?? "";
   for (const id of types.bool) $(id).checked = c[id];
-  $("event").checked = !!c.match;
-  for (const id of eventFields) $(id).value = c.match?.[id] || "";
+  loadSettings();
+  dirty = false;
+  $("saved").textContent = data.persistent
+    ? "Profil enregistré sur le serveur"
+    : "Profil temporaire en mémoire";
   $("closed").replaceChildren();
   for (const edge of data.edges) {
     const label = make("label"),
@@ -245,6 +271,10 @@ function load() {
     label.append(box, " " + edge);
     $("closed").append(label);
   }
+}
+function markDirty() {
+  dirty = true;
+  $("saved").textContent = "Modifications en attente";
 }
 function stopPreview() {
   const old = $("preview").querySelector("video");
@@ -266,18 +296,27 @@ async function previewFilms() {
     const rows = catalog.films;
     const count = rows.filter((row) => row.video).length;
     const active = catalog.enabled && data.settings.alert === "off";
-    $("filmStatus").textContent = count + " / " + rows.length + " films disponibles · " +
+    $("filmStatus").textContent =
+      count +
+      " / " +
+      rows.length +
+      " films disponibles · " +
       (active ? "Guidage vidéo actif" : "Lecture suspendue");
     for (const [index, row] of rows.entries()) {
       const name = row.filename.slice(4, -4).replaceAll("-", " · ");
-      $("filmPick").add(new Option(row.kiosk + " → " + name + (row.video ? "" : " · indisponible"), index));
+      $("filmPick").add(
+        new Option(row.kiosk + " → " + name + (row.video ? "" : " · indisponible"), index),
+      );
     }
     $("filmPick").onchange = () => {
       stopPreview();
       const row = rows[$("filmPick").selectedIndex];
       if (!row) return;
-      $("filmFile").textContent = row.filename + (row.video
-        ? " · " + row.video.duration_s + " s · " + row.video.source : " · repli sur le plan");
+      $("filmFile").textContent =
+        row.filename +
+        (row.video
+          ? " · " + row.video.duration_s + " s · " + row.video.source
+          : " · repli sur le plan");
       $("filmEdges").textContent = row.edges.join(" → ");
       if (active && row.video) {
         const player = make("video");
@@ -303,17 +342,22 @@ function show(name) {
     const on = b.dataset.tab === tab;
     b.setAttribute("aria-pressed", String(on));
     $(b.dataset.tab).hidden = !on;
+    if (on) $("pageTitle").textContent = b.textContent.trim();
   }
-  $("apply").hidden = !["policy", "campaign"].includes(tab);
+  $("apply").hidden = !["policy", "campaign", "intelligence"].includes(tab) && !dirty;
+  if (tab === "campaign") updateTicket();
+  renderFlows();
+  window.scrollTo(0, 0);
 }
 for (const button of document.querySelectorAll("[data-tab]"))
   button.onclick = () => show(button.dataset.tab);
-async function refresh(initial = false) {
-  const id = generation;
+async function refresh(initial = false, saved = false) {
+  const id = generation,
+    call = ++polling;
   clearTimeout(timer);
   try {
     const next = await api("overview");
-    if (id !== generation) return;
+    if (id !== generation || call !== polling) return false;
     const changed = data && data.revision !== next.revision;
     data = next;
     if (!initial && changed && tab === "films") {
@@ -327,17 +371,52 @@ async function refresh(initial = false) {
       $("content").hidden = $("out").hidden = false;
       $("access").hidden = true;
     }
+    if (saved || (changed && !dirty)) load();
+    if (revision !== data.revision && dirty)
+      $("saved").textContent = "Le profil a changé ailleurs. Annulez pour recharger.";
     render();
+    return true;
   } catch (e) {
-    if (initial || e.message === "ADMIN_LOCKED") lock();
-    error(e);
+    if (id !== generation || call !== polling) return false;
+    if (initial || e.message === "ADMIN_LOCKED") {
+      lock();
+      error(e);
+    } else {
+      $("stale").hidden = false;
+      $("connection").textContent = "Hors ligne";
+      $("exportFlow").disabled = $("download").disabled = true;
+      for (const key of flowZones) {
+        const row = $("row-" + key);
+        if (row) {
+          row.cells[1].textContent = "Signal indisponible";
+          row.cells[2].textContent = "—";
+        }
+      }
+      clearTicket();
+    }
+    return false;
   } finally {
-    if (id === generation && token) {
+    if (id === generation && call === polling && token && !document.hidden) {
       clearTimeout(timer);
       timer = setTimeout(() => refresh(), 2500);
     }
   }
 }
+initSettings();
+$("settings").oninput = (e) => {
+  if (e.target.id !== "eventPicker") markDirty();
+};
+$("openSources").onclick = () => show("cameras");
+$("exportFlow").onclick = exportFlows;
+for (const id of ["period", "origin", "zone"])
+  $(id).onchange = () => {
+    inspectedMinute = null;
+    renderFlows();
+  };
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) clearTimeout(timer);
+  else if (token && data) refresh();
+});
 $("settings").onsubmit = async (e) => {
   e.preventDefault();
   if (revision !== data.revision)
@@ -348,19 +427,33 @@ $("settings").onsubmit = async (e) => {
   for (const k of types.num) cfg[k] = Number($(k).value);
   for (const k of types.bool) cfg[k] = $(k).checked;
   cfg.closed = [...document.querySelectorAll("#closed input:checked")].map((b) => b.value);
-  cfg.match = $("event").checked
-    ? Object.fromEntries(eventFields.map((k) => [k, $(k).value.trim()]))
-    : null;
+  if (!readSettings(cfg)) return;
+  const epoch = generation;
+  const submit = $("apply").querySelector("button");
+  submit.disabled = true;
   try {
-    const r = await api("config", cfg);
-    await refresh();
-    load();
-    notice(r.restart_sources ? "Configuration appliquée. Capteurs arrêtés." : "Configuration appliquée.");
+    const result = await api("config", cfg);
+    if (epoch !== generation) return;
+    if (await refresh(false, true)) {
+      notice(
+        result.restart_sources
+          ? "Configuration appliquée. Capteurs arrêtés."
+          : "Configuration appliquée sur les bornes.",
+      );
+      if (!["policy", "campaign", "intelligence"].includes(tab)) $("apply").hidden = true;
+    } else if (epoch === generation)
+      notice("Profil enregistré. Vérifiez les réglages à la reconnexion.");
   } catch (ex) {
-    error(ex);
+    if (epoch === generation) error(ex);
+  } finally {
+    submit.disabled = false;
   }
 };
-$("revert").onclick = () => load();
+$("revert").onclick = () => {
+  load();
+  show(tab);
+  notice("Réglages du serveur rechargés.");
+};
 $("download").onclick = () => {
   const keys = [
     "minute",
@@ -374,20 +467,25 @@ $("download").onclick = () => {
     "model_calls",
     "tokens",
   ];
-  const csv = [keys.join(","), ...data.series.map((r) => keys.map((k) => r[k] || 0).join(","))].join(
-    "\n",
-  );
-  const a = make("a");
-  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  a.download = "rihla-60min.csv";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const csv = [
+    keys.join(","),
+    ...data.series.map((r) => keys.map((k) => r[k] || 0).join(",")),
+  ].join("\n");
+  downloadCsv("rihla-60min", [csv]);
 };
 function lock() {
   stopPreview();
   generation++;
   token = "";
   data = null;
+  fixtures = [];
+  activeFixture = editingFixture = null;
+  clearTicket();
+  $("message").hidden = true;
+  $("zone").value = "all";
+  $("origin").value = "live";
+  $("period").value = "15";
+  inspectedMinute = null;
   clearTimeout(timer);
   $("content").hidden = $("out").hidden = true;
   $("access").hidden = false;

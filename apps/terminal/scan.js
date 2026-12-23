@@ -1,7 +1,17 @@
 import { api } from "./network.js";
 
 // One camera at a time. There is no queue of captured frames or previous images.
-export function openVideo({ clip, sid, holder, notice, settings, onRead, onBusy, onExpired }) {
+export function openVideo({
+  clip,
+  sid,
+  holder,
+  notice,
+  settings,
+  onRead,
+  onMatch,
+  onBusy,
+  onExpired,
+}) {
   const figure = document.createElement("figure");
   const video = document.createElement("video");
   const live = !clip,
@@ -74,6 +84,11 @@ export function openVideo({ clip, sid, holder, notice, settings, onRead, onBusy,
           notice("busy");
           onBusy();
         }
+        if (scan && Object.hasOwn(event, "match_id")) {
+          stop();
+          onMatch(event.match_id);
+          return;
+        }
         if (scan && event.flight_code) {
           stop();
           onRead(event.flight_code);
@@ -90,7 +105,7 @@ export function openVideo({ clip, sid, holder, notice, settings, onRead, onBusy,
   }
   async function start() {
     try {
-      notice(scan ? "ticket" : "wait");
+      notice(scan ? (settings().match ? "bothTickets" : "ticket") : "wait");
       await api("vision/reset", { session_id: sid });
       if (!active) return;
       if (live) {

@@ -6,6 +6,14 @@ import uvicorn
 from services.main import app
 
 if __name__ == "__main__":
+    from services.core.app import ROOT
+    from services.terminal.config_store import restore
+    from services.terminal.runtime import lab
+
+    try:
+        restore(lab, ROOT)
+    except (OSError, ValueError):
+        raise SystemExit("Réglages illisibles. Vérifiez le profil local de la console.") from None
     print("RIHLA • http://127.0.0.1:8765/ • Terminal fictif")
     if not os.environ.get("RIHLA_ADMIN_TOKEN"):
         if os.isatty(1):
@@ -20,9 +28,7 @@ if __name__ == "__main__":
         raise SystemExit("RIHLA_ADMIN_TOKEN trop court (minimum 16 caractères).")
     if os.getenv("RIHLA_START_YOLO") == "1":
         import cv2
-        from services.terminal.runtime import lab
-
         cv2.setNumThreads(2)
-        lab.configure(lab.settings.model_copy(update={"model": "yolo"}))
+        lab.settings = lab.settings.model_copy(update={"model": "yolo"})
         print("Vision • YOLO ONNX via OpenCV DNN", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=8765, access_log=False, timeout_graceful_shutdown=2)

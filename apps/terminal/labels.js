@@ -220,6 +220,16 @@ const words = {
     "Frame the barcode. Wait for the flight number to appear.",
     "ضع رمز التذكرة في الإطار وانتظر ظهور رقم الرحلة.",
   ],
+  bothTickets: [
+    "Présentez le code de votre billet d’avion ou de match.",
+    "Show the code on your boarding pass or match ticket.",
+    "اعرض رمز بطاقة الصعود أو تذكرة المباراة.",
+  ],
+  bothUsb: [
+    "Utilisez un billet de démonstration. Le lecteur recherche le vol ou le match.",
+    "Use a demo ticket. The reader looks up the flight or match.",
+    "استخدم تذكرة تجريبية ليبحث القارئ عن الرحلة أو المباراة.",
+  ],
   usbPrivacy: [
     "Présentez un billet fictif au lecteur 2D. Seul le numéro de vol est proposé pour confirmation.",
     "Use a test pass with the 2D reader. Only the flight number is returned for confirmation.",
@@ -360,6 +370,89 @@ const words = {
   listen: ["Écouter ma question", "Listen to my question", "استمع إلى سؤالي"],
   listening: ["Je vous écoute…", "Listening…", "أستمع إليك…"],
   match: ["Bon match aux deux équipes !", "Good luck to both teams!", "بالتوفيق للفريقين!"],
+  matchUnavailable: [
+    "Ce billet de match ne correspond pas à la rencontre affichée sur la borne.",
+    "This ticket does not match the game listed on this kiosk.",
+    "هذه التذكرة لا تخص المباراة المعروضة على هذه المحطة.",
+  ],
+  demoMatch: ["Match simulé", "Simulated match", "مباراة تجريبية"],
+  demoTicket: [
+    "Billet de démonstration. Ce code ne valide pas l’entrée au stade.",
+    "Demo ticket. This code cannot grant entry to the stadium.",
+    "تذكرة تجريبية. هذا الرمز لا يخولك دخول الملعب.",
+  ],
+  upcoming: ["À venir", "Upcoming", "قريباً"],
+  live: ["En cours", "In progress", "جارية الآن"],
+  finished: ["Score final", "Final score", "النتيجة النهائية"],
+  support: ["Qui soutenez-vous ?", "Who are you cheering for?", "من تشجّع؟"],
+  neutral: ["Sans préférence", "No preference", "لا أفضّل فريقاً معيناً"],
+  cheer: [
+    "Allez {team} ! Profitez bien du match.",
+    "Go {team}! Enjoy the match.",
+    "هيّا يا {team}! استمتع بالمباراة.",
+  ],
+  cheerLive: [
+    "Le match continue. Tous derrière {team} !",
+    "The match is on. Let’s cheer for {team}!",
+    "المباراة مستمرة. لنشجّع {team} معاً!",
+  ],
+  win: [
+    "Félicitations ! Votre équipe, {team}, a gagné !",
+    "Congratulations! Your team, {team}, won!",
+    "مبروك! فاز فريقك {team}!",
+  ],
+  loss: [
+    "Dommage pour {team}. Votre soutien compte, même après une défaite.",
+    "A tough loss for {team}. Your support still matters.",
+    "حظاً أوفر لفريق {team}. تشجيعك مهم حتى بعد الخسارة.",
+  ],
+  draw: [
+    "Match nul ! Bravo aux deux équipes.",
+    "It’s a draw! Well played by both teams.",
+    "انتهت المباراة بالتعادل! أحسن الفريقان.",
+  ],
+  fairPlay: [
+    "Bravo aux deux équipes et à leurs supporters !",
+    "Well done to both teams and their fans!",
+    "تحية للفريقين ولجماهيرهما!",
+  ],
+  jerseyPrivacy: [
+    "Vous portez un maillot ? La borne peut comparer sa couleur ici, sans vous identifier ni envoyer ou enregistrer d’image.",
+    "Wearing a jersey? This kiosk can compare its colour without identifying you, sending or saving images.",
+    "ترتدي قميص فريقك؟ يمكن مقارنة لونه على هذه المحطة دون تحديد هويتك أو إرسال الصور أو حفظها.",
+  ],
+  jerseyAllow: [
+    "Autoriser la caméra pour mon maillot",
+    "Allow camera access for my jersey",
+    "السماح بتشغيل الكاميرا لفحص لون قميصي",
+  ],
+  jerseyInvite: [
+    "Choisissez à l’écran ou, si vous le souhaitez, montrez votre maillot.",
+    "Choose on screen or, if you like, show your jersey.",
+    "اختر على الشاشة أو اعرض قميصك إذا رغبت في ذلك.",
+  ],
+  jerseyFrame: [
+    "Placez votre maillot dans le cadre, puis comparez sa couleur.",
+    "Place your jersey in the frame, then compare its colour.",
+    "ضع قميصك داخل الإطار ثم قارن لونه.",
+  ],
+  jerseyCompare: ["Comparer la couleur", "Compare colour", "مقارنة اللون"],
+  jerseyCancel: ["Arrêter la caméra", "Stop camera", "إيقاف الكاميرا"],
+  jerseyHint: [
+    "Cette couleur évoque {team}. Confirmez en touchant le nom de votre équipe.",
+    "This colour looks like {team}. Tap your team’s name to confirm.",
+    "يبدو اللون قريباً من لون {team}. اضغط على اسم فريقك للتأكيد.",
+  ],
+  jerseyUnclear: [
+    "Couleur incertaine. Choisissez votre équipe à l’écran.",
+    "The colour is unclear. Choose your team on screen.",
+    "اللون غير واضح. اختر فريقك على الشاشة.",
+  ],
+  jerseyError: [
+    "Caméra indisponible. Choisissez votre équipe à l’écran.",
+    "Camera unavailable. Choose your team on screen.",
+    "الكاميرا غير متاحة. اختر فريقك على الشاشة.",
+  ],
 };
 export const languages = ["fr", "en", "ar"];
 export function label(key, lang) {

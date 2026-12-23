@@ -77,7 +77,7 @@ Les dates incluent le fuseau. La révision entière positive est facultative. Le
 
 ## Activer le classifieur facultatif
 
-Définir les variables d’environnement côté serveur, puis activer le modèle dans la console. Définir `RIHLA_LLM_URL` sur l’URL complète de l’opération Chat Completions du fournisseur compatible et `RIHLA_LLM_MODEL` sur le nom du modèle installé. Par exemple, pour un serveur local déjà configuré, utiliser `http://127.0.0.1:8080/v1/chat/completions`. Les jetons facultatifs `RIHLA_LLM_TOKEN` et `RIHLA_FIDS_TOKEN` sont indépendants. Utiliser le gestionnaire de secrets du déploiement.
+Définir les variables d’environnement côté serveur, puis activer le modèle dans la [console](console.md). `RIHLA_LLM_URL` attend l’URL complète de l’opération Responses ou Chat Completions du fournisseur compatible. Choisir le modèle par défaut avec `RIHLA_LLM_MODEL` et les autres modèles autorisés avec `RIHLA_LLM_MODELS`. Les jetons `RIHLA_LLM_TOKEN` et `RIHLA_FIDS_TOKEN` sont indépendants. Utiliser le gestionnaire de secrets du déploiement.
 
 - Une demande simple utilise les règles locales. Pour « café ou gare ? », le modèle reçoit uniquement les valeurs `["coffee", "rail"]` et une consigne fixe. Il ne reçoit ni question libre, ni identifiant de session, ni destination de vol, ni image.
 - La réponse doit correspondre à une des intentions proposées. En cas de panne, d’erreur de format ou de dépassement du plafond, la première intention locale est retenue. Le modèle ne rédige aucun texte destiné au voyageur.

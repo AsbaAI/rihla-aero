@@ -141,10 +141,17 @@ COPY = {
         "Pour les taxis, bus et navettes, consultez le comptoir des transports. Les horaires et tarifs ne sont pas disponibles ici.",
         "Ask the transport desk about taxis, buses and shuttles. Times and fares are unavailable here.",
         "لسيارات الأجرة والحافلات، استفسروا لدى مكتب النقل. المواعيد والأسعار غير متوفرة هنا."),
+    "service_disabled": (
+        "Ce service est indisponible sur cette borne. Adressez-vous au personnel de l’aéroport.",
+        "This service is unavailable at this kiosk. Please ask airport staff.",
+        "هذه الخدمة غير متاحة على هذه المحطة. يرجى الاستفسار لدى موظفي المطار."),
+    "match_upcoming": ("À venir", "Upcoming", "قادمة"),
+    "match_live": ("En cours", "In progress", "جارية الآن"),
+    "match_finished": ("Terminé", "Final result", "انتهت"),
     "match": (
-        "Match simulé · {team} – {opponent} · {stadium}, {city} · {time}. Bon match aux supporters des deux équipes !",
-        "Simulated match · {team} – {opponent} · {stadium}, {city} · {time}. Enjoy the game, fans of both teams!",
-        "مباراة تجريبية · {team} – {opponent} · {stadium}، {city} · {time}. مباراة ممتعة لجمهور الفريقين!"),
+        "Match simulé · {phase} · {team}{score} – {other_score}{opponent} · {stadium}, {city} · {time}.",
+        "Simulated match · {phase} · {team}{score} – {other_score}{opponent} · {stadium}, {city} · {time}.",
+        "مباراة تجريبية · {phase} · {team}{score} – {other_score}{opponent} · {stadium}، {city} · {time}."),
     "no_match": (
         "Aucun match n’est renseigné. Vérifiez le stade et la ville sur votre billet de match.",
         "There is no match listed. Check the stadium and city on your match ticket.",

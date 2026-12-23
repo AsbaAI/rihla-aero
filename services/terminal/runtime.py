@@ -4,12 +4,13 @@ import os
 import secrets
 import threading
 import time
-from collections import Counter, deque
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
 
+from . import zone_flows
 from .schemas import Settings
 
 
@@ -55,6 +56,7 @@ class Lab:
         self.lock = threading.RLock()
         self.control = threading.Lock()
         self.settings = Settings()
+        self.store = None
         self.sessions = {}
         self.passes = {}
         self.errors = deque(maxlen=8)
@@ -63,10 +65,12 @@ class Lab:
         self.latest = {}
         self.totals = Counter()
         self.minutes = {}
+        self.zone_minutes = defaultdict(zone_flows.ZoneMinute)
         self.birth = time.monotonic()
         self.cpu = time.process_time()
         self.delays = deque(maxlen=256)
-        self.revision = 1
+        # Un onglet antérieur au redémarrage ne peut pas écraser le profil relu.
+        self.revision = secrets.randbits(48)
 
     def clean(self):
         now = time.monotonic()
@@ -81,17 +85,27 @@ class Lab:
             for key, item in list(self.requests.items()):
                 if now - item["since"] > 1800:
                     del self.requests[key]
-            for key, item in list(self.latest.items()):
+            for key, item in self.latest.items():
                 if now - item["at"] > 4:
-                    del self.latest[key]
+                    # L'âge du signal reste utile au diagnostic tant que la
+                    # source est affectée, même sans mesure d'occupation valide.
+                    self.latest[key] = {"at": item["at"]}
+            current = int(time.time() // 60)
             for key in list(self.minutes):
-                if key <= int(time.time() // 60) - 60:
+                if not current - 59 <= key <= current:
                     del self.minutes[key]
+                    self.zone_minutes.pop(key, None)
+
+    def _record(self, values):
+        # Tous les compteurs d'une même image portent la même minute UTC.
+        minute = int(time.time() // 60)
+        self.totals.update(values)
+        self.minutes.setdefault(minute, Counter()).update(values)
+        return minute
 
     def count(self, key, n=1):
         with self.lock:
-            self.totals[key] += n
-            self.minutes.setdefault(int(time.time() // 60), Counter())[key] += n
+            self._record({key: n})
 
     def new(self, kiosk, lang):
         with self.lock:
@@ -100,7 +114,8 @@ class Lab:
                 raise HTTPException(429, "CAPACITY")
             sid = secrets.token_urlsafe(24)
             self.sessions[sid] = Journey(kiosk=kiosk, lang=lang)
-            self.count("sessions")
+            minute = self._record({"sessions": 1})
+            self.zone_minutes[minute].sessions[kiosk] += 1
             return sid
 
     def get(self, sid, touch=True):
@@ -243,11 +258,12 @@ class Lab:
 
     def observe(self, sample, source):
         with self.lock:
-            self.count(source + "_frames")
+            values = {source + "_frames": 1}
             for key in ("entries", "exits"):
-                self.count(source + "_" + key, int(sample.get(key, 0)))
+                values[source + "_" + key] = int(sample.get(key, 0))
             if sample.get("busy"):
-                self.count(source + "_busy_frames")
+                values[source + "_busy_frames"] = 1
+            return self._record(values)
 
     def background(self, key):
         with self.lock:
@@ -288,7 +304,12 @@ class Lab:
                 with self.lock:
                     if self.captures.get(role, (None,))[0] is not cap:
                         return
-                    self.observe(sample, "sensor")
+                    # Seules les captures serveur de présence / circulation
+                    # alimentent les zones. Ni navigateur, ni lecture de billet.
+                    if sample.get("model") not in ("motion", "yolo"):
+                        return
+                    minute = self.observe(sample, "sensor")
+                    self.zone_minutes[minute].observe(req, sample)
                     self.latest[role] = {
                         k: sample.get(k) for k in ("present", "count", "busy", "model")
                     }
@@ -311,9 +332,16 @@ class Lab:
                 self.stop(role)
                 raise HTTPException(409, "CAMERA_UNAVAILABLE") from None
 
-    def configure(self, cfg):
+    def configure(self, cfg, expected=None):
         with self.control:
             with self.lock:
+                if expected is not None and expected != str(self.revision):
+                    raise HTTPException(409, "CONFIG_CHANGED")
+                if self.store:
+                    try:
+                        self.store.write(cfg)
+                    except OSError:
+                        raise HTTPException(503, "CONFIG_WRITE_FAILED") from None
                 previous = self.settings
                 self.settings = cfg
                 self.revision += 1
@@ -355,12 +383,20 @@ class Lab:
                 "active_sessions": len(self.sessions),
                 "saved_journeys": sum(p.remember for _, p in self.passes.values()),
                 "settings": self.settings.model_dump(),
+                "persistent": self.store is not None,
                 "revision": self.revision,
                 "cpu_cores": round((time.process_time() - self.cpu) / elapsed, 3),
                 "p95_ms": round(delays[int((len(delays) - 1) * 0.95)], 1)
                 if delays
                 else None,
                 "sources": states,
+                "zones": zone_flows.snapshot(
+                    self.zone_minutes,
+                    minute,
+                    states,
+                    self.latest,
+                    enabled=self.settings.vision and self.settings.alert == "off",
+                ),
                 "totals": dict(self.totals),
                 "series": [
                     {"minute": k, **self.minutes.get(k, {})}

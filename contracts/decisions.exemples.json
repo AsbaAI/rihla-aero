@@ -1,0 +1,192 @@
+[
+  {
+    "version": 1,
+    "mode": "simulation",
+    "dataset": "aero-demo-v1",
+    "graph_version": "terminal-demo-v1",
+    "session_id": "s.01",
+    "request_id": "req.1",
+    "revision": 1,
+    "as_of": "2030-06-17T15:00:00Z",
+    "valid_until": "2030-06-17T15:01:00Z",
+    "decision": "SELECT",
+    "payload": {
+      "reason": "WELCOME"
+    }
+  },
+  {
+    "version": 1,
+    "mode": "simulation",
+    "dataset": "aero-demo-v1",
+    "graph_version": "terminal-demo-v1",
+    "session_id": "s.02",
+    "request_id": "req.2",
+    "revision": 1,
+    "as_of": "2030-06-17T15:00:00Z",
+    "valid_until": "2030-06-17T15:01:00Z",
+    "decision": "CONFIRM",
+    "payload": {
+      "candidate_id": "c.2",
+      "flight_id": "sim.20300617.RX102"
+    }
+  },
+  {
+    "version": 1,
+    "mode": "simulation",
+    "dataset": "aero-demo-v1",
+    "graph_version": "terminal-demo-v1",
+    "session_id": "s.01",
+    "request_id": "req.3",
+    "revision": 1,
+    "as_of": "2030-06-17T15:00:00Z",
+    "valid_until": "2030-06-17T15:01:00Z",
+    "decision": "GUIDE",
+    "payload": {
+      "flight_id": "sim.20300617.RX101",
+      "gate_id": "gate.A03",
+      "node_ids": [
+        "node.b01",
+        "node.central",
+        "node.checkin",
+        "node.hallA",
+        "gate.A03"
+      ],
+      "edge_ids": [
+        "central_in",
+        "central_out",
+        "hall_a",
+        "gate_a03"
+      ],
+      "duration_min": 30,
+      "reserve_min": 20,
+      "arrival_at": "2030-06-17T15:30:00Z",
+      "boarding_at": "2030-06-17T16:45:00Z",
+      "margin_min": 55,
+      "advice": "PAUSE_OPTION",
+      "maneuver_ids": []
+    }
+  },
+  {
+    "version": 1,
+    "mode": "simulation",
+    "dataset": "aero-demo-v1",
+    "graph_version": "terminal-demo-v1",
+    "session_id": "s.02",
+    "request_id": "req.4",
+    "revision": 1,
+    "as_of": "2030-06-17T15:00:00Z",
+    "valid_until": "2030-06-17T15:01:00Z",
+    "decision": "GUIDE",
+    "payload": {
+      "flight_id": "sim.20300617.RX102",
+      "gate_id": "gate.A01",
+      "node_ids": [
+        "node.b01",
+        "node.central",
+        "node.checkin",
+        "node.hallA",
+        "gate.A01"
+      ],
+      "edge_ids": [
+        "central_in",
+        "central_out",
+        "hall_a",
+        "gate_a01"
+      ],
+      "duration_min": 29,
+      "reserve_min": 20,
+      "arrival_at": "2030-06-17T15:29:00Z",
+      "boarding_at": "2030-06-17T15:36:00Z",
+      "margin_min": -13,
+      "advice": "TIGHT",
+      "maneuver_ids": []
+    }
+  },
+  {
+    "version": 1,
+    "mode": "simulation",
+    "dataset": "aero-demo-v1",
+    "graph_version": "terminal-demo-v1",
+    "session_id": "s.03",
+    "request_id": "req.5",
+    "revision": 1,
+    "as_of": "2030-06-17T15:00:00Z",
+    "valid_until": "2030-06-17T15:01:00Z",
+    "decision": "GUIDE",
+    "payload": {
+      "flight_id": "sim.20300617.RX101",
+      "gate_id": "gate.A03",
+      "node_ids": [
+        "node.b01",
+        "node.east",
+        "node.checkin",
+        "node.hallA",
+        "gate.A03"
+      ],
+      "edge_ids": [
+        "east_in",
+        "east_out",
+        "hall_a",
+        "gate_a03"
+      ],
+      "duration_min": 36,
+      "reserve_min": 20,
+      "arrival_at": "2030-06-17T15:36:00Z",
+      "boarding_at": "2030-06-17T16:45:00Z",
+      "margin_min": 49,
+      "advice": "DETOUR",
+      "maneuver_ids": []
+    }
+  },
+  {
+    "version": 1,
+    "mode": "simulation",
+    "dataset": "aero-demo-v1",
+    "graph_version": "terminal-demo-v1",
+    "session_id": "s.04",
+    "request_id": "req.6",
+    "revision": 1,
+    "as_of": "2030-06-17T15:00:00Z",
+    "valid_until": "2030-06-17T15:01:00Z",
+    "decision": "GUIDE",
+    "payload": {
+      "flight_id": "sim.20300617.RX101",
+      "gate_id": "gate.A03",
+      "node_ids": [
+        "node.b01",
+        "poi.cafe",
+        "node.checkin",
+        "node.hallA",
+        "gate.A03"
+      ],
+      "edge_ids": [
+        "cafe_in",
+        "cafe_out",
+        "hall_a",
+        "gate_a03"
+      ],
+      "duration_min": 48,
+      "reserve_min": 20,
+      "arrival_at": "2030-06-17T15:48:00Z",
+      "boarding_at": "2030-06-17T16:45:00Z",
+      "margin_min": 37,
+      "advice": "PAUSE_SELECTED",
+      "maneuver_ids": []
+    }
+  },
+  {
+    "version": 1,
+    "mode": "simulation",
+    "dataset": "aero-demo-v1",
+    "graph_version": "terminal-demo-v1",
+    "session_id": "s.02",
+    "request_id": "req.7",
+    "revision": 2,
+    "as_of": "2030-06-17T15:00:00Z",
+    "valid_until": "2030-06-17T15:01:00Z",
+    "decision": "BLOCK",
+    "payload": {
+      "reason": "STALE"
+    }
+  }
+]

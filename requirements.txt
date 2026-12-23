@@ -1,3 +1,10 @@
 fastapi==0.141.1
 pydantic==2.13.4
 uvicorn==0.52.1
+numpy==2.3.5
+opencv-python-headless==5.1.0.95
+zxing-cpp==3.2.2
+pillow==13.0.0
+httpx==0.28.1
+mcp==1.29.0
+qrcode==8.3.1

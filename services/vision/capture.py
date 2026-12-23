@@ -1,0 +1,198 @@
+"""Une capture par source. Le contrôle de configuration reste local au serveur."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from threading import Event, Lock, Thread, current_thread
+from time import monotonic
+from urllib.parse import urlsplit
+
+import cv2 as cv
+
+ROOT = Path(__file__).resolve().parents[2]
+CLIPS = ("01", "02", "03")
+
+
+def configured_device(source):
+    if source == "usb":
+        number = os.environ.get("RIHLA_USB_INDEX", "0")
+        if number.isascii() and number.isdecimal() and len(number) <= 2:
+            return int(number)
+    if source == "rtsp":
+        url = os.environ.get("RIHLA_RTSP_URL", "")
+        try:
+            parts = urlsplit(url)
+            if (parts.scheme in ("rtsp", "rtsps") and parts.hostname
+                    and 0 < len(url) <= 2048 and not any(c.isspace() for c in url)):
+                return url
+        except ValueError:
+            pass
+    raise ValueError("Périphérique non configuré")
+
+
+def sample_stream(video, engine, publish, idle, active, stop, *, playback=False):
+    """Lit à la cadence de la source et soumet seulement les images utiles."""
+    if not video.isOpened():
+        raise OSError("Source indisponible")
+    hz = video.get(cv.CAP_PROP_FPS) if playback else None
+    if playback and not 0 < hz <= 240:
+        raise OSError("Cadence vidéo invalide")
+    start = monotonic()
+    index, due = 0, 0
+    engine.reset()
+    while not stop.is_set():
+        if not video.grab():
+            if playback and index:
+                return
+            raise OSError("Fin de flux")
+        t = index / hz if playback else monotonic() - start
+        index += 1
+        if t + 1e-6 < due:
+            continue
+        if playback and stop.wait(max(0, start + t - monotonic())):
+            return
+        ok, frame = video.retrieve()
+        if not ok:
+            raise OSError("Image indisponible")
+        result = engine.process(frame, scan=False)
+        del frame
+        if stop.is_set():
+            return
+        publish(result)
+        due = t + 1 / (active if result["count"] else idle)
+
+
+class Capture:
+    """Les clips s'arrêtent en fin de lecture. Les sources en direct se reconnectent."""
+
+    def __init__(self, source, engine, publish, idle_fps=2, active_fps=10):
+        if source not in CLIPS:
+            configured_device(source)
+        if not 0.5 <= idle_fps <= active_fps <= 30:
+            raise ValueError("Cadence hors limites")
+        self.source, self.engine, self.publish = source, engine, publish
+        self.idle, self.active = idle_fps, active_fps
+        self._stop, self._lock = Event(), Lock()
+        self._thread = self._device = None
+        self._state = "idle"
+        self._model = engine.model
+        self._frames = self._retries = 0
+
+    def status(self):
+        with self._lock:
+            return dict(source=self.source, role=self.engine.role, model=self._model,
+                        status=self._state, frames=self._frames, retries=self._retries)
+
+    def start(self):
+        with self._lock:
+            if self._thread and self._thread.is_alive():
+                return
+            self._stop.clear()
+            self._state = "starting"
+            self._thread = Thread(target=self._run, daemon=True, name="RIHLA-vision")
+            self._thread.start()
+
+    def stop(self):
+        self._stop.set()
+        with self._lock:
+            proc, thread = self._device, self._thread
+            self._state = "stopped"
+        if proc and proc.poll() is None:
+            proc.kill()
+        if thread and thread is not current_thread():
+            thread.join(timeout=2)
+
+    def _send(self, result):
+        with self._lock:
+            if self._stop.is_set():
+                return
+            self._frames += 1
+            self._model = result["model"]
+            self._state = "running"
+        self.publish(result)
+
+    def _hardware(self):
+        # Isoler les pilotes qui bloquent à la déconnexion et leurs traces natives.
+        # L'URL est lue uniquement dans le processus fils, hors ligne de commande.
+        cmd = [sys.executable, "-u", "-m", "services.vision.device", self.source,
+               self.engine.role, self.engine.model, str(self.engine.threshold),
+               str(self.idle), str(self.active)]
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith("RIHLA_") or k in
+               {"RIHLA_USB_INDEX", "RIHLA_RTSP_URL", "RIHLA_YOLO_ONNX"}}
+        if env.get("PYTHONPATH"):
+            # Les chemins relatifs pointent vers le répertoire du processus appelant.
+            env["PYTHONPATH"] = os.pathsep.join(
+                str(Path(p).absolute()) for p in env["PYTHONPATH"].split(os.pathsep))
+        with subprocess.Popen(cmd, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+            activity = monotonic()
+            done = Event()
+
+            def watchdog():
+                while not done.wait(1):
+                    if monotonic() - activity > 15:
+                        if proc.poll() is None:
+                            proc.kill()
+                        break
+
+            monitor = Thread(target=watchdog, daemon=True, name="RIHLA-pilote")
+            monitor.start()
+            try:
+                with self._lock:
+                    self._device = proc
+                if self._stop.is_set():
+                    return
+                for line in proc.stdout:
+                    if self._stop.is_set():
+                        return
+                    activity = monotonic()
+                    self._send(json.loads(line))
+            finally:
+                done.set()
+                monitor.join(timeout=1)
+                if proc.poll() is None:
+                    proc.kill()
+                with self._lock:
+                    self._device = None
+        raise OSError("Connexion interrompue")
+
+    def _run(self):
+        delay = 1
+        while not self._stop.is_set():
+            before = self._frames
+            try:
+                if self.source not in CLIPS:
+                    self._hardware()
+                    return
+                video = cv.VideoCapture(str(ROOT / "fixtures/videos" / f"{self.source}.mp4"))
+                try:
+                    sample_stream(video, self.engine, self._send, self.idle, self.active,
+                                  self._stop, playback=True)
+                finally:
+                    video.release()
+                    self.engine.reset()
+                with self._lock:
+                    if not self._stop.is_set():
+                        self._state = "ended"
+                return
+            except (OSError, cv.error):
+                with self._lock:
+                    if self._stop.is_set():
+                        return
+                    if self.source in CLIPS:
+                        self._state = "error"
+                        return
+                    self._state = "retrying"
+                    self._retries += 1
+                if self._frames > before:
+                    delay = 1
+                self._stop.wait(delay)
+                delay = min(30, delay * 2)
+            except Exception:
+                # Ne pas recopier de donnée du pilote ni du callback dans un journal.
+                with self._lock:
+                    if not self._stop.is_set():
+                        self._state = "error"
+                return

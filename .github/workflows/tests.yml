@@ -1,0 +1,26 @@
+name: RIHLA - validation du laboratoire
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -B contracts/verify.py
+      - run: python -B -m unittest discover -s services/core -p 'test_*.py' -v
+      - run: node --check apps/kiosk/app.js && node --check apps/budget/app.js
+      - run: node tests/budget.test.cjs
+      - run: python -B tests/replay.py -v
+      - run: python apps/budget/export.py /tmp/RIHLA_Simulateur.html

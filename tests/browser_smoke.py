@@ -62,7 +62,10 @@ def exercise(page):
     code = page.locator("#content output").inner_text()
     assert code.isdigit() and len(code) == 6
     page.locator("#content a").click()
+    expect(page).to_have_url(URL + "/?kiosk=B02")
+    expect(page.locator("#terminal")).to_contain_text("B02")
     page.locator("#resume").click()
+    expect(page.locator("#modal")).to_be_visible()
     page.locator("#content input").fill(code)
     page.locator("#content .major").click()
     expect(page.locator("#move")).to_be_hidden()
@@ -110,7 +113,20 @@ def exercise_return(browser):
     a, b = browser.new_page(), browser.new_page()
     try:
         a.goto(URL)
+        # Même si le serveur tarde, la reprise ne doit pas être proposée avant
+        # l’arrivée du premier état et la mise en place du tableau de départs.
+        b.add_init_script("""
+            const initialFetch = window.fetch.bind(window);
+            const ready = new Promise(resolve => window.statusReady = resolve);
+            window.fetch = async (path, opts) => {
+                if (String(path).startsWith('/v2/status?')) await ready;
+                return initialFetch(path, opts);
+            };
+        """)
         b.goto(URL + "/?kiosk=B02")
+        expect(b.locator("#resume")).to_be_hidden()
+        b.evaluate("statusReady()")
+        expect(b.locator("#resume")).to_be_visible()
         a.locator("#access").click()
         for check in a.locator("#content input").all():
             check.check()

@@ -315,7 +315,6 @@ function translate(next) {
   $("other").textContent = kiosk + " → " + t("kiosk") + " " + other;
   $("other").href = "/?kiosk=" + other;
   $("question").placeholder = t("question");
-  $("resume").hidden = kiosk !== "B02";
   $("access").setAttribute(
     "aria-pressed",
     accessible || document.documentElement.classList.contains("large"),
@@ -325,6 +324,8 @@ function translate(next) {
   if (plan) renderGuide(currentView);
 }
 function renderStatus() {
+  // Le premier état fixe la disposition de B02 avant toute saisie de reprise.
+  $("resume").hidden = kiosk !== "B02";
   $("source").textContent = t(state.source === "simulation" ? "source" : state.source);
   $("time").textContent = time(state.clock);
   show("flow", kiosk === "B01" && !accessible && (state.busy || detour) ? t("busy") : "");
@@ -409,6 +410,7 @@ async function update() {
       state = null;
       reset();
     }
+    $("resume").hidden = true;
     for (const id of ["scan", "clips", "services", "sport", "welcomeCam"]) $(id).disabled = true;
     $("flights").replaceChildren();
     show("error", t("offline"), true);

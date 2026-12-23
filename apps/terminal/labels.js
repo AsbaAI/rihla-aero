@@ -387,9 +387,9 @@ const words = {
   support: ["Qui soutenez-vous ?", "Who are you cheering for?", "من تشجّع؟"],
   neutral: ["Sans préférence", "No preference", "لا أفضّل فريقاً معيناً"],
   cheer: [
-    "Allez {team} ! Profitez bien du match.",
-    "Go {team}! Enjoy the match.",
-    "هيّا يا {team}! استمتع بالمباراة.",
+    "Allez {team} ! Bonne chance à votre équipe et bon match à vous !",
+    "Go {team}! Good luck to your team and enjoy the match!",
+    "بالتوفيق لفريق {team}، ومباراة ممتعة لك!",
   ],
   cheerLive: [
     "Le match continue. Tous derrière {team} !",
@@ -402,9 +402,9 @@ const words = {
     "مبروك! فاز فريقك {team}!",
   ],
   loss: [
-    "Dommage pour {team}. Votre soutien compte, même après une défaite.",
-    "A tough loss for {team}. Your support still matters.",
-    "حظاً أوفر لفريق {team}. تشجيعك مهم حتى بعد الخسارة.",
+    "Bon courage ! Même après une défaite, votre soutien compte pour l’équipe {team}.",
+    "A tough loss for {team}. Keep your spirits up! Your support matters.",
+    "حظاً أوفر لفريق {team} في المباراة المقبلة. تشجيعك مهم دائماً!",
   ],
   draw: [
     "Match nul ! Bravo aux deux équipes.",

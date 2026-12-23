@@ -1,4 +1,4 @@
-# RIHLA Aéro · 0.3.0
+# RIHLA Aéro · 0.4.0
 
 Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa destination, présente un billet fictif ou pose une question. Rihla calcule le trajet, explique la marge avant l’embarquement et ouvre un film local de 8 secondes. Le plan et la visite 3D restent accessibles.
 
@@ -6,11 +6,19 @@ Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa
 
 ## Démo avec OpenCV et YOLO11n
 
-Avec Python 3.12, lancer `py -3.12 demarrer.py --demo --yolo` sous Windows ou `python3.12 demarrer.py --demo --yolo` sous macOS et Linux. Le premier lancement récupère les dépendances et le modèle. Retirer `--yolo` pour utiliser la détection de mouvement. La démo utilise les vols fictifs et ne se connecte à aucun système aéroportuaire.
+Avec Python 3.12, lancer `py -3.12 demarrer.py --demo --yolo --accueil` sous Windows ou `python3.12 demarrer.py --demo --yolo --accueil` sous macOS et Linux. Le premier lancement récupère les dépendances et les deux modèles. Retirer `--yolo` pour utiliser la détection de mouvement. La démo utilise les vols fictifs et ne se connecte à aucun système aéroportuaire.
 
 Ouvrir [B01](http://127.0.0.1:8765/), demander **« Comment aller à la zone 1 ? »**, puis activer le trajet sans marches. La vidéo du passage Est remplace celle du centre. Les 48 films du catalogue sont simulés.
 
 [Déroulé, prérequis et diagnostic](docs/demo.md) · [Liste de tournage pour le site](docs/tournage.csv) · [Mesures de vision](docs/mesures/vision-0.3.json)
+
+## Accueil et reprise sur deux PC
+
+Activer **Accueil caméra** pour un essai volontaire. Après quatre secondes de face, l’avatar demande « Bonjour, comment puis-je vous aider ? ». Demander RX101, puis **Continuer sur une autre borne**. Le code court reste le choix par défaut. L’option de 12 h ajoute le son, l’affichage et, sur accord distinct, deux couleurs de la tenue. Un indice de tenue peut proposer la reprise. Seul le code l’ouvre.
+
+Le PC 1 exécute RIHLA. Le PC 2 lance `py -3.12 lancer_b02.py demo@PC1` sous Windows en remplaçant le compte et l’hôte par ceux du PC 1. Il faut un accès SSH autorisé. Pour faire le test sur un seul ordinateur, ouvrir B01 et B02 dans deux profils du navigateur.
+
+[Installer et tester les deux postes](docs/deux-pc.md) · [Flux caméra et métadonnées](docs/accueil.md) · [Essai d’âge hors borne](docs/age.md)
 
 ## Résumé et documents de référence
 
@@ -18,7 +26,7 @@ Ouvrir [B01](http://127.0.0.1:8765/), demander **« Comment aller à la zone 1 ?
 | --- | --- |
 | Le parcours du voyageur, les calculs de marge et la reprise B01 → B02 | [Flux de fonctionnement](docs/parcours.md) |
 | Qui prend chaque décision, les métadonnées vidéo et les limites du LLM | [Flux des agents, API et MCP](docs/orchestration.md) |
-| Ce que chaque rôle doit pouvoir faire et comment le vérifier | [28 user stories testées et 6 sujets avant pilote](docs/user-stories.md) |
+| Ce que chaque rôle doit pouvoir faire et comment le vérifier | [33 user stories testées et 6 sujets avant pilote](docs/user-stories.md) |
 | Les anomalies corrigées, les preuves et les limites du laboratoire | [Revue de cohérence 0.2.1 et recette](docs/revue.md) |
 | Comment faire tourner le système et paramétrer ses connecteurs | [Exploitation](docs/exploitation.md) · [Vision](docs/vision.md) · [Agents](docs/agents.md) |
 
@@ -38,7 +46,7 @@ flowchart TD
 
 **Exemple rapide.** À 15 h sur le plan fictif, la borne B01 propose 30 min pour rejoindre A03 vers Séoul. Avec un détour au café, le trajet prend 48 min. Pour Paris, la marge après réserve est de −13 min et la borne privilégie le trajet direct vers A01.
 
-La recette 0.3.0 comprend **84 tests Python**. Le contrôle des films explore 25 320 situations par programme horaire, sur deux jeux de données. Les tests navigateur, la lecture de la webcam virtuelle, les contrôles JavaScript et les scénarios de vols dynamiques complètent la validation. [Consulter GitHub Actions](https://github.com/AsbaAI/rihla-aero/actions).
+La recette 0.4.0 comprend **117 tests Python** avec le modèle YuNet installé. Un contrôle d’inférence est ignoré si les poids ne sont pas présents. Le contrôle des films explore 25 320 situations par programme horaire, sur deux jeux de données. Les tests navigateur, la lecture de la webcam virtuelle, les contrôles JavaScript et les scénarios de vols dynamiques complètent la validation. [Consulter GitHub Actions](https://github.com/AsbaAI/rihla-aero/actions).
 
 ![Accueil de la borne de démonstration, avec trois départs depuis Casablanca](docs/apercus/borne.webp)
 
@@ -68,10 +76,10 @@ Les liens locaux fonctionnent sur l’ordinateur qui exécute le serveur. Le dé
 ## Démonstration en cinq minutes
 
 1. À B01, choisir Séoul, puis **Visite 3D**. L’itinéraire vers A03 prend 30 min. Choisir **Ajouter la pause** donne 48 min, dont 10 min au café. Le calcul réserve 20 min avant l’embarquement.
-2. Terminer, puis ouvrir **Essais vidéo → 02**. Les pixels du billet produisent le candidat RX102. Confirmer Paris pour obtenir A01, 29 min de trajet et une marge nette de −13 min. Le message indique une marge insuffisante. Le clip 01 teste l’accueil et le 03 le détour vers Séoul en 36 min.
+2. Terminer, puis ouvrir **Essais vidéo → 02**. Les pixels du billet produisent le candidat RX102. Confirmer Paris pour obtenir A01, 29 min de trajet et une marge nette de −13 min. Le message indique une marge insuffisante. Le clip 01 teste la présence et le 03 le détour vers Séoul en 36 min.
 3. Activer **Scanner mon billet**, autoriser la webcam et cadrer un seul [QR d’essai](http://127.0.0.1:8765/tickets/). Vérifier le vol proposé et le confirmer. La caméra s’arrête après lecture ou fermeture. La sélection manuelle reste disponible. Le lecteur de codes utilise ZXing-C++. La lecture de texte requiert en plus Tesseract avec la langue eng.
 4. Essayer « Où est la porte A03 ? », « Where is the prayer room? » et « فين كاين القطار؟ ». Le micro demande une action volontaire. La voix dépend des fonctions Web Speech disponibles sur l’appareil et peut utiliser le service du navigateur. Pour un essai strictement local, ne pas activer la voix.
-5. Sur RX101, activer **Accessibilité → Trajet sans marches** puis **Continuer sur une autre borne**. Noter le code et ouvrir B02. La reprise recalcule 22 min de trajet depuis les formalités. Le code expire après trois minutes et ne fonctionne qu’une fois.
+5. Sur RX101, activer **Accessibilité → Trajet sans marches** puis **Continuer sur une autre borne**. Noter le code et ouvrir B02. La reprise recalcule 22 min de trajet depuis les formalités. Le code à six chiffres expire après trois minutes et ne fonctionne qu’une fois. Le code à douze chiffres est proposé sur demande pour une durée maximale de douze heures.
 6. Depuis la console, démarrer le capteur **Passage central → 03** pendant un trajet à B01. Observer le recalcul automatique et le retour au trajet initial. Tester aussi le message d’accueil, le match et la file d’assistance. Toute alerte est un exercice.
 
 ![Guidage en perspective jusqu’à A03, avec consignes et étapes](docs/apercus/parcours.webp)
@@ -87,7 +95,7 @@ Les liens locaux fonctionnent sur l’ordinateur qui exécute le serveur. Le dé
 | [Connecteurs](examples/airport_feed.py) | Serveur MCP stdio, flux HTTP normalisé, sept scénarios de vols | Adaptateur et accès de l’exploitant pour le système d’information réel. |
 | [Supervision](docs/exploitation.md) | Réglages, métriques, CSV, alerte fictive, match, annonce, demande d’aide locale | Un seul processus. Stockage temporaire. Le relais humain réel, la haute disponibilité et le déploiement multi-sites restent à intégrer. |
 
-La reprise ne compare ni visage ni vêtements. La démo ne déduit pas l’âge, l’origine ou le handicap. Le visiteur choisit ses préférences. L’aide écrite et les boutons complètent la voix. La traduction automatique de la langue des signes et la recherche de personnes par vidéo ne sont pas implémentées.
+La reprise ne compare aucun visage. L’option tenue se limite à deux couleurs. La borne ne déduit pas l’âge, l’origine ou le handicap. Le visiteur choisit ses préférences. L’aide écrite et les boutons complètent la voix. La traduction automatique de la langue des signes et la recherche de personnes par vidéo ne sont pas implémentées.
 
 ## Développement
 

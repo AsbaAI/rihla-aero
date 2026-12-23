@@ -1,6 +1,6 @@
 # Du premier contact à la deuxième borne
 
-> Le [guide de démo 0.3](demo.md) décrit les 48 films, la zone 1, le mode OpenCV et YOLO et les nouveaux contrôles.
+> La [démo vidéo](demo.md) couvre les 48 films. Le [guide de la version 0.4](accueil.md) précise les règles d’accueil et de reprise entre deux PC.
 
 [Résumé du projet](../README.md) · [Orchestration des agents](orchestration.md) · [User stories](user-stories.md) · [Revue et recette](revue.md)
 
@@ -35,7 +35,7 @@ flowchart TD
     O -->|Reprise à B02| K
 ```
 
-La présence détectée peut saluer le visiteur. L’écran tactile reste utilisable sans caméra. Le micro et la lecture du billet demandent chacun une action volontaire. La dictée dépend du navigateur, qui peut recourir à un service distant.
+Après activation de la webcam, un visage unique de face et stable pendant quatre secondes déclenche le salut. L’écran tactile reste utilisable sans caméra. Le micro et la lecture du billet demandent chacun une action volontaire. La dictée dépend du navigateur, qui peut recourir à un service distant.
 
 ## 2. Exemple chiffré à 15 h dans la maquette
 
@@ -79,7 +79,7 @@ sequenceDiagram
     end
 ```
 
-Le code expire après **180 secondes** et ne peut être utilisé qu’une fois. La pause choisie à B01 et ses images ne sont pas transférées. Les deux onglets doivent utiliser le même serveur. Il n’y a aucune reconnaissance par visage, vêtement ou démarche.
+Le code court expire après **180 secondes** et ne peut être utilisé qu’une fois. La pause choisie à B01 et ses images ne sont pas transférées. Les deux onglets doivent utiliser le même serveur. Le [mode optionnel de 12 heures](accueil.md) utilise un code de douze chiffres et peut suggérer une reprise par comparaison de couleurs, sans identification faciale.
 
 ## 4. États et délais
 

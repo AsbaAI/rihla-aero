@@ -1,12 +1,14 @@
 # Vision locale sur la borne
 
-> Le [guide de démo 0.3](demo.md) décrit les 48 films, la zone 1, le mode OpenCV et YOLO et les nouveaux contrôles.
+> La [démo vidéo](demo.md) couvre les 48 films. Le [guide de la version 0.4](accueil.md) précise les règles d’accueil et de reprise entre deux PC.
+
+Le compteur mesure l’occupation et les passages. Le [déclenchement du salut](accueil.md) utilise un autre flux du navigateur et YuNet. Les deux images positives du compteur ne suffisent pas à faire parler l’avatar.
 
 ## Choisir une source
 
 | Source | Activation et essai |
 | --- | --- |
-| Webcam du navigateur | Autoriser la caméra sur la borne locale. Cadrer la scène vide au démarrage, puis entrer dans le champ. Utiliser le bouton de lecture du billet pour proposer un vol. |
+| Webcam du navigateur | Autoriser la caméra sur la borne locale. Activer **Accueil caméra** avec YuNet préparé, puis entrer dans le champ et rester quatre secondes de face. Utiliser le bouton de lecture du billet pour proposer un vol. |
 | Fichiers de démonstration | Les scènes 01 et 02 simulent l’arrivée d’un voyageur et la présentation du billet RX102. La scène 03 simule un passage encombré. Une capture serveur lit le clip une fois à sa vitesse normale. |
 | Caméra USB du serveur | Sélectionner `usb` dans la console. Le serveur lit `RIHLA_USB_INDEX`, un numéro de 0 à 99, égal à 0 par défaut. Fermer toute autre application utilisant le même périphérique. |
 | Caméra IP | Renseigner `RIHLA_RTSP_URL` dans l’environnement du serveur avant le démarrage. Choisir `rtsp` dans la console. La connexion dépend des codecs et des protocoles pris en charge par FFmpeg dans OpenCV. |

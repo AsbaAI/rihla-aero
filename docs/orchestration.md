@@ -1,6 +1,6 @@
 # Comment les agents se répartissent les décisions
 
-> Le [guide de démo 0.3](demo.md) décrit les 48 films, la zone 1, le mode OpenCV et YOLO et les nouveaux contrôles.
+> La [démo vidéo](demo.md) couvre les 48 films. Le [guide de la version 0.4](accueil.md) précise les règles d’accueil et de reprise entre deux PC.
 
 [Résumé du projet](../README.md) · [Parcours](parcours.md) · [User stories](user-stories.md) · [Revue](revue.md)
 
@@ -42,6 +42,7 @@ Le diagramme décrit les décisions métier. Dans le code, `/ask` appelle d’ab
 | Composant | Entrée et décision | Limite vérifiable |
 | --- | --- | --- |
 | [Borne](../apps/terminal/terminal.js) | Saisie, choix, caméra volontaire, langue et confirmation. Vérifie le trajet avant affichage. | Ne calcule pas les durées. Efface la carte lors d’un refus. |
+| [Accueil](accueil.md) | Frontalité et stabilité 4 s. Une paire de couleurs facultative peut suggérer de reprendre un trajet. | Le code reste indispensable. Le LLM ne reçoit ni images ni couleurs. |
 | [Vision](../services/vision/engine.py) | Image en mémoire → présence, franchissements, affluence et éventuel candidat de billet. | Aucun identifiant individuel ni comparaison de personnes. |
 | [Dialogue](../services/agents/router.py) | Texte normalisé et contexte de session → langue, rôle, intention, réponse, action facultative. | Ce sont des règles et un catalogue. Des formulations inconnues peuvent échapper au classement. |
 | [Catalogue](../services/agents/catalog.py) | Localise les messages des rôles accueil, assistance, bagages, transport, correspondance, enregistrement, événements, services et vols. | Les champs du match et les annonces sont saisis par un opérateur. Ils restent à valider éditorialement. |

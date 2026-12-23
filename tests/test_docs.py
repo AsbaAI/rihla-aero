@@ -34,8 +34,8 @@ class Documentation(unittest.TestCase):
         rows = [line for line in stories.splitlines() if line.startswith("| US")]
         self.assertEqual(
             [line.split("|")[1].strip() for line in rows],
-            [f"US{n:02}" for n in range(1, 35)],
+            [f"US{n:02}" for n in range(1, 40)],
         )
-        for line in rows[:28]:
+        for line in rows[:28] + rows[34:]:
             reference = line.split("|")[-2].strip().strip("`")
             self.assertIn(reference, functions, line)

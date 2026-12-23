@@ -1,10 +1,10 @@
 # User stories et critères de recette
 
-> Le [guide de démo 0.3](demo.md) décrit les 48 films, la zone 1, le mode OpenCV et YOLO et les nouveaux contrôles.
+> La [démo vidéo](demo.md) couvre les 48 films. Le [guide de la version 0.4](accueil.md) précise les règles d’accueil et de reprise entre deux PC.
 
 [Résumé du projet](../README.md) · [Parcours](parcours.md) · [Orchestration](orchestration.md) · [Revue et recette](revue.md)
 
-Les **28 premières histoires** ont chacune un contrôle automatisé de référence. Le contrôle porte sur le critère cité, dans un environnement simulé. Les **6 dernières** décrivent des travaux avant un pilote. Les priorités proposées sont P0 pour une décision de guidage ou une fonction critique, P1 pour le fonctionnement courant et P2 pour le confort ou l’optimisation.
+Les **33 histoires US01 à US28 et US35 à US39** ont chacune un contrôle automatisé de référence. Le contrôle porte sur le critère cité, dans un environnement simulé. Les **six histoires US29 à US34** décrivent des travaux avant un pilote. Les priorités proposées sont P0 pour une décision de guidage ou une fonction critique, P1 pour le fonctionnement courant et P2 pour le confort ou l’optimisation.
 
 ## 1. Accueil et dialogue
 
@@ -28,7 +28,7 @@ Les **28 premières histoires** ont chacune un contrôle automatisé de référe
 | US11 | P0 | Comme personne à mobilité réduite, je veux éviter les marches. | Tous les segments du trajet sans marches évitent les deux arcs centraux, y compris après fermeture. | `test_flight_matrix` |
 | US12 | P1 | Comme visiteur, je veux accéder à un service depuis chaque borne. | Les cinq services et les trois portes sont vérifiés, y compris les cas sans chemin. Aucun horaire de vol n’est inventé. | `test_place_matrix` |
 | US13 | P1 | Comme voyageur, je veux voir la prochaine étape. | La visite 3D s’ouvre et le bouton suivant affiche l’étape 2 sur 4 du trajet direct vers Séoul. | `exercise` |
-| US14 | P0 | Comme voyageur, je veux reprendre ma route à B02. | Le code est utilisable une fois. Le trajet vers Séoul depuis B02 prend 22 min sur l’horloge figée. | `test_one_time_transfer_recalculates` |
+| US14 | P0 | Comme voyageur, je veux reprendre ma route à B02. | Le code court est utilisable une fois. Le trajet vers Séoul depuis B02 prend 22 min sur l’horloge figée. | `test_one_time_transfer_recalculates` |
 | US15 | P0 | Comme passager, je veux être averti si ma porte change. | RX101 passe de A03 à B04. Une annulation retire la carte. Un autre départ réutilisant le numéro impose une nouvelle sélection. | `exercise_feed` |
 | US16 | P0 | Comme voyageur, je veux que le couloir derrière moi cesse d’influencer le trajet. | Une affluence centrale ne supprime plus la pause à B02. | `test_congestion_only_affects_reachable_corridor` |
 
@@ -63,3 +63,13 @@ Les contrôles sont regroupés dans les fichiers [agents](../tests/test_agents.p
 | US34 | P1 | Comme exploitant, je veux plusieurs bornes résilientes. | Tester concurrence, panne du serveur, reprise, droits des opérateurs, historique des réglages et cohérence des clients MCP et HTTP. | Plateforme et exploitation |
 
 Les seuils de précision et de latence restent à convenir avec le site. Le suivi individuel par image et la traduction de la langue des signes ne font pas partie de cette recette.
+
+## 5. Accueil et reprise entre deux postes en 0.4
+
+| ID | Priorité | Besoin | Résultat observable | Contrôle |
+| --- | --- | --- | --- | --- |
+| US35 | P0 | Je veux pouvoir m’arrêter devant l’écran et être salué. | Un visage frontal reste stable 4 s. Aucune validation à 3,999 s. | `test_four_seconds_of_continuous_attention` |
+| US36 | P0 | Je veux passer sans déclencher le dialogue. | La perte de frontalité ou plusieurs visages annulent le délai. | `test_loss_of_attention_resets_timer` |
+| US37 | P0 | Je veux conserver mes choix jusqu’à douze heures. | Le code long restaure mes options, recalcule le trajet et peut être supprimé. | `exercise_return` |
+| US38 | P0 | Je veux éviter qu’un inconnu voie mon vol. | Une seule tenue compatible peut suggérer la reprise. Le code reste obligatoire. Deux fiches compatibles écartent la suggestion. | `test_single_hint_requires_code_and_duplicates_suppress` |
+| US39 | P1 | Je veux poursuivre après avoir dit merci. | La reprise vers un service reste possible après un remerciement. | `test_service_survives_thanks` |

@@ -1,6 +1,6 @@
 # Revue de cohérence du 23 décembre 2026
 
-> Le [guide de démo 0.3](demo.md) décrit les 48 films, la zone 1, le mode OpenCV et YOLO et les nouveaux contrôles.
+> La [démo vidéo](demo.md) couvre les 48 films. Le [guide de la version 0.4](accueil.md) précise les règles d’accueil et de reprise entre deux PC.
 
 [Résumé du projet](../README.md) · [Parcours](parcours.md) · [Orchestration](orchestration.md) · [User stories](user-stories.md)
 

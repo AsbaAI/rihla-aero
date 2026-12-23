@@ -1,4 +1,4 @@
-# Préparer la démo vidéo 0.3
+# Préparer la démo vidéo 0.4
 
 [Accueil](../README.md) · [Liste de tournage](tournage.csv) · [Catalogue de la borne](../fixtures/guidage/catalogue.json) · [Mesures YOLO](mesures/vision-0.3.json)
 
@@ -13,6 +13,9 @@ Installer Python 3.12, extraire le projet puis ouvrir un terminal dans le dossie
 | Démo locale avec OpenCV | `py -3.12 demarrer.py --demo` | `python3.12 demarrer.py --demo` |
 | Diagnostic avec le modèle entraîné | `py -3.12 demarrer.py --demo --yolo --diagnostic` | `python3.12 demarrer.py --demo --yolo --diagnostic` |
 | Démo locale avec le modèle entraîné | `py -3.12 demarrer.py --demo --yolo` | `python3.12 demarrer.py --demo --yolo` |
+| Accueil frontal et comptage | `py -3.12 demarrer.py --demo --accueil --yolo` | `python3.12 demarrer.py --demo --accueil --yolo` |
+
+Pour la démo [sur deux postes](deux-pc.md), `--accueil` installe YuNet. Activer ensuite **Accueil caméra** dans le navigateur. Le clip 01 illustre la présence et ne sert pas de test des quatre secondes.
 
 Ouvrir [B01](http://127.0.0.1:8765/), puis [la supervision](http://127.0.0.1:8765/admin/) dans un autre onglet. La clé temporaire est imprimée dans le terminal interactif. Ne pas partager cet écran avec le public. Arrêt par Ctrl+C.
 

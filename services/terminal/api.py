@@ -163,6 +163,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "flights": [] if c.alert != "off" else flights,
         "clock": data["clock"],
         "source": source,
+        "web_demo": getattr(request.app.state, "web_demo", False),
         "kiosk": kiosk,
         "orientation": getattr(c.orientation, kiosk),
         "arrow_seconds": c.arrow_seconds,
@@ -213,7 +214,7 @@ def end(req: Session):
 
 
 @router.post("/route")
-def route(req: Route):
+def route(req: Route, request: Request):
     lab.get(req.session_id)
     source, data = feed()
     with lab.lock:
@@ -267,7 +268,7 @@ def route(req: Route):
         enabled = lab.settings.guidance
     # Décodage du conteneur hors du verrou qui protège les sessions.
     if enabled and result["decision"] == "GUIDE":
-        film = select_film(s.kiosk, result)
+        film = select_film(s.kiosk, result, bundled_only=request.app.state.web_demo)
         with lab.lock:
             running()
             lab.get(req.session_id, touch=False)
@@ -278,9 +279,10 @@ def route(req: Route):
 
 
 @router.get("/films/{name}")
-def film_file(name: str):
+def film_file(name: str, request: Request):
     running()
-    item = media(BY_NAME.get(name)) if lab.settings.guidance else None
+    item = (media(BY_NAME.get(name), bundled_only=request.app.state.web_demo)
+            if lab.settings.guidance else None)
     if not item:
         raise HTTPException(404, "NO_GUIDANCE_VIDEO")
     return FileResponse(item[0], media_type="video/mp4")

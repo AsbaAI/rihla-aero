@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager, suppress
 import asyncio
+import os
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
@@ -9,6 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from services import web_demo
 from services.core.app import ROOT, app
 from services.terminal.api import router
 from services.terminal import presence
@@ -23,7 +25,8 @@ async def lifespan(app):
             lab.clean()
 
     app.state.presence = presence.Presence()
-    await asyncio.to_thread(presence.start_usb)
+    if not app.state.web_demo:
+        await asyncio.to_thread(presence.start_usb)
     task = asyncio.create_task(clean())
     try:
         yield
@@ -38,7 +41,10 @@ async def lifespan(app):
 
 
 app.router.lifespan_context = lifespan
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+# Sur Render, l’absence du drapeau ne doit pas ouvrir le laboratoire.
+app.state.web_demo = os.getenv("RIHLA_WEB_DEMO") == "1" or bool(os.getenv("RENDER_EXTERNAL_HOSTNAME"))
+hosts = web_demo.configure(lab) if app.state.web_demo else ["127.0.0.1", "localhost", "testserver"]
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
 
 
 @app.exception_handler(RequestValidationError)
@@ -49,6 +55,8 @@ async def invalid(request, exc):
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
+    if app.state.web_demo and not web_demo.allowed(request.method, request.scope["path"]):
+        return JSONResponse({"detail": "NOT_FOUND"}, status_code=404)
     if request.url.path.startswith("/v2/") and request.method != "GET":
         if (
             request.headers.get("x-rihla") != "1"
@@ -70,6 +78,9 @@ async def guard(request: Request, call_next):
             "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
         }
     )
+    if app.state.web_demo:
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
     if request.url.path not in ("/docs", "/redoc", "/docs/oauth2-redirect"):
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "

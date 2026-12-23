@@ -255,3 +255,15 @@ body[data-arrival] #stageSlot #stage {
     display: inline;
   }
 }
+
+#webNotice {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+#guide:not([hidden]) ~ .dialogue #webNotice:not([hidden]) {
+  grid-column: 1/-1;
+}
+#guide:not([hidden]) ~ .dialogue:has(#webNotice:not([hidden])) #ask {
+  grid-column: 1/-1;
+}

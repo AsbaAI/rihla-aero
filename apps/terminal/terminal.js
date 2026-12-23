@@ -496,18 +496,23 @@ function renderStatus() {
   $("tryComfort").disabled = !!state.alert;
   if (!state.comfort) $("comfortOffer").hidden = true;
   // Le premier état fixe la disposition de B02 avant toute saisie de reprise.
-  $("resume").hidden = kiosk !== "B02";
+  $("resume").hidden = state.web_demo || kiosk !== "B02";
+  $("webNotice").hidden = $("simulate").hidden = !state.web_demo;
+  $("tryWelcome").hidden = !!state.web_demo;
+  $("scan").hidden = $("clips").hidden = !!state.web_demo;
+  document.querySelector('#tools [data-t="budget"]').hidden = !!state.web_demo;
   $("source").textContent = t(state.source === "simulation" ? "source" : state.source);
   $("time").textContent = time(state.clock);
   show("flow", kiosk === "B01" && !accessible && (state.busy || detour) ? t("busy") : "");
   $("scan").disabled = !state.vision || !state.scan;
   $("welcomeCam").disabled = !state.vision;
-  $("welcomeCam").hidden = !!sid && !stopWelcome;
+  $("welcomeCam").hidden = state.web_demo || (!!sid && !stopWelcome);
   $("clips").disabled = !state.vision;
   $("sport").disabled = false;
   $("sport").hidden = !state.match;
   show("cameraNotice", jerseyKey(state) && state.jersey_camera ? t("cameraNotice") : "");
-  $("mic").hidden = $("sound").hidden = !state.voice;
+  $("mic").hidden = state.web_demo || !state.voice;
+  $("sound").hidden = !state.voice;
   $("tryWelcome").disabled = !!state.alert;
   $("services").disabled = !state.pois?.length;
   show("ad", !timeout && !sid && !modal.open && !state.present && !state.alert ? state.ad : "");
@@ -610,7 +615,12 @@ async function update() {
     $("flights").replaceChildren();
     show("error", t("offline"), true);
   } finally {
-    setTimeout(update, 3000);
+    // Les données Web sont fixes. Éviter les requêtes de l’onglet masqué.
+    if (state?.web_demo && document.hidden) {
+      document.addEventListener("visibilitychange", update, { once: true });
+    } else {
+      setTimeout(update, state?.web_demo ? 30000 : 3000);
+    }
   }
 }
 
@@ -759,7 +769,8 @@ function renderGuide(preferred, announceCoupon = false, resume) {
     }),
   );
   renderOptions(p);
-  $("move").hidden = kiosk === "B02" || (!f && (!choice.poi || choice.poi === "node.checkin"));
+  $("move").hidden =
+    state.web_demo || kiosk === "B02" || (!f && (!choice.poi || choice.poi === "node.checkin"));
   const shop = selection() === "shop" && p.offer?.stop;
   const stop = shop || (selection() === "coffee" && "poi.cafe");
   const stopLabel = shop ? t("shopStop") : t("poi.cafe");
@@ -989,6 +1000,12 @@ function assist(kind, message) {
   show("reply");
   $("comfortOffer").hidden = true;
   dialog(kind || "help");
+  if (state?.web_demo) {
+    if (message) content.append(element("p", message));
+    content.append(element("p", t("webHelp"), "warning"));
+    say(t("webHelp"));
+    return;
+  }
   const location = t("kiosk") + " " + kiosk;
   content.append(element("strong", location, "helpKiosk"));
   if (message) {
@@ -1150,7 +1167,7 @@ function listen(confirmFlight = null) {
     return;
   }
   const feedback = confirmFlight ? "modalNotice" : "reply";
-  if (!Recognition || !state?.voice) {
+  if (!Recognition || !state?.voice || state.web_demo) {
     show(feedback, t("voiceUnavailable"));
     return;
   }
@@ -1393,7 +1410,7 @@ function finishWelcome() {
   $("welcomeCam").setAttribute("aria-pressed", "false");
   $("attentionPanel").hidden = true;
   $("hold").value = 0;
-  $("welcomeCam").hidden = !!sid;
+  $("welcomeCam").hidden = state?.web_demo || !!sid;
 }
 $("welcomeCam").onclick = () => {
   if (stopWelcome) return reset();
@@ -1865,7 +1882,7 @@ function welcome() {
   say(t("greet"), "greet");
   if (state.offer_comfort) proposeComfort();
 }
-$("tryWelcome").onclick = () => {
+$("simulate").onclick = $("tryWelcome").onclick = () => {
   const previous = lang;
   reset();
   translate(previous);
@@ -1886,5 +1903,7 @@ document.addEventListener("fullscreenchange", () => {
   $("full").setAttribute("aria-label", title);
   $("full").title = title;
 });
-update().then(() => watchPresence(kiosk, welcome, reset, proposeComfort, receiveJersey));
+update().then(() => {
+  if (!state?.web_demo) watchPresence(kiosk, welcome, reset, proposeComfort, receiveJersey);
+});
 robot.act("wave");

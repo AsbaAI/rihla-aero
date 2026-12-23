@@ -6,6 +6,8 @@ import uvicorn
 from services.main import app
 
 if __name__ == "__main__":
+    if app.state.web_demo:
+        raise SystemExit("Profil web isolé. Démarrer services.main:app avec Uvicorn.")
     from services.core.app import ROOT
     from services.terminal.config_store import restore
     from services.terminal.runtime import lab

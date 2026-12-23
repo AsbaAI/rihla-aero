@@ -92,12 +92,12 @@ def probe(path: Path, size: int, modified_ns: int):
     return None
 
 
-def media(film):
+def media(film, *, bundled_only=False):
     if film is None:
         return None
     try:
         override = LOCAL / film.name
-        path = override if override.exists() else BUNDLED / film.name
+        path = override if not bundled_only and override.exists() else BUNDLED / film.name
         if path.is_symlink() or not path.is_file():
             return None
         info = path.stat()
@@ -113,12 +113,12 @@ def media(film):
     return None
 
 
-def select_film(kiosk, result):
+def select_film(kiosk, result, *, bundled_only=False):
     if result.get("decision") != "GUIDE" or result.get("graph_version") != VERSION:
         return None
     p = result["payload"]
     key = kiosk, p["gate_id"], tuple(p["edge_ids"])
-    selected = media(FILMS.get(key))
+    selected = media(FILMS.get(key), bundled_only=bundled_only)
     return selected[1] if selected else None
 
 

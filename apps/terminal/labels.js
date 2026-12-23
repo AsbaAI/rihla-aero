@@ -1,6 +1,20 @@
 import { extraLabel } from "./languages-extra.js";
 // FR, EN, AR. Le texte provenant des services reste distinct de ces libellés.
 const words = {
+  webNotice: [
+    "Démo web · Utilisez uniquement des données fictives.",
+    "Web demo · Use fictional information only.",
+    "عرض تجريبي على الويب · استخدم بيانات خيالية فقط.",
+    "Demo web · Usa solo datos ficticios.",
+    "تجربة فالويب · استعمل غير معلومات خيالية.",
+  ],
+  webHelp: [
+    "Démonstration sans appel réel. Pour obtenir de l’aide, adressez-vous au personnel sur place.",
+    "Demo only. No calls are made. For help, contact staff in person.",
+    "عرض تجريبي دون إجراء مكالمة. للمساعدة تواصل مع الموظفين في الموقع.",
+    "Demostración sin llamadas reales. Pide ayuda al personal del aeropuerto.",
+    "غير تجربة بلا اتصال حقيقي. للمساعدة تواصل مع الموظفين فالمطار.",
+  ],
   boardChanged: [
     "Le tableau des vols a changé. Vérifiez votre vol et sélectionnez-le à nouveau.",
     "The flight board has changed. Check your flight and select it again.",

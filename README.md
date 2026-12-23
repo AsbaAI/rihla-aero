@@ -6,6 +6,8 @@ Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa
 
 [Essayer Rihla V2](docs/rihla-v2.md) · [Flèche de départ](docs/guidage-v2.md) · [Maillots et gestes](docs/gestes-et-maillots.md) · [Bons et caisse](docs/commerce.md)
 
+[Publier une démo web gratuite sur Render depuis GitHub](docs/hebergement-render.md) · Profil public avec vols fictifs, sans caméra ni accès à la console.
+
 ## État de la version candidate
 
 Le développement de la version finale peut commencer sur le banc d’essai. Les données de site, la prise en charge humaine et les essais matériels restent à valider avant toute ouverture au public.

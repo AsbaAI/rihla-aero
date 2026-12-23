@@ -42,7 +42,7 @@ let expiry = null;
 
 function drawMap(path = []) {
   const map = $("map");
-  map.replaceChildren();
+  map.textContent = "";
   function add(tag, props) {
     const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
     for (const [k, v] of Object.entries(props)) el.setAttribute(k, v);
@@ -62,7 +62,7 @@ function drawMap(path = []) {
   }
   for (const [id, [x, y, label]] of Object.entries(nodes)) {
     const primary = id === "node.b01" || path.includes(id);
-    const destination = id === path.at(-1);
+    const destination = id === path[path.length - 1];
     const width = Math.max(72, label.length * 10 + 22);
     add("rect", { x: x - width / 2, y: y - 18, width, height: 36, rx: 10,
       fill: destination ? "#ccff9e" : primary ? "#0a5149" : "white",
@@ -102,11 +102,11 @@ function render(result) {
   if (result.version !== 1 || result.mode !== "simulation" ||
       result.dataset !== "aero-demo-v1" || result.graph_version !== "terminal-demo-v1" ||
       result.decision !== "GUIDE" || !p.flight_id.endsWith("." + selected) ||
-      !Array.isArray(path) || path[0] !== "node.b01" || path.at(-1) !== p.gate_id ||
+      !Array.isArray(path) || path[0] !== "node.b01" || path[path.length - 1] !== p.gate_id ||
       !p.gate_id.startsWith("gate.") || !Array.isArray(p.edge_ids) ||
       p.edge_ids.length !== path.length - 1 ||
       !p.edge_ids.every((id, i) => edges[id]?.[0] === path[i] && edges[id][1] === path[i + 1]) ||
-      !Object.hasOwn(advisory, p.advice) || !Number.isInteger(p.duration_min) ||
+      !Object.prototype.hasOwnProperty.call(advisory, p.advice) || !Number.isInteger(p.duration_min) ||
       !Number.isInteger(p.margin_min) || !Number.isFinite(Date.parse(p.boarding_at)) ||
       !Number.isFinite(Date.parse(p.arrival_at)) || !(ttl > 0)) {
     throw Error("Décision non exploitable");

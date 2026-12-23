@@ -11,6 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from services.core.app import ROOT, app
 from services.terminal.api import router
+from services.terminal import presence
 from services.terminal.runtime import lab
 
 
@@ -21,6 +22,8 @@ async def lifespan(app):
             await asyncio.sleep(5)
             lab.clean()
 
+    app.state.presence = presence.Presence()
+    await asyncio.to_thread(presence.start_usb)
     task = asyncio.create_task(clean())
     try:
         yield
@@ -76,6 +79,7 @@ async def guard(request: Request, call_next):
 
 
 app.include_router(router)
+app.include_router(presence.router)
 for name in ("budget", "tour", "tickets", "admin"):
     app.mount("/" + name, StaticFiles(directory=ROOT / "apps" / name, html=True), name=name)
 app.mount("/clips", StaticFiles(directory=ROOT / "fixtures/videos"), name="clips")

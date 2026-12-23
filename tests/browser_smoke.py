@@ -79,6 +79,7 @@ def exercise(page):
     if os.getenv("RIHLA_TEST_CLIPS") == "1":
         page.goto(URL)
         for idx, result in enumerate(["Bonjour", "RX102", "détour"]):
+            page.locator("#demo").click()
             page.locator("#clips").click()
             page.locator("#content button").nth(idx).click()
             expect(page.locator("#modal")).to_contain_text(result, timeout=15000)
@@ -184,6 +185,7 @@ def admin_exercise(page, token):
     expect(page.locator("#message")).to_contain_text("appliquée")
     page.goto(URL)
     expect(page.locator("#ad")).to_be_visible()
+    page.locator("#demo").click()
     page.locator("#clips").click()
     expect(page.locator("#modal")).to_be_visible()
     page.locator("#close").click()
@@ -250,7 +252,6 @@ def fake_camera(playwright, directory):
         page = browser.new_page()
         page.goto(URL)
         page.locator("#scan").click()
-        page.locator("#content .major").click()
         expect(page.locator("video.mirror")).to_be_visible()
         expect(page.locator("#content h2")).to_contain_text("RX102", timeout=18000)
         expect(page.locator("video")).to_have_count(0)
@@ -287,3 +288,8 @@ if __name__ == "__main__":
         [sys.executable, "-B", str(Path(__file__).with_name("browser_feed.py"))],
         check=True,
     )
+    if os.getenv("RIHLA_TEST_ADMIN") == "1" and os.getenv("RIHLA_TEST_CLIPS") == "1":
+        subprocess.run(
+            [sys.executable, "-B", str(Path(__file__).with_name("browser_immersive.py"))],
+            check=True,
+        )

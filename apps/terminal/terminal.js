@@ -4,6 +4,7 @@ import { api } from "./network.js";
 import { renderMap } from "./map.js";
 import { playFilm } from "./film.js";
 import { openVideo } from "./scan.js";
+import { scene, watchPresence } from "./scene.js";
 import { watchFace } from "./welcome.js";
 
 const $ = (id) => document.getElementById(id);
@@ -57,7 +58,11 @@ let stopWelcome,
   hasOutfit = false,
   savedCode = "",
   expires;
-const bubble = document.querySelector(".dialogue");
+const robot = scene($("stage"));
+let voiceAccepted = false,
+  soundSuppressed = false;
+let welcomeTimeout, scanTimeout, listenTimeout, playback, utterance;
+const fixedLines = new Set(["greet", "scan"]);
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 function element(tag, text, style) {
@@ -69,32 +74,83 @@ function element(tag, text, style) {
 function show(id, text, warning = false) {
   const el = $(id);
   el.textContent = text || "";
+  if (id === "reply") $("scan").classList.remove("suggestScan");
   el.hidden = !text;
   el.classList.toggle("warning", warning);
 }
-function say(text) {
-  if (!audio || !state?.voice || !window.speechSynthesis || !text || listening) return;
-  speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = locale();
-  utterance.onstart = () => bubble.classList.add("speaking");
-  utterance.onend = utterance.onerror = () => bubble.classList.remove("speaking");
-  speechSynthesis.speak(utterance);
+function cancelVoice() {
+  if (playback) {
+    playback.onplaying = playback.onended = playback.onerror = null;
+    playback.pause();
+    playback = null;
+  }
+  utterance = null;
+  window.speechSynthesis?.cancel();
+  robot.speak(false);
+}
+function say(text, line) {
+  cancelVoice();
+  if (!audio || !state?.voice || !text || listening) return;
+  function synthesize() {
+    if (!window.speechSynthesis) return;
+    const item = new SpeechSynthesisUtterance(text);
+    utterance = item;
+    item.lang = locale();
+    item.onstart = () => {
+      if (utterance === item) robot.speak(true);
+    };
+    item.onend = item.onerror = () => {
+      if (utterance !== item) return;
+      robot.speak(false);
+      utterance = null;
+    };
+    speechSynthesis.speak(item);
+  }
+  const key = line + "-" + lang;
+  if (!fixedLines.has(line)) return synthesize();
+  const sound = new Audio("/voice/" + key + ".mp3");
+  playback = sound;
+  sound.onplaying = () => {
+    if (playback === sound) robot.speak(true);
+  };
+  sound.onended = () => {
+    if (playback === sound) {
+      playback = null;
+      robot.speak(false);
+    }
+  };
+  sound.onerror = () => {
+    if (playback === sound) {
+      playback = null;
+      robot.speak(false);
+      synthesize();
+    }
+  };
+  sound.play().catch(() => sound.onerror?.());
+}
+function setAudio(value) {
+  audio = !!(value && state?.voice);
+  $("sound").setAttribute("aria-pressed", audio);
+  const holder = $("sound").querySelector("i");
+  holder.replaceChildren();
+  icon(holder, audio ? "sound" : "muted");
 }
 function respond(message) {
   show("reply", message);
   say(message);
 }
 function stopSpeech() {
+  clearTimeout(listenTimeout);
   if (speech) {
     speech.onresult = speech.onend = speech.onerror = null;
     speech.abort();
   }
+  if (listening) robot.act("idle");
   speech = null;
   listening = false;
   $("mic").setAttribute("aria-pressed", "false");
-  window.speechSynthesis?.cancel();
-  bubble.classList.remove("speaking");
+  $("mic").querySelector("span").textContent = t("speak");
+  cancelVoice();
 }
 function notice(key, warning = false) {
   show("modalNotice", t(key), warning);
@@ -108,6 +164,13 @@ function action(text, run, style = "rowLink") {
   return el;
 }
 function dismiss() {
+  stopSpeech();
+  clearTimeout(scanTimeout);
+  if (modal.classList.contains("scanMode")) {
+    robot.act("idle");
+    $("stageSlot").append($("stage"));
+    modal.classList.remove("scanMode");
+  }
   dialogVersion++;
   stopCamera?.();
   stopCamera = null;
@@ -117,7 +180,6 @@ function dismiss() {
 }
 function dialog(key) {
   dismiss();
-  stopSpeech();
   $("title").textContent = t(key);
   modal.showModal();
 }
@@ -134,6 +196,7 @@ function interact() {
   clearTimeout(timeout);
   timeout = setTimeout(reset, 90000);
   $("ad").hidden = true;
+  $("end").hidden = false;
 }
 function session() {
   if (sid) return Promise.resolve(sid);
@@ -174,7 +237,7 @@ function clearPlan() {
   plan = null;
   $("guide").hidden = true;
   $("home").hidden = false;
-  for (const id of ["tour", "map", "steps", "stats", "code", "destination", "advice"])
+  for (const id of ["tour", "map", "steps", "stats", "code", "destination", "advice", "firstStep"])
     $(id).replaceChildren();
 }
 function reset() {
@@ -195,8 +258,11 @@ function reset() {
   sid = "";
   creating = null;
   choice = null;
-  audio = accessible = detour = coffee = false;
-  $("sound").setAttribute("aria-pressed", "false");
+  accessible = detour = coffee = voiceAccepted = soundSuppressed = false;
+  robot.act("idle");
+  setAudio(false);
+  $("tools").hidePopover?.();
+  window.scrollTo(0, 0);
   $("end").hidden = true;
   $("question").value = "";
   $("send").disabled = false;
@@ -219,9 +285,20 @@ function translate(next) {
     .querySelectorAll("[data-lang]")
     .forEach((el) => el.setAttribute("aria-pressed", el.dataset.lang === lang));
   document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = t(el.dataset.t)));
-  for (const id of ["mic", "access", "help", "close", "send", "question"]) {
+  for (const id of [
+    "mic",
+    "access",
+    "help",
+    "close",
+    "send",
+    "question",
+    "demo",
+    "sound",
+    "full",
+  ]) {
     const key = { mic: "speak", send: "ask", question: "ask" }[id] || id;
     $(id).setAttribute("aria-label", t(key));
+    if (["demo", "sound", "access", "full"].includes(id)) $(id).title = t(key);
   }
   $("terminal").textContent = t("kiosk") + " " + kiosk;
   const other = kiosk === "B01" ? "B02" : "B01";
@@ -248,6 +325,7 @@ function renderStatus() {
   $("sport").disabled = false;
   $("sport").hidden = !state.match;
   $("mic").hidden = $("sound").hidden = !state.voice;
+  $("tryWelcome").disabled = !!state.alert;
   $("services").disabled = !state.pois?.length;
   show("ad", !timeout && !sid && !modal.open && !state.present && !state.alert ? state.ad : "");
   const version = JSON.stringify([state.source, state.flights]);
@@ -286,18 +364,25 @@ async function update() {
     const prev = state;
     state = next;
     if (next.alert && next.alert !== prev?.alert) reset();
-    $("help").disabled = $("access").disabled = !!next.alert;
+    $("help").disabled =
+      $("access").disabled =
+      $("sound").disabled =
+      $("demo").disabled =
+        !!next.alert;
     $("normal").hidden = !!next.alert;
     $("alert").hidden = !next.alert;
     $("alertText").textContent = next.alert || "";
     if (next.alert) return;
-    if (!next.voice) {
+    if (!next.voice && (audio || listening)) {
       stopSpeech();
-      audio = false;
-      $("sound").setAttribute("aria-pressed", "false");
+      setAudio(false);
     }
-    if (stopCamera && (!next.vision || (prev?.scan && !next.scan))) dismiss();
-    // La présence brute du compteur de flux ne déclenche jamais la voix.
+    if (
+      (stopCamera || modal.classList.contains("scanMode")) &&
+      (!next.vision || (prev?.scan && !next.scan))
+    )
+      dismiss();
+    // Le signal de présence stabilisé est indépendant du compteur brut.
     if (stopWelcome && !next.attention) reset();
     if (!prev) show("error");
     const changed =
@@ -411,12 +496,22 @@ function renderGuide(preferred) {
       element("li", t(s.turn) + " · " + station(s.to) + " · " + mins(s.minutes)),
     ),
   );
+  const first = p.steps[0];
+  $("firstTurn").dataset.turn = first.turn;
+  $("firstStep").textContent =
+    t(first.turn) + " · " + station(first.to) + " · " + mins(first.minutes);
+  $("mobility").hidden = !accessible;
   $("filmTab").hidden = !p.video;
   $("seconds").textContent = p.video ? p.video.duration_s + " s" : "";
-  view(preferred || (p.video ? "film" : "map"));
+  view(
+    preferred ||
+      (p.video && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "film" : "map"),
+  );
 }
 async function navigate(target, pause = false, automatic = false) {
   const ticket = ++turn;
+  stopSpeech();
+  robot.act("idle");
   const priorGate = automatic && plan?.gate_id;
   const priorVideo = automatic && plan?.video?.url;
   const priorView = currentView;
@@ -424,9 +519,7 @@ async function navigate(target, pause = false, automatic = false) {
   clearPlan();
   show("error");
   show("reply");
-  if (!automatic) {
-    dismiss();
-  }
+  if (!automatic) dismiss();
   $("send").disabled = false;
   try {
     if (!state || state.alert) throw Error("status");
@@ -480,7 +573,8 @@ async function navigate(target, pause = false, automatic = false) {
     renderGuide(samePath ? (priorView === "film" ? "map" : priorView) : undefined);
     if (priorGate && priorGate !== p.gate_id) respond(t("gateChanged"));
     if (!automatic) {
-      $("destination").focus();
+      $("destination").focus({ preventScroll: true });
+      window.scrollTo(0, 0);
       say(
         [
           $("destination").textContent,
@@ -523,6 +617,9 @@ function assist(kind, message) {
 async function ask(text) {
   if (!text) return;
   const ticket = ++turn;
+  stopSpeech();
+  robot.act("think");
+  show("reply", t("waiting"));
   show("error");
   $("question").value = "";
   $("send").disabled = true;
@@ -530,6 +627,17 @@ async function ask(text) {
     const answer = await request("ask", { text, lang });
     if (ticket !== turn) return;
     if (answer.lang !== lang) translate(answer.lang);
+    robot.act("idle");
+    if (answer.accessible) {
+      accessible = true;
+      $("access").setAttribute("aria-pressed", "true");
+      renderStatus();
+    }
+    if (answer.intent === "scan_ticket") {
+      show("reply");
+      return inviteScan();
+    }
+    if (answer.intent === "step_free" && plan) return navigate(choice, coffee);
     if (answer.assist) {
       clearPlan();
       assist(answer.assist, answer.message);
@@ -538,20 +646,32 @@ async function ask(text) {
     if (answer.flight_code || answer.poi) {
       const pending = navigate(
         answer.poi ? { poi: answer.poi } : { flight_code: answer.flight_code },
+        !!answer.coffee,
       );
       const current = turn;
       await pending;
       if (turn !== current || !plan) return;
-      show("reply", answer.message);
+      if (answer.intent === "coffee_flight") {
+        show("reply", coffee ? t("PAUSE_SELECTED") : t("skipBreak"));
+      } else show("reply", answer.message);
     } else {
       if (answer.agent === "flight" || answer.intent === "already_here") {
         clearPlan();
         choice = null;
       }
-      respond(answer.message);
+      if (answer.intent === "flight" && state?.vision && state.scan) {
+        // Le numéro ou la destination suffisent. Une demande vague ne vaut
+        // jamais accord pour accéder à la caméra du lecteur.
+        respond(t("offerScan"));
+        $("scan").classList.add("suggestScan");
+      } else respond(answer.message);
     }
   } catch (e) {
-    if (ticket === turn) problem(e);
+    if (ticket === turn) {
+      robot.act("idle");
+      show("reply");
+      problem(e);
+    }
   } finally {
     if (ticket === turn) $("send").disabled = false;
   }
@@ -560,62 +680,93 @@ $("ask").onsubmit = (e) => {
   e.preventDefault();
   ask($("question").value.trim());
 };
-$("mic").onclick = () => {
+// Une écoute courte et volontaire. Pas de relance automatique ni d’enregistrement.
+function listen(confirmFlight = null) {
   if (listening) {
     stopSpeech();
     show("reply");
     return;
   }
-  if (!Recognition) {
-    respond(t("voiceUnavailable"));
+  const feedback = confirmFlight ? "modalNotice" : "reply";
+  if (!Recognition || !state?.voice) {
+    show(feedback, t("voiceUnavailable"));
     return;
   }
-  dialog("speak");
-  content.append(element("p", t("voiceNotice")));
-  action(
-    t("listen"),
-    () => {
-      dismiss();
-      try {
-        speech = new Recognition();
-        speech.lang = locale();
-        speech.interimResults = false;
-        speech.continuous = false;
-        speech.onresult = (e) => {
-          const question = e.results[0][0].transcript;
-          stopSpeech();
-          show("reply");
-          ask(question);
-        };
-        speech.onerror = speech.onend = () => {
-          stopSpeech();
-          show("reply", t("voiceUnavailable"));
-        };
-        speech.start();
-        listening = true;
-        $("mic").setAttribute("aria-pressed", "true");
-        show("reply", t("listening"));
-      } catch {
-        stopSpeech();
-        respond(t("voiceUnavailable"));
-      }
-    },
-    "major",
-  );
-};
-$("sound").onclick = () => {
-  if (!window.speechSynthesis) {
-    show("reply", t("voiceUnavailable"));
+  if (!voiceAccepted) {
+    dialog("speak");
+    content.append(element("p", t("voiceNotice")));
+    action(
+      t("listen"),
+      () => {
+        dismiss();
+        voiceAccepted = true;
+        if (!soundSuppressed) setAudio(true);
+        listen();
+      },
+      "major",
+    );
     return;
   }
-  audio = !audio;
   stopSpeech();
-  $("sound").setAttribute("aria-pressed", audio);
-  say(
-    plan
-      ? $("destination").textContent + ". " + $("advice").textContent
-      : $("reply").textContent || t("hello") + " " + t("subtitle"),
-  );
+  try {
+    const input = new Recognition();
+    speech = input;
+    input.lang = locale();
+    input.interimResults = false;
+    input.continuous = false;
+    const fail = () => {
+      if (speech !== input) return;
+      stopSpeech();
+      show(feedback, t("voiceUnavailable"));
+    };
+    input.onerror = input.onend = fail;
+    input.onresult = (e) => {
+      if (speech !== input) return;
+      const question = e.results[0][0].transcript.trim();
+      stopSpeech();
+      show(feedback);
+      if (!confirmFlight) {
+        if (question) ask(question);
+        return;
+      }
+      const response = question
+        .toLowerCase()
+        .replace(/[.!،؟?]+$/u, "")
+        .trim();
+      if (["oui", "yes", "نعم", "أجل", "إيه", "ايه", "confirm", "confirmer"].includes(response))
+        confirmFlight();
+      else if (["non", "no", "لا", "annuler", "cancel"].includes(response)) dismiss();
+      else show(feedback, t("repeatConfirm"));
+    };
+    listening = true;
+    robot.act("listen");
+    $("mic").setAttribute("aria-pressed", "true");
+    $("mic").querySelector("span").textContent = t("stop");
+    show(feedback, t("listening"));
+    listenTimeout = setTimeout(fail, 14000);
+    input.start();
+  } catch {
+    stopSpeech();
+    show(feedback, t("voiceUnavailable"));
+  }
+}
+$("mic").onclick = () => listen();
+$("sound").onclick = () => {
+  stopSpeech();
+  soundSuppressed = audio;
+  setAudio(!audio);
+  if (!audio) return;
+  if (plan)
+    say(
+      [$("destination").textContent, $("firstStep").textContent, $("advice").textContent].join(
+        ". ",
+      ),
+    );
+  else if ($("reply").textContent) say($("reply").textContent);
+  else {
+    robot.act("wave");
+    say(t("greet"), "greet");
+  }
 };
 $("help").onclick = () => assist();
 $("access").onclick = () => {
@@ -672,6 +823,7 @@ function option(id, key, checked = false) {
   return input;
 }
 function finishWelcome() {
+  clearTimeout(welcomeTimeout);
   stopWelcome?.();
   stopWelcome = null;
   $("welcomeCam").setAttribute("aria-pressed", "false");
@@ -688,14 +840,14 @@ $("welcomeCam").onclick = () => {
     return;
   }
   content.append(element("p", t("privacyCam")));
-  const speak = state.voice && window.speechSynthesis && option("camAudio", "voiceCam", true);
+  const speak = state.voice && option("camAudio", "voiceCam", true);
   const colors = option("camOutfit", "outfit");
   action(
     t("startCam"),
     () => {
       if (!state?.attention || state.alert) return dismiss();
       dismiss();
-      clearTimeout(timeout);
+      welcomeTimeout = setTimeout(reset, 30000);
       show("error");
       show("reply");
       $("ad").hidden = true;
@@ -718,10 +870,11 @@ $("welcomeCam").onclick = () => {
             return reset();
           interact();
           hasOutfit = outfit;
-          audio = !!(speak?.checked && state.voice);
-          $("sound").setAttribute("aria-pressed", audio);
+          setAudio(speak?.checked);
+          robot.act("wave");
           $("resume").classList.toggle("suggest", hint);
-          respond(t(hint ? "suggest" : "greet"));
+          show("reply", t(hint ? "suggest" : "greet"));
+          say(t(hint ? "suggest" : "greet"), hint ? null : "greet");
         },
         error: (err) => {
           reset();
@@ -846,8 +999,7 @@ $("resume").onclick = () => {
         savedCode = code;
         $("forget").hidden = false;
         expires = setTimeout(reset, remaining);
-        audio = !!(state?.voice && data.audio);
-        $("sound").setAttribute("aria-pressed", audio);
+        setAudio(data.audio);
         document.documentElement.classList.toggle("large", data.large);
       }
       $("end").hidden = false;
@@ -863,8 +1015,115 @@ $("resume").onclick = () => {
     }
   };
 };
+function scanner(key = "scanning") {
+  dialog(key);
+  modal.classList.add("scanMode");
+  modal.prepend($("stage"));
+  robot.act(key === "confirm" ? "idle" : "point");
+}
+function manualEntry() {
+  action(
+    t("manual"),
+    () => {
+      dismiss();
+      if (plan) clearPlan();
+      show("reply", t("flightHint"));
+      $("question").focus();
+    },
+    "minor",
+  );
+}
+function confirmTicket(code) {
+  const flight = byCode(code);
+  scanner("confirm");
+  if (!usable(flight)) {
+    notice("blocked", true);
+    manualEntry();
+    return;
+  }
+  const confirm = () => navigate({ flight_code: code, flight_id: flight.id });
+  const description = [code, t(flight.city), time(flight.boarding_at)].join(" · ");
+  content.append(element("h2", description));
+  action(t("yes"), confirm, "major");
+  action(t("no"), dismiss, "minor");
+  if (voiceAccepted && state.voice) action(t("speakConfirm"), () => listen(confirm), "minor");
+  say(t("confirm") + " " + description);
+}
+function scannerFailed(key = "cameraError") {
+  scanner();
+  notice(key, true);
+  action(t("retry"), inviteScan, "major");
+  manualEntry();
+}
+function startScanTimeout() {
+  scanTimeout = setTimeout(() => scannerFailed("scanExpired"), 30000);
+}
+function usbScan() {
+  const version = dialogVersion;
+  // Le lecteur USB dédié envoie une ligne puis Entrée. Ne jamais traiter la
+  // frappe hors de ce champ éphémère, ni réafficher le texte de la carte.
+  const line = element("input");
+  line.type = "password";
+  line.autocomplete = "off";
+  line.maxLength = 4096;
+  line.inputMode = "none";
+  line.setAttribute("aria-label", t("scan"));
+  line.addEventListener("keydown", async (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const code = line.value;
+    line.value = "";
+    if (!code || line.disabled) return;
+    line.disabled = true;
+    try {
+      const out = await request("vision/code", { code });
+      if (version !== dialogVersion) return;
+      if (out.flight_code) return confirmTicket(out.flight_code);
+      scannerFailed("blocked");
+    } catch (e) {
+      if (version !== dialogVersion) return;
+      if (e.status === 410) problem(e);
+      else scannerFailed();
+    }
+  });
+  content.append(line);
+  line.focus();
+  startScanTimeout();
+}
+async function inviteScan() {
+  if (!state?.vision || !state.scan || state.alert) return;
+  scanner();
+  if (!soundSuppressed) setAudio(true);
+  const version = dialogVersion;
+  const usb = new URLSearchParams(location.search).get("reader") === "usb";
+  const reader = element("div", undefined, "reader");
+  reader.append(icon(element("i"), "scan"), element("strong", t("ticket")));
+  content.append(reader, element("p", t(usb ? "usbPrivacy" : "cameraPrivacy")));
+  if (usb) {
+    say(t("scanning"), "scan");
+    usbScan();
+    manualEntry();
+    return;
+  }
+  action(t("start"), () => video(null), "major");
+  manualEntry();
+  passLink();
+  // Une borne dont la caméra est déjà autorisée évite l'écran de confirmation.
+  try {
+    const permission = await navigator.permissions.query({ name: "camera" });
+    if (permission.state === "granted" && version === dialogVersion) return video(null);
+  } catch {
+    /* Le bouton d’activation explicite reste disponible. */
+  }
+  if (version === dialogVersion) say(t("scanning"), "scan");
+}
 async function video(clip) {
-  dialog(clip || "scan");
+  if (clip) dialog(clip);
+  else {
+    scanner();
+    say(t("scanning"), "scan");
+    startScanTimeout();
+  }
   const version = dialogVersion;
   try {
     const id = await session();
@@ -873,19 +1132,13 @@ async function video(clip) {
       clip,
       sid: id,
       holder: content,
-      notice,
-      settings: () => state,
-      onRead: (code) => {
-        const flight = byCode(code);
-        dialog("confirm");
-        if (!usable(flight)) {
-          notice("blocked", true);
-          return;
-        }
-        content.append(element("h2", code + " · " + t(flight.city)));
-        action(t("yes"), () => navigate({ flight_code: code, flight_id: flight.id }), "major");
-        action(t("no"), dismiss, "minor");
+      notice: (key, warning) => {
+        if (version !== dialogVersion) return;
+        if (!clip && warning) scannerFailed(key);
+        else notice(key, warning);
       },
+      settings: () => state,
+      onRead: confirmTicket,
       onExpired: () => problem({ status: 410 }),
       onBusy: () => {
         if (kiosk === "B01" && byCode("RX101"))
@@ -900,6 +1153,10 @@ async function video(clip) {
           );
       },
     });
+    if (!clip) {
+      content.append(element("p", t("cameraPrivacy")));
+      manualEntry();
+    }
   } catch (e) {
     if (version === dialogVersion) problem(e, "cameraError");
   }
@@ -911,12 +1168,7 @@ function passLink() {
   link.rel = "noopener noreferrer";
   content.append(link);
 }
-$("scan").onclick = () => {
-  dialog("scan");
-  content.append(element("p", t("cameraPrivacy")));
-  action(t("start"), () => video(null), "major");
-  passLink();
-};
+$("scan").onclick = inviteScan;
 $("clips").onclick = () => {
   dialog("clips");
   for (const n of ["01", "02", "03"]) {
@@ -926,13 +1178,9 @@ $("clips").onclick = () => {
 };
 $("end").onclick = reset;
 $("back").onclick = () => {
-  turn++;
-  $("send").disabled = false;
-  choice = null;
-  coffee = detour = false;
-  clearPlan();
-  show("reply");
-  renderStatus();
+  const previous = lang;
+  reset();
+  translate(previous);
 };
 $("coffee").onclick = () => navigate(choice, !coffee);
 $("planTab").onclick = () => view("map");
@@ -953,6 +1201,13 @@ document.addEventListener("visibilitychange", () => {
 });
 // Le tactile et le clavier gardent la priorité sur un accueil en attente.
 function manual(e) {
+  if (
+    e.target.closest?.("footer") &&
+    !sid &&
+    !modal.open &&
+    !e.target.closest?.("#clips,#welcomeCam")
+  )
+    return;
   if (stopWelcome && !e.target.closest?.("#welcomeCam")) {
     finishWelcome();
     if (sid) api("vision/reset", { session_id: sid }).catch(() => {});
@@ -962,5 +1217,46 @@ function manual(e) {
 document.addEventListener("click", manual, true);
 document.addEventListener("keydown", manual);
 $("clips").disabled = $("scan").disabled = $("services").disabled = true;
+setAudio(false);
 translate(lang);
-update();
+function welcome() {
+  if (
+    !state ||
+    state.alert ||
+    document.hidden ||
+    modal.open ||
+    plan ||
+    sid ||
+    stopWelcome ||
+    listening ||
+    $("question").value
+  )
+    return;
+  interact();
+  robot.act("wave");
+  if (!soundSuppressed) setAudio(true);
+  say(t("greet"), "greet");
+}
+$("tryWelcome").onclick = () => {
+  const previous = lang;
+  reset();
+  translate(previous);
+  welcome();
+};
+$("tools").addEventListener("click", () => $("tools").hidePopover());
+$("full").hidden = !document.fullscreenEnabled;
+$("full").onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    $("full").hidden = true;
+  }
+};
+document.addEventListener("fullscreenchange", () => {
+  const title = t(document.fullscreenElement ? "exitFull" : "full");
+  $("full").setAttribute("aria-label", title);
+  $("full").title = title;
+});
+update().then(() => watchPresence(kiosk, welcome, reset));
+robot.act("wave");

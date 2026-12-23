@@ -36,13 +36,18 @@ class Engine:
             raise ValueError("Seuil invalide")
         self.role, self.threshold = role, threshold
         self.lock = Lock()
-        self.detector = Motion()
-        if model == "yolo":
-            try:
-                self.detector = Yolo()
-            except (cv.error, ValueError, OSError):
-                pass
+        # Ne charger le réseau qu'à la première demande de comptage.
+        self._detector = None if model == "yolo" else Motion()
         self.reset()
+
+    @property
+    def detector(self):
+        if self._detector is None:
+            try:
+                self._detector = Yolo()
+            except (cv.error, ValueError, OSError):
+                self._detector = Motion()
+        return self._detector
 
     @property
     def model(self):
@@ -50,8 +55,8 @@ class Engine:
 
     def reset(self):
         with self.lock:
-            if self.model == "motion":
-                self.detector = Motion()
+            if isinstance(self._detector, Motion):
+                self._detector = Motion()
             self.line = Line()
             self.next_ocr = 0
             self.streak = 0
@@ -67,6 +72,20 @@ class Engine:
             raise ValueError("Image BGR invalide")
         with self.lock:
             now = monotonic()
+            if scan is True and self.role == "kiosk":
+                # Les images du billet ne participent ni au comptage ni à la
+                # calibration de la scène. Rompre aussi le suivi précédent.
+                self.line = Line()
+                self.streak = 0
+                gray = cv.cvtColor(frame_bgr, cv.COLOR_BGR2GRAY)
+                enable_ocr = now >= self.next_ocr
+                if enable_ocr:
+                    self.next_ocr = now + 1
+                code, _ = read_ticket(gray, ocr=enable_ocr)
+                return {
+                    "present": False, "busy": False, "count": 0, "entries": 0,
+                    "exits": 0, "flight_code": code, "model": "ticket",
+                }
             if now - self.last > 2.5:
                 self.line = Line()
                 self.streak = 0
@@ -76,21 +95,14 @@ class Engine:
             except (cv.error, ValueError, RuntimeError):
                 if self.model != "yolo":
                     raise
-                self.detector = Motion()
+                self._detector = Motion()
                 centers, count = self.detector.detect(frame_bgr)
             entries, exits = self.line.update(centers)
             if self.role == "kiosk" and self.model == "motion":
                 count = len(centers)
             self.streak = self.streak + 1 if count else 0
-            code = None
-            if scan is True and self.role == "kiosk":
-                gray = cv.cvtColor(frame_bgr, cv.COLOR_BGR2GRAY)
-                enable_ocr = now >= self.next_ocr
-                if enable_ocr:
-                    self.next_ocr = now + 1
-                code, _ = read_ticket(gray, ocr=enable_ocr)
             return {
                 "present": self.streak >= 2, "busy": self.role == "corridor" and count >= self.threshold,
                 "count": count, "entries": entries, "exits": exits,
-                "flight_code": code, "model": self.model,
+                "flight_code": None, "model": self.model,
             }

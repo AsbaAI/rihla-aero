@@ -1,5 +1,7 @@
 # Vision locale sur la borne
 
+> **Accueil 3D en développement** · Voir [la configuration actuelle](borne-immersive.md) pour le réveil par capteur, le scan et la voix. Le test de frontalité décrit ci-dessous reste disponible dans le menu **…**.
+
 > La [démo vidéo](demo.md) couvre les 48 films. Le [guide de la version 0.4](accueil.md) précise les règles d’accueil et de reprise entre deux PC.
 
 Le compteur mesure l’occupation et les passages. Le [déclenchement du salut](accueil.md) utilise un autre flux du navigateur et YuNet. Les deux images positives du compteur ne suffisent pas à faire parler l’avatar.

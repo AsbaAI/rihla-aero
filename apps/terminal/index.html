@@ -3,37 +3,33 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f6f7f2" />
+    <meta name="theme-color" content="#fcf9f3" />
     <title>Rihla · Casablanca</title>
+    <link href="/emblem.svg" rel="icon" type="image/svg+xml" />
     <link href="/terminal.css" rel="stylesheet" />
     <script type="module" src="/terminal.js"></script>
   </head>
   <body>
     <header>
       <div class="brand" lang="fr" dir="ltr">
-        <svg viewBox="0 0 44 44" aria-hidden="true">
-          <rect width="44" height="44" rx="14" fill="#063f48" />
-          <path
-            d="M8 24h8c7 0 8-8 8-12m-7 6 7-8 8 7M11 32q7-6 13-4t10 0"
-            fill="none"
-            stroke="#93ead0"
-            stroke-width="3.5"
-            stroke-linejoin="round"
-            stroke-linecap="round"
-          />
-        </svg>
-        Rihla
+        <img src="/emblem.svg" alt="" />
+        <strong>Rihla</strong><span lang="ar" dir="rtl">رحلة</span>
       </div>
-      <div class="place"><b>Casablanca</b><span id="terminal"></span></div>
-      <div class="languages" role="group" aria-label="Language">
+      <nav class="languages" aria-label="Language">
         <button lang="fr" data-lang="fr">Français</button>
         <button lang="en" data-lang="en">English</button>
         <button lang="ar" data-lang="ar">العربية</button>
+      </nav>
+      <div class="utilities">
+        <button id="sound" class="round" aria-pressed="false"><i data-i="sound"></i></button>
+        <button id="access" class="round">
+          <i data-i="access"></i>
+        </button>
+        <button id="help" class="minor"><i data-i="headset"></i><span data-t="help"></span></button>
+        <button id="end" class="major" hidden>
+          <i data-i="close"></i><span data-t="end"></span>
+        </button>
       </div>
-      <button id="access" class="minor">
-        <i data-i="access"></i><span data-t="access"></span>
-      </button>
-      <button id="help" class="major"><i data-i="headset"></i><span data-t="help"></span></button>
     </header>
     <main>
       <section id="alert" hidden role="alert">
@@ -46,28 +42,15 @@
       </section>
       <p id="error" role="alert" hidden></p>
       <div id="normal">
-        <div id="home" class="split">
-          <section class="hero">
-            <div class="greeting">
-              <div class="overline"><span class="dot"></span><span data-t="welcome"></span></div>
-              <h1 data-t="hello"></h1>
-              <p data-t="subtitle"></p>
+        <div id="home">
+          <div id="stageSlot">
+            <div id="stage" aria-hidden="true">
+              <div class="niche"></div>
+              <img class="fallback" src="/tour/avatar.svg" alt="" />
+              <canvas id="robot"></canvas>
+              <div class="platform"></div>
             </div>
-            <button id="scan" class="major">
-              <i data-i="scan"></i><span data-t="scan"></span><i data-i="go"></i>
-            </button>
-          </section>
-          <section class="board">
-            <div class="boardHead">
-              <h2><i data-i="flight"></i><span data-t="depart"></span></h2>
-              <bdi id="time"></bdi>
-            </div>
-            <p class="hint" data-t="pick"></p>
-            <div id="flights"></div>
-            <button id="services" class="minor">
-              <i data-i="map"></i><span data-t="services"></span><i data-i="go"></i>
-            </button>
-          </section>
+          </div>
         </div>
         <section id="guide" class="split" hidden>
           <div class="summary">
@@ -77,6 +60,8 @@
               ><bdi id="code"></bdi>
             </div>
             <h1 id="destination" tabindex="-1"></h1>
+            <div id="firstTurn"><i data-i="direction"></i><strong id="firstStep"></strong></div>
+            <p id="mobility" data-t="accessible" hidden></p>
             <dl id="stats"></dl>
             <p id="advice"></p>
             <div class="row">
@@ -101,17 +86,39 @@
             <ol id="steps"></ol>
           </div>
         </section>
-        <div class="dialogue">
-          <img src="/tour/avatar.svg" alt="" class="companion" />
+        <section class="dialogue">
+          <div class="welcome">
+            <h1>
+              <span data-t="hello"></span><br /><span data-t="intro"></span> <em data-t="name"></em
+              ><svg class="sparkle" viewBox="0 0 60 60" aria-hidden="true">
+                <path
+                  d="M22 8C24 27 25 28 43 31 25 34 24 36 22 54 20 36 18 34 1 31 18 28 20 27 22 8M45 0Q46 13 57 14Q46 16 45 28Q44 16 33 14Q44 13 45 0"
+                />
+              </svg>
+            </h1>
+            <p data-t="subtitle"></p>
+          </div>
           <div id="attentionPanel" hidden>
             <span id="attentionState"></span>
             <progress id="hold" max="4000" value="0" aria-label="4 s"></progress>
           </div>
           <p id="reply" role="status" aria-live="polite" hidden></p>
-          <form id="ask" autocomplete="off">
-            <button type="button" id="mic" class="minor">
-              <i data-i="mic"></i><span data-t="speak"></span>
+          <button type="button" id="mic" class="major" aria-pressed="false">
+            <i data-i="mic"></i><span data-t="speak"></span>
+            <span class="waveform" aria-hidden="true"
+              ><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b
+            ></span>
+          </button>
+          <div class="quick">
+            <button id="scan" class="minor">
+              <i data-i="scan"></i><span data-t="scan"></span>
             </button>
+            <button id="services" class="minor">
+              <i data-i="map"></i><span data-t="services"></span>
+            </button>
+          </div>
+          <form id="ask" autocomplete="off">
+            <i data-i="keyboard"></i>
             <input
               id="question"
               maxlength="180"
@@ -120,46 +127,56 @@
               spellcheck="false"
               dir="auto"
             />
-            <button type="submit" id="send" class="major"><i data-i="go"></i></button>
+            <button type="submit" id="send"><i data-i="go"></i></button>
           </form>
-        </div>
-        <div class="tools">
-          <button id="welcomeCam" class="plain" aria-pressed="false" disabled>
-            <i data-i="scan"></i><span data-t="welcomeCam"></span>
-          </button>
-          <button id="forget" class="plain" hidden>
-            <i data-i="close"></i><span data-t="forget"></span>
-          </button>
-          <button id="clips" class="plain">
-            <i data-i="play"></i><span data-t="clips"></span>
-          </button>
-          <button id="resume" class="plain">
-            <i data-i="link"></i><span data-t="resume"></span>
-          </button>
-          <button id="sport" class="plain" hidden>
-            <i data-i="sport"></i><span data-t="sport"></span>
-          </button>
-          <button id="sound" class="plain" aria-pressed="false">
-            <i data-i="sound"></i><span data-t="sound"></span>
-          </button>
-          <button id="end" class="plain" hidden>
-            <i data-i="close"></i><span data-t="end"></span>
-          </button>
-        </div>
+          <div class="sessionLinks">
+            <button id="resume" class="plain">
+              <i data-i="link"></i><span data-t="resume"></span>
+            </button>
+            <button id="forget" class="plain" hidden>
+              <i data-i="close"></i><span data-t="forget"></span>
+            </button>
+            <button id="sport" class="plain" hidden>
+              <i data-i="sport"></i><span data-t="sport"></span>
+            </button>
+          </div>
+        </section>
+        <section class="board">
+          <div class="boardHead">
+            <h2><i data-i="flight"></i><span data-t="depart"></span></h2>
+            <p class="hint" data-t="pick"></p>
+          </div>
+          <div id="flights"></div>
+        </section>
         <p id="ad" hidden></p>
       </div>
     </main>
     <footer>
-      <span id="source"></span><span id="flow"></span><a id="other"></a
-      ><a href="/budget/" data-t="budget"></a>
+      <div class="place"><i data-i="pin"></i><b>Casablanca</b><span id="terminal"></span></div>
+      <span id="source"></span><span id="flow" hidden></span>
+      <bdi id="time"></bdi>
+      <button id="full" class="plain"><i data-i="full"></i></button>
+      <button id="demo" class="plain" popovertarget="tools"><i data-i="more"></i></button>
+      <div class="tools" id="tools" popover>
+        <button id="tryWelcome" class="plain">
+          <i data-i="play"></i><span data-t="tryWelcome"></span>
+        </button>
+        <button id="welcomeCam" class="plain" aria-pressed="false" disabled>
+          <i data-i="scan"></i><span data-t="welcomeCam"></span>
+        </button>
+        <button id="clips" class="plain"><i data-i="play"></i><span data-t="clips"></span></button>
+        <a id="other"></a><a href="/budget/" data-t="budget"></a>
+      </div>
     </footer>
     <dialog id="modal" aria-labelledby="title">
-      <div class="boardHead">
-        <h2 id="title"></h2>
-        <button id="close" class="minor"><i data-i="close"></i></button>
+      <div class="modalBody">
+        <div class="boardHead">
+          <h2 id="title"></h2>
+          <button id="close" class="minor"><i data-i="close"></i></button>
+        </div>
+        <div id="content"></div>
+        <p id="modalNotice" role="status" hidden></p>
       </div>
-      <div id="content"></div>
-      <p id="modalNotice" role="status" hidden></p>
     </dialog>
   </body>
 </html>

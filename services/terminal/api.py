@@ -32,6 +32,7 @@ from .schemas import (
     Session,
     Settings,
     Source,
+    TicketCode,
     Transfer,
 )
 
@@ -55,9 +56,12 @@ def _unavailable():
 
 
 def feed():
-    if not os.environ.get("RIHLA_FIDS_URL"):
+    url = os.environ.get("RIHLA_FIDS_URL")
+    if not url:
         return "simulation", DEMO
     with _feed_lock:
+        if _cache.get("url", url) != url:
+            _cache.clear()
         now = datetime.now(UTC)
         if _cache.get("until", 0) > time.monotonic():
             data = _cache.get("data")
@@ -71,11 +75,36 @@ def feed():
                 return "fids", {**data, "clock": now.isoformat()}
         try:
             data = load_dataset(DEMO)
+            previous = _cache.get("accepted")
+            if previous and _older_or_conflicting(data, previous):
+                raise FeedError
         except FeedError:
-            _cache.update(until=time.monotonic() + 3, data=None)
+            # Conserver le dernier repère valide, même après une panne.
+            _cache.update(url=url, until=time.monotonic() + 3, data=None)
             return _unavailable()
-        _cache.update(until=time.monotonic() + 5, data=data)
+        _cache.update(url=url, until=time.monotonic() + 5, data=data, accepted=data)
         return "fids", data
+
+
+def _older_or_conflicting(data, previous):
+    stamp = datetime.fromisoformat(data["feed_as_of"])
+    last_stamp = datetime.fromisoformat(previous["feed_as_of"])
+    if stamp < last_stamp:
+        return True
+    # Une révision explicite et une révision déduite de l'heure ne se
+    # comparent pas. Un flux versionné doit continuer à fournir sa révision.
+    revision = data["feed_revision"]
+    last_revision = previous["feed_revision"]
+    if last_revision is not None:
+        if revision is None or revision < last_revision:
+            return True
+        same_version = revision == last_revision
+    else:
+        same_version = stamp == last_stamp
+    if not same_version or data["flights"] == previous["flights"]:
+        return False
+    # Le tri du tableau n'affecte pas le contenu des départs.
+    return {f["id"]: f for f in data["flights"]} != {f["id"]: f for f in previous["flights"]}
 
 
 def admin(authorization: str | None = Header(None)):
@@ -224,16 +253,19 @@ def ask(req: Ask):
     context = {
         "kiosk": "kiosk." + s.kiosk.lower(),
         "match": c.match.model_dump() if c.match else None,
+        "selected_poi": previous_poi,
+        "scan": c.vision and c.scan,
     }
     # Traiter les alertes humaines sans attendre la source des vols.
     selected = previous[0]
     result = answer(req.text, req.lang, {**DEMO, **context, "flights": []}, selected)
-    if result["agent"] not in {"assistance", "welcome"}:
+    if result["agent"] not in {"assistance", "welcome", "scanner"}:
         _, data = feed()
         if selected and not any(
             (f["code"], f["id"]) == previous for f in data["flights"]
         ):
             selected = None
+            context["lost_flight"] = True
         result = answer(req.text, req.lang, {**data, **context}, selected, c.llm)
     with lab.lock:
         running()
@@ -293,6 +325,22 @@ def reset(req: Session):
     with lab.lock:
         lab.get(req.session_id).reset()
         return {"ok": True}
+
+
+@router.post("/vision/code")
+def scan_code(req: TicketCode) -> dict[str, str | None]:
+    """Lire un code du lecteur 2D. Seul le choix confirmé sur /route engage le guidage."""
+    from services.vision.ticket import extract_code
+
+    with lab.lock:
+        running()
+        lab.get(req.session_id, touch=False)
+        if not lab.settings.vision or not lab.settings.scan:
+            raise HTTPException(409, "DISABLED")
+        candidate = extract_code(req.code)
+        if candidate:
+            lab.count("ticket_candidates")
+        return {"flight_code": candidate}
 
 
 def _attention(s, sid, epoch, raw, outfit):
@@ -384,7 +432,7 @@ def _analyse(sid, role, scan, raw, attention=False, outfit=False):
             lab.observe(result, "browser")
             if result["flight_code"]:
                 lab.count("ticket_candidates")
-            if cfg.model != engine.model:
+            if not scan and cfg.model != engine.model:
                 lab.count("fallback_frames")
             return result
     finally:

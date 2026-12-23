@@ -25,4 +25,4 @@ if __name__ == "__main__":
         cv2.setNumThreads(2)
         lab.configure(lab.settings.model_copy(update={"model": "yolo"}))
         print("Vision • YOLO ONNX via OpenCV DNN", flush=True)
-    uvicorn.run(app, host="127.0.0.1", port=8765, access_log=False)
+    uvicorn.run(app, host="127.0.0.1", port=8765, access_log=False, timeout_graceful_shutdown=2)

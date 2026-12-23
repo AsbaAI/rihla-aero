@@ -183,6 +183,41 @@ class Terminal(unittest.TestCase):
         self.post("end", session_id=self.sid)
         self.assertEqual(send(b.getvalue()).status_code, 410)
 
+    def test_usb_reader_returns_only_a_candidate(self):
+        record = "M1" + "TEST/SPECIMEN".ljust(20) + "EABC1234CMNCDGRX 00102" + "001Y001A00001100"
+        before = lab.sessions[self.sid].last
+        for code, expected in (
+            ("rx 00101", "RX101"),
+            (record, "RX102"),
+            (record.replace("M1", "M2"), None),
+            ("VOL: RX102", None),  # texte qui serait reconnu en mode OCR
+            ("X" * 4096, None),
+        ):
+            with self.subTest(expected=expected):
+                result = self.post("vision/code", session_id=self.sid, code=code)
+                self.assertEqual(result, {"flight_code": expected})
+        session = lab.sessions[self.sid]
+        self.assertEqual(session.last, before)
+        self.assertIsNone(session.flight_code)
+        self.assertFalse(session.engines)
+        self.assertNotIn("SPECIMEN", str(lab.snapshot()))
+        self.post("transfer", 409, session_id=self.sid)
+        self.assertEqual(self.route(flight_code="RX102")["payload"]["gate_id"], "gate.A01")
+
+    def test_usb_reader_respects_input_and_session_controls(self):
+        for code in ("", 123, "RX102".ljust(4097)):
+            result = self.post("vision/code", 422, session_id=self.sid, code=code)
+            self.assertEqual(result, {"detail": "INVALID_INPUT"})
+        self.post("vision/code", 422, session_id=self.sid, code="RX102", ocr=True)
+        self.settings(scan=False)
+        self.post("vision/code", 409, session_id=self.sid, code="RX102")
+        self.settings(scan=True, vision=False)
+        self.post("vision/code", 409, session_id=self.sid, code="RX102")
+        self.settings(vision=True, alert="paused")
+        self.post("vision/code", 409, session_id=self.sid, code="RX102")
+        self.settings(alert="off")
+        self.post("vision/code", 410, session_id=self.sid, code="RX102")
+
     def test_closed_feed(self):
         with patch(
             "services.terminal.api.feed", return_value=("unavailable", {**DEMO, "flights": []})
@@ -213,6 +248,85 @@ class Terminal(unittest.TestCase):
             result = self.post("route", session_id=self.sid, poi=obj["poi"])
             self.assertNotIn("boarding_at", result["payload"])
         self.post("transfer", 409, session_id=self.sid)
+
+    def test_explicit_step_free_flight_and_gate(self):
+        for text, lang, destination in (
+            ("Je veux rejoindre le vol RX101 sans escaliers.", "fr", "RX101"),
+            ("I need to get to RX101 without stairs", "en", "RX101"),
+            ("أريد الوصول إلى الرحلة RX101 بدون سلالم", "ar", "RX101"),
+            ("Comment aller à la porte A03 sans marches ?", "fr", "gate.A03"),
+            ("How do I get to gate A03 without stairs?", "en", "gate.A03"),
+            ("عافاك فين كاينا البوابة A03 بلا الدروج؟", "ar", "gate.A03"),
+        ):
+            with self.subTest(text=text):
+                sid = self.post("session", kiosk="B01")["session_id"]
+                msg = self.post("ask", session_id=sid, text=text)
+                self.assertTrue(msg["accessible"])
+                self.assertEqual(msg["lang"], lang)
+                self.assertEqual(msg["flight_code"] or msg["poi"], destination)
+                target = {key: msg[key] for key in ("flight_code", "poi", "accessible")}
+                guide = self.post("route", session_id=sid, **target)["payload"]
+                self.assertEqual(guide["duration_min"], 36)
+                self.assertTrue(all(step["step_free"] for step in guide["steps"]))
+                self.post("end", session_id=sid)
+
+    def test_step_free_followup_and_explicit_reset(self):
+        def ask(text):
+            return self.post("ask", session_id=self.sid, text=text)
+
+        msg = ask("Trajet sans marches")
+        self.assertEqual(msg["intent"], "step_free")
+        self.assertTrue(self.route(accessible=msg["accessible"])["payload"]["accessible"])
+        self.assertFalse(self.route(accessible=False)["payload"]["accessible"])
+        msg = ask("Sans escaliers")
+        self.assertEqual(msg["flight_code"], "RX101")
+        self.assertTrue(self.route(accessible=msg["accessible"])["payload"]["accessible"])
+        self.assertIsNone(ask("Mon vol vers Madrid sans escalier")["flight_code"])
+        self.post("route", session_id=self.sid, poi="gate.B04")
+        self.assertEqual(ask("Step-free please")["poi"], "gate.B04")
+        self.assertEqual(ask("Je veux un fauteuil roulant")["assist"], "staff")
+
+    def test_coffee_uses_flight_margin(self):
+        for code, text, expected in (
+            ("RX102", "Puis-je prendre un café avant l’embarquement ?", "TIGHT"),
+            ("RX102", "Can I grab a coffee before boarding?", "TIGHT"),
+            ("RX101", "واش نقدر نشرب قهوة قبل الصعود؟", "PAUSE_SELECTED"),
+        ):
+            with self.subTest(text=text):
+                self.route(flight_code=code)
+                msg = self.post("ask", session_id=self.sid, text=text)
+                self.assertEqual(msg["intent"], "coffee_flight")
+                self.assertIsNone(msg["poi"])
+                self.assertEqual(msg["flight_code"], code)
+                guide = self.route(flight_code=msg["flight_code"], coffee=msg["coffee"])["payload"]
+                self.assertEqual(guide["advice"], expected)
+                self.assertIn("margin_min", guide)
+                self.assertEqual("poi.cafe" in guide["node_ids"], expected == "PAUSE_SELECTED")
+        msg = self.post("ask", session_id=self.sid, text="Un café avant le vol RX999 ?")
+        self.assertEqual(msg["intent"], "unknown")
+        self.assertIsNone(msg["poi"])
+        self.assertIsNone(msg["flight_code"])
+        self.assertEqual(self.post("ask", session_id=self.sid, text="Café")["poi"], "poi.cafe")
+
+    def test_baggage_claim_does_not_report_a_loss(self):
+        for text in ("Où récupérer mes bagages ?", "Where is baggage claim?", "أين أستلم أمتعتي؟"):
+            msg = self.post("ask", session_id=self.sid, text=text)
+            self.assertEqual(msg["intent"], "baggage_claim", text)
+            self.assertIsNone(msg["poi"])
+
+    def test_scan_request_keeps_confirmation_voluntary(self):
+        for text in ("Je veux scanner mon billet", "Je veux scanner", "Scan my boarding pass",
+                     "أريد مسح بطاقة الصعود", "بغيت نسكاني التذكرة"):
+            msg = self.post("ask", session_id=self.sid, text=text)
+            self.assertEqual(msg["intent"], "scan_ticket", text)
+            self.assertIsNone(msg["poi"])
+            self.assertIsNone(msg["flight_code"])
+            self.assertFalse(lab.sessions[self.sid].engines)
+        for text in ("Je ne veux pas scanner mon billet", "Mon enfant a disparu, je veux scanner mon billet"):
+            self.assertNotEqual(self.post("ask", session_id=self.sid, text=text)["intent"], "scan_ticket")
+        self.settings(scan=False)
+        self.assertEqual(self.post("ask", session_id=self.sid, text="Scan my ticket")["intent"],
+                         "scan_unavailable")
 
     def test_ask_clears_outdated_selection(self):
         for q in (
@@ -305,6 +419,43 @@ class Terminal(unittest.TestCase):
             for stamp in (state["clock"], route["as_of"]):
                 self.assertLessEqual(before, datetime.fromisoformat(stamp))
                 self.assertLessEqual(datetime.fromisoformat(stamp), after)
+
+    @patch.dict(os.environ, RIHLA_FIDS_URL="https://example.invalid/departures")
+    @patch("services.agents.feed.request_json")
+    def test_feed_cannot_undo_cancellation_with_an_older_snapshot(self, request_json):
+        now = datetime.now(timezone.utc)
+        flight = {**DEMO["flights"][0], "boarding_at": (now + timedelta(hours=1)).isoformat()}
+
+        def refresh(offset, revision=None, state="PLANNED"):
+            snapshot = {
+                "as_of": (now + timedelta(seconds=offset)).isoformat(),
+                "flights": [{**flight, "state": state}],
+            }
+            if revision is not None:
+                snapshot["revision"] = revision
+            request_json.return_value = snapshot
+            _cache["until"] = 0
+            return self.route()
+
+        self.assertEqual(refresh(-6, 11, "CANCELLED")["payload"]["reason"], "CANCELLED")
+        for offset, revision in ((-5, 10), (-4, None), (-3, 11), (-7, 12)):
+            with self.subTest(offset=offset, revision=revision):
+                result = refresh(offset, revision)
+                self.assertEqual(result["decision"], "BLOCK")
+                self.assertEqual(result["payload"]["reason"], "SOURCE_UNAVAILABLE")
+        self.assertEqual(refresh(-2, 11, "CANCELLED")["payload"]["reason"], "CANCELLED")
+        self.assertEqual(refresh(-1, 12)["decision"], "GUIDE")
+
+    @patch.dict(os.environ, RIHLA_FIDS_URL="https://example.invalid/departures")
+    @patch("services.agents.feed.request_json")
+    def test_unversioned_feed_uses_snapshot_time(self, request_json):
+        now = datetime.now(timezone.utc)
+        current = {**DEMO["flights"][0], "boarding_at": (now + timedelta(hours=1)).isoformat()}
+        request_json.return_value = {"as_of": now.isoformat(), "flights": [current]}
+        self.assertEqual(self.route()["decision"], "GUIDE")
+        _cache["until"] = 0
+        request_json.return_value["as_of"] = (now - timedelta(seconds=1)).isoformat()
+        self.assertEqual(self.route()["decision"], "BLOCK")
 
     def test_transfer_expiring_during_resume(self):
         self.route()

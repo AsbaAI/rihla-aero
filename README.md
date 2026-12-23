@@ -1,8 +1,14 @@
-# RIHLA Aéro · 0.4.0
+# RIHLA Aéro · 0.5.0-dev
 
 Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa destination, présente un billet fictif ou pose une question. Rihla calcule le trajet, explique la marge avant l’embarquement et ouvre un film local de 8 secondes. Le plan et la visite 3D restent accessibles.
 
 **Ce laboratoire utilise un terminal fictif.** Les vols, portes, manœuvres et durées servent à la démonstration. Aucun service d’urgence ni système d’exploitation aéroportuaire réel n’est relié par défaut. Ne pas utiliser ces indications pour un déplacement sur site.
+
+## Essayer le nouvel accueil
+
+Lancer `python3.12 demarrer.py --demo` ou `py -3.12 demarrer.py --demo` sous Windows. Ouvrir [la borne B01](http://127.0.0.1:8765/). Dans le menu **…** en bas de l’écran, choisir **Simuler une arrivée** pour entendre Rihla et voir le salut. La touche d’agrandissement voisine ouvre le plein écran. Une source de présence configurée peut déclencher automatiquement le même accueil.
+
+Demander « Je veux scanner mon billet » ou saisir « RX101 sans escaliers ». Le lecteur demande confirmation du vol avant le guidage. [Configuration de la borne immersive, lecteur USB et recette](docs/borne-immersive.md).
 
 ## Démo avec OpenCV et YOLO11n
 
@@ -14,7 +20,7 @@ Ouvrir [B01](http://127.0.0.1:8765/), demander **« Comment aller à la zone 1 ?
 
 ## Accueil et reprise sur deux PC
 
-Activer **Accueil caméra** pour un essai volontaire. Après quatre secondes de face, l’avatar demande « Bonjour, comment puis-je vous aider ? ». Demander RX101, puis **Continuer sur une autre borne**. Le code court reste le choix par défaut. L’option de 12 h ajoute le son, l’affichage et, sur accord distinct, deux couleurs de la tenue. Un indice de tenue peut proposer la reprise. Seul le code l’ouvre.
+Dans le menu **…**, activer **Accueil caméra** pour tester séparément la frontalité avec YuNet. Après quatre secondes de face, l’avatar demande « Bonjour, comment puis-je vous aider ? ». Demander RX101, puis **Continuer sur une autre borne**. Le code court reste le choix par défaut. L’option de 12 h ajoute le son, l’affichage et, sur accord distinct, deux couleurs de la tenue. Un indice de tenue peut proposer la reprise. Seul le code l’ouvre.
 
 Le PC 1 exécute RIHLA. Le PC 2 lance `py -3.12 lancer_b02.py demo@PC1` sous Windows en remplaçant le compte et l’hôte par ceux du PC 1. Il faut un accès SSH autorisé. Pour faire le test sur un seul ordinateur, ouvrir B01 et B02 dans deux profils du navigateur.
 
@@ -46,9 +52,9 @@ flowchart TD
 
 **Exemple rapide.** À 15 h sur le plan fictif, la borne B01 propose 30 min pour rejoindre A03 vers Séoul. Avec un détour au café, le trajet prend 48 min. Pour Paris, la marge après réserve est de −13 min et la borne privilégie le trajet direct vers A01.
 
-La recette 0.4.0 comprend **117 tests Python** avec le modèle YuNet installé. Un contrôle d’inférence est ignoré si les poids ne sont pas présents. Le contrôle des films explore 25 320 situations par programme horaire, sur deux jeux de données. Les tests navigateur, la lecture de la webcam virtuelle, les contrôles JavaScript et les scénarios de vols dynamiques complètent la validation. [Consulter GitHub Actions](https://github.com/AsbaAI/rihla-aero/actions).
+La recette historique 0.4.0 comprenait **117 tests Python** avec le modèle YuNet installé. Un contrôle d’inférence est ignoré si les poids ne sont pas présents. Le contrôle des films explore 25 320 situations par programme horaire, sur deux jeux de données. Les tests navigateur, la lecture de la webcam virtuelle, les contrôles JavaScript et les scénarios de vols dynamiques complètent la validation. [Consulter GitHub Actions](https://github.com/AsbaAI/rihla-aero/actions).
 
-![Accueil de la borne de démonstration, avec trois départs depuis Casablanca](docs/apercus/borne.webp)
+L’accueil 3D utilise Three.js en local. Les aperçus de la version 0.4 restent dans le dossier `docs/apercus` pour référence.
 
 ## Essai sur ordinateur
 
@@ -76,9 +82,9 @@ Les liens locaux fonctionnent sur l’ordinateur qui exécute le serveur. Le dé
 ## Démonstration en cinq minutes
 
 1. À B01, choisir Séoul, puis **Visite 3D**. L’itinéraire vers A03 prend 30 min. Choisir **Ajouter la pause** donne 48 min, dont 10 min au café. Le calcul réserve 20 min avant l’embarquement.
-2. Terminer, puis ouvrir **Essais vidéo → 02**. Les pixels du billet produisent le candidat RX102. Confirmer Paris pour obtenir A01, 29 min de trajet et une marge nette de −13 min. Le message indique une marge insuffisante. Le clip 01 teste la présence et le 03 le détour vers Séoul en 36 min.
+2. Terminer, puis ouvrir **… → Essais vidéo → 02**. Les pixels du billet produisent le candidat RX102. Confirmer Paris pour obtenir A01, 29 min de trajet et une marge nette de −13 min. Le message indique une marge insuffisante. Le clip 01 teste la présence et le 03 le détour vers Séoul en 36 min.
 3. Activer **Scanner mon billet**, autoriser la webcam et cadrer un seul [QR d’essai](http://127.0.0.1:8765/tickets/). Vérifier le vol proposé et le confirmer. La caméra s’arrête après lecture ou fermeture. La sélection manuelle reste disponible. Le lecteur de codes utilise ZXing-C++. La lecture de texte requiert en plus Tesseract avec la langue eng.
-4. Essayer « Où est la porte A03 ? », « Where is the prayer room? » et « فين كاين القطار؟ ». Le micro demande une action volontaire. La voix dépend des fonctions Web Speech disponibles sur l’appareil et peut utiliser le service du navigateur. Pour un essai strictement local, ne pas activer la voix.
+4. Essayer « Où est la porte A03 ? », « Where is the prayer room? » et « فين كاين القطار؟ ». Le micro demande une action volontaire. Le salut et la consigne de scan sont préenregistrés. Les réponses variables et le micro utilisent les fonctions Web Speech de l’appareil et peuvent solliciter le service du navigateur. Pour un essai strictement local, ne pas activer la voix.
 5. Sur RX101, activer **Accessibilité → Trajet sans marches** puis **Continuer sur une autre borne**. Noter le code et ouvrir B02. La reprise recalcule 22 min de trajet depuis les formalités. Le code à six chiffres expire après trois minutes et ne fonctionne qu’une fois. Le code à douze chiffres est proposé sur demande pour une durée maximale de douze heures.
 6. Depuis la console, démarrer le capteur **Passage central → 03** pendant un trajet à B01. Observer le recalcul automatique et le retour au trajet initial. Tester aussi le message d’accueil, le match et la file d’assistance. Toute alerte est un exercice.
 

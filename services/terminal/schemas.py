@@ -26,6 +26,12 @@ class Session(Strict):
     session_id: str = Field(min_length=16, max_length=80)
 
 
+class TicketCode(Session):
+    # Un BCBP contient des champs de largeur fixe, espaces de remplissage compris.
+    model_config = ConfigDict(str_strip_whitespace=False)
+    code: str = Field(min_length=1, max_length=4096, repr=False)
+
+
 class Route(Session):
     flight_code: Code | None = None
     flight_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9._-]{1,64}$")

@@ -43,6 +43,26 @@ COPY = {
         "Quel est votre numéro de vol ou votre ville de destination ?",
         "What is your flight number or destination city?",
         "ما رقم الرحلة أو مدينة الوصول؟"),
+    "scan_ticket": (
+        "Confirmez le démarrage du scanner, puis présentez le code de votre billet.",
+        "Confirm to start the scanner, then show the code on your boarding pass.",
+        "أكد تشغيل الماسح ثم اعرض الرمز الموجود على بطاقة الصعود."),
+    "scan_unavailable": (
+        "Le scanner est indisponible. Indiquez votre numéro de vol ou choisissez un départ.",
+        "The scanner is unavailable. Enter your flight number or select a departure.",
+        "الماسح غير متاح. أدخل رقم رحلتك أو اختر رحلة من القائمة."),
+    "step_free": (
+        "Trajet sans marches activé. Choisissez un vol, une porte ou un service.",
+        "Step-free routes enabled. Choose a flight, gate or service.",
+        "تم تفعيل المسار دون درج. اختر رحلة أو بوابة أو خدمة."),
+    "step_free_route": (
+        "Trajet sans marches sélectionné sur le plan de démonstration.",
+        "Step-free route selected on the demo map.",
+        "تم اختيار مسار دون درج على الخريطة التجريبية."),
+    "coffee_flight": (
+        "Vérifiez sur le trajet du vol {code} si la marge permet une pause café.",
+        "Check the route for flight {code} to see if there is time for a coffee break.",
+        "راجع مسار الرحلة {code} لمعرفة ما إذا كان الوقت يسمح باستراحة قهوة."),
     "identified": (
         "Vol {code} sélectionné. Vérifiez le plan et la marge avant embarquement.",
         "Flight {code} selected. Check the route and time left before boarding.",
@@ -81,6 +101,10 @@ COPY = {
                "يمكنكم عرض المسار إلى المصلى."),
     "information": ("Vous pouvez afficher le trajet vers le comptoir d’information.", "You can display the route to the information desk.",
                     "يمكنكم عرض المسار إلى مكتب الاستعلامات."),
+    "baggage_claim": (
+        "Suivez les panneaux « Livraison bagages ». Consultez les écrans des arrivées pour le tapis de votre vol.",
+        "Follow the baggage claim signs. Check the arrivals screens for your flight’s carousel.",
+        "اتبع لوحات استلام الأمتعة. راجع شاشات الوصول لمعرفة سير الأمتعة المخصص لرحلتك."),
     "baggage": (
         "Pour un bagage manquant, adressez-vous au service bagages de votre compagnie. Gardez le reçu de l’étiquette avec vous.",
         "For a missing bag, contact your airline's baggage desk. Keep your bag tag receipt with you.",

@@ -1,5 +1,7 @@
 # De l’accueil à la reprise sur une autre borne
 
+> **Accueil 3D en développement** · Voir [la configuration actuelle](borne-immersive.md) pour le réveil par capteur, le scan et la voix. Le test de frontalité décrit ci-dessous reste disponible dans le menu **…**.
+
 [Installation sur deux PC](deux-pc.md) · [Vue d’ensemble](../README.md) · [Essai d’âge séparé](age.md)
 
 **Le test à faire** — Sur B01, choisir **Accueil caméra**, autoriser la webcam et rester quatre secondes de face. Demander « Où est ma porte pour le vol RX101 ? ». Choisir le trajet sans marches, puis **Continuer sur une autre borne**. À B02, le code rend le trajet disponible sans répéter la question. La borne repart des formalités et recalcule 22 minutes vers A03 sur la maquette.

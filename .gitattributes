@@ -4,3 +4,7 @@
 *.png binary
 *.webp binary
 *.cmd text eol=crlf
+*.mp3 binary
+*.woff2 binary
+# Generated ES bundle includes upstream multiline GLSL strings.
+apps/terminal/vendor/three.js linguist-vendored -whitespace

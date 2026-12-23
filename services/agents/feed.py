@@ -70,6 +70,6 @@ def load_dataset(base: dict) -> dict:
             flights.append(info)
         return {**base, "flights": flights, "clock": now.isoformat(),
                 "revision": obj.revision or int(stamp.timestamp() * 1000),
-                "feed_as_of": stamp.isoformat(), "simulation": True}
+                "feed_as_of": stamp.isoformat(), "feed_revision": obj.revision, "simulation": True}
     except (SourceError, ValidationError, ValueError, OverflowError):
         raise FeedError from None

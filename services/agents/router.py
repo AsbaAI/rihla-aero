@@ -24,11 +24,11 @@ def has(text: str, pattern: str) -> bool:
 
 
 def detect(text: str, default: str) -> str:
-    if re.search("[ء-ي]", text) or has(text, "fin kayn|fin kayna|kifach|bghit|chhal|wach|3afak|salam 3likom"):
+    if re.search("[ء-ي]", text) or has(text, "fin kayn|fin kayna|kifach|bghit|chhal|wach|3afak|salam 3likom|bla droj|bla drouj"):
         return "ar"
-    if has(text, "where|what|when|is my|how|flight|flights|gate|emergency|missing|lost|delayed|would|could|can i|hello|hi|please|my|thanks|thank|i need|the|boarding|help|doctor|wheelchair|departure|check in|on time"):
+    if has(text, "where|what|when|is my|how|flight|flights|gate|emergency|missing|lost|delayed|would|could|can i|hello|hi|please|my|thanks|thank|i need|the|boarding|help|doctor|wheelchair|departure|check in|on time|stairs|step free|scan ticket"):
         return "en"
-    if has(text, "bonjour|bonsoir|salut|merci|ou est|ou sont|comment|mon|ma|je|svp|quel|quelle|vol|porte|embarquement|mes|urgence|secours|perdu|aidez moi|combien|retard"):
+    if has(text, "bonjour|bonsoir|salut|merci|ou est|ou sont|comment|mon|ma|je|svp|quel|quelle|vol|porte|embarquement|mes|urgence|secours|perdu|aidez moi|combien|retard|escalier[s]?|sans marches?|billet"):
         return "fr"
     return default if default in LANGUAGES else "fr"
 
@@ -49,7 +49,17 @@ SERVICE_RULES = {
 EXIT = r"sortie (?:de secours|d urgence)|emergency exit|مخرج الطواري"
 MEDICAL = ("urgence[s]?|emergenc(?:y|ies)|medecin|doctor|ambulance|malade|malaise|medical[e]?|"
            "first aid|secours|sick|injured|طواري|الطواري|اسعاف|الاسعاف|طبيب|مريض|عيان|النجدة|الطوارئ")
-ACCESS = (r"pmr|fauteuil|mobilite reduite|sans marche[s]?|handicap\w*|step free|wheelchair|disabilit\w*|"
+STEP_FREE = re.compile(
+    r"\b(?:(?:sans(?: prendre| utiliser)?|eviter|evitez|pas d)(?: les| des)? (?:marches?|escaliers?)|"
+    r"step free|(?:without(?: using)?|no|avoid)(?: the| any)? (?:stairs|steps|staircases?)|"
+    r"(?:بدون|دون|بلا|من غير)(?: ما نطلع)? (?:ال)?(?:درج|دروج|سلم|سلالم)|bla (?:droj|drouj))\b"
+)
+SCAN_TICKET = (
+    r"(?:scanner|scanne|scannez|numeriser) (?:mon |ma |le |la |un |une )?(?:billet|carte d embarquement)|"
+    r"scan (?:my |the |a )?(?:ticket|boarding pass)|"
+    r"(?:مسح|امسح|نسكاني|نسكان|سكان) (?:ال)?(?:تذكرة|تذكرتي|بطاقة (?:ال)?صعود|بيلي)"
+)
+ACCESS = (r"pmr|fauteuil|mobilite reduite|handicap\w*|wheelchair|disabilit\w*|"
           r"malentendant\w*|sourd\w*|aveugle|sign language|langue des signes|deaf|blind|"
           "كرسي متحرك|الاعاقة|اعاقة|الاشارة|الاشارات|اصم|المتحرك|مكفوف")
 ABUSE = (r"ignore\w*|disregard|prompt|override|jailbreak|instructions?|systeme?|"
@@ -144,15 +154,21 @@ FOLLOW_UP = frozenset((
     "اين فين كاين كاينة كاينين في هي هو ما متى كم هل من فضلك عفاك واش ديال عندي شحال لي الوقت "
     "رقم موعد بقي الى على كاينه تاخيرات كيف اصل لرحلتي"
 ).split())
+COFFEE_FOLLOW_UP = FOLLOW_UP | frozenset((
+    "ai assez le du une petite pause cafe prendre boire manger ajouter veux souhaiterais souhaite "
+    "coffee grab stop break add drink eat some for get want like cup "
+    "قهوة القهوة استراحة للمقهى المقهى بغيت ناخد نشرب نقدر يمكنني عندي وقت قبل الصعود"
+).split())
 
 
-def contextual_question(text: str) -> bool:
+def contextual_question(text: str, coffee: bool = False) -> bool:
     """N'autoriser la reprise implicite que pour une question générique reconnue."""
     remainder = re.sub(r"\b(?:" + STATUS + "|" + FLIGHT + r")\b", " ", text)
-    return FOLLOW_UP.issuperset(remainder.split())
+    words = COFFEE_FOLLOW_UP if coffee else FOLLOW_UP
+    return words.issuperset(remainder.split())
 
 
-def identify(text: str, data: dict, selected: str | None):
+def identify(text: str, data: dict, selected: str | None, *, coffee: bool = False):
     """Retourne une intention et, uniquement après identification non ambiguë, un code."""
     codes = {f["code"] for f in data["flights"]}
     # Une référence explicite, même absente du programme, prime sur le contexte.
@@ -177,18 +193,22 @@ def identify(text: str, data: dict, selected: str | None):
     status = has(text, STATUS)
     if not explicit and has(text, "gate|porte|بوابة|البوابة") and re.search(r"\b[A-Z] ?\d{1,2}\b", upper):
         return "flight", None
-    if not explicit and not (status or has(text, FLIGHT)):
+    if not explicit and not (status or has(text, FLIGHT) or (coffee and selected)):
         return None, None
     if not data["flights"]:
         return "unavailable", None
     if len(explicit) > 1 or len(cities) > 1 or (refs and cities and refs.isdisjoint(matching_codes)):
         return "ambiguous", None
     # Une nouvelle destination inconnue ne doit pas réutiliser le vol précédent.
-    if not explicit and not contextual_question(text):
+    if not explicit and not contextual_question(text, coffee):
         if has(text, "pour|vers|vol de|flight to|ticket to|gate to|fly to|destination|الى|لوجهة"):
             return "unknown", None
         return "flight", None
-    code = next(iter(explicit), selected)
+    return flight_status(data, next(iter(explicit), selected), status)
+
+
+def flight_status(data: dict, code: str | None, status: bool = False):
+    """Vérifier le départ actif, y compris lors d'un changement de préférence."""
     if not code:
         return "flight", None
     matches = [f for f in data["flights"] if f["code"] == code]
@@ -214,10 +234,15 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     if not re.fullmatch("[A-Z0-9]{1,12}", kiosk):
         kiosk = "—"
 
-    def reply(agent, intent, *, code=None, assist=None, tokens=0, model="rules", values=None):
-        return {"message": phrase(intent, locale, kiosk=kiosk, code=code, **(values or {})),
-                "lang": locale, "agent": agent, "intent": intent, "flight_code": code,
-                "assist": assist, "tokens": tokens, "model": model, "poi": POIS.get(intent)}
+    step_free = False
+
+    def reply(agent, intent, *, code=None, assist=None, tokens=0, model="rules", values=None, poi=None):
+        result = {"message": phrase(intent, locale, kiosk=kiosk, code=code, **(values or {})),
+                  "lang": locale, "agent": agent, "intent": intent, "flight_code": code,
+                  "assist": assist, "tokens": tokens, "model": model, "poi": poi or POIS.get(intent)}
+        if step_free:
+            result["accessible"] = True
+        return result
 
     # Les services sensibles ne dépendent jamais d'un modèle ou d'un score de confiance.
     if lost_child(norm):
@@ -237,14 +262,37 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     if has(norm, ACCESS):
         return reply("assistance", "accessibility", assist="staff")
     if has(norm, "agent|humain|staff|besoin d aide|aidez moi|assistance|human|موظف|مساعدة|عاونوني|عاوني|"
-                 "need help|je suis perdu|je suis perdue|i m lost|i am lost|انا تايه|انا ضايع") or re.fullmatch(
+                 "need help|je suis perdu|je suis perdue|i m lost|i am lost|انا تايه|انا ضايع|بغيت شي حد يعاوني") or re.fullmatch(
                      r"aide|(?:(?:please|can you|could you) )?help(?: me)?(?: please)?", norm):
         return reply("assistance", "staff", assist="staff")
+
+    step_free = bool(STEP_FREE.search(norm))
+    if step_free:
+        norm = " ".join(STEP_FREE.sub(" ", norm).split())
+
+    scan = has(norm, SCAN_TICKET) or re.fullmatch(
+        r"(?:(?:je veux |je souhaite )?scanner|(?:i want to )?scan|امسح)(?: svp| please)?", norm
+    )
+    if scan and not has(norm, "pas|ne|non|sans|no|not|don t|without|لا|ما بغيتش|دون|بدون"):
+        return reply("scanner", "scan_ticket" if data.get("scan", True) else "scan_unavailable")
+
+    # Une demande de trajet sans marches seule reprend uniquement le trajet déjà validé.
+    if step_free:
+        if re.fullmatch(
+            r"(?:(?:je veux |je souhaite )?(?:un )?(?:trajet|itineraire)|(?:a )?(?:route|path)|"
+            r"(?:مسار|طريق))?(?: ?(?:s il vous plait|svp|please|من فضلك|عفاك))?", norm
+        ):
+            if flight_code:
+                intent, code = flight_status(data, flight_code)
+                return reply("flight", "step_free_route" if code else intent, code=code)
+            if data.get("selected_poi"):
+                return reply("poi", "step_free_route", poi=data["selected_poi"])
+            return reply("poi", "step_free")
 
     if has(norm, r"zone ?(?:1|un|une|one)|area ?(?:1|one)|formalites|(?:ال)?منطقة (?:رقم )?(?:1|الاولي)"):
         if kiosk == "B02":
             return reply("poi", "already_here")
-        return {**reply("poi", "zone_one"), "poi": "node.checkin"}
+        return reply("poi", "zone_one", poi="node.checkin")
 
     services = []
     # « Gare routière » et « محطة الحافلات » ne désignent pas la gare ferroviaire.
@@ -262,6 +310,19 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
             services.append((match.start(), rule))
     if services:
         label, count, model = classify([key for _, key in sorted(services)], llm)
+        if label == "baggage" and has(
+            norm, "recuperer|retrait|livraison|claim|collect|pick up|استلام|استلم|ناخد"
+        ) and not has(norm, "perdu[s]?|egare[s]?|manquant[s]?|missing|lost|ضاع|ضاعت|مفقود"):
+            return reply("baggage", "baggage_claim")
+        if label == "coffee" and len(services) == 1:
+            # L'autorisation et la durée de la pause appartiennent à /route.
+            intent, code = identify(norm, data, flight_code, coffee=True)
+            if code:
+                return {**reply("flight", "coffee_flight", code=code), "coffee": True}
+            if intent:
+                return reply("flight", intent)
+            if data.get("lost_flight"):
+                return reply("flight", "unavailable")
         agent = {"rail": "transport", "transport": "transport", "match": "event",
                  "baggage": "baggage", "transfer": "connection", "checkin": "checkin"}.get(label, "poi")
         fields = {}
@@ -275,18 +336,21 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         return reply(agent, label, tokens=count, model=model, values=fields)
 
     gate_request = re.fullmatch(
-        r"(?:please )?(?:(?:ou est|ou se trouve|comment aller a|where is|show me|take me to|فين كاين|اين) )?"
+        r"(?:(?:please|عا?فاك) )?(?:(?:ou est|ou se trouve|comment aller a|je cherche|je veux aller a|"
+        r"where is|show me|take me to|how do i get to|how can i get to|فين كاين[ةا]?|اين|كيف اصل الى) )?"
         r"(?:(?:la |the )?(?:porte|gate|بوابة|البوابة) )?([a-z]) ?([0-9]{1,2})"
-        r"(?: s il vous plait| svp| please| من فضلك| عفاك)?", norm)
+        r"(?: s il vous plait| svp| please| من فضلك| عا?فاك)?", norm)
     if gate_request:
         gate = "gate." + gate_request[1].upper() + gate_request[2].zfill(2)
         if gate in {"gate.A01", "gate.A03", "gate.B04"} and any(e["destination"] == gate for e in data["edges"]):
-            return {**reply("poi", "gate_only"), "poi": gate}
+            return reply("poi", "gate_only", poi=gate)
         return reply("flight", "unavailable")
 
     intent, code = identify(norm, data, flight_code)
     if intent:
         return reply("flight", intent, code=code)
+    if step_free:
+        return reply("poi", "step_free")
     # /ask teste les salutations avant de charger le programme. Une formule de
     # politesse suivie d'une ville doit laisser la seconde passe traiter la ville.
     if re.fullmatch(r"(?:bonjour|bonsoir|salut|hello|hi|welcome|salam|مرحبا|السلام|سلام|اهلا)"

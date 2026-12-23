@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from services.core.app import DEMO, RouteRequest, instant, plan, shortest
 
 ORIGINS = {"B01": "node.b01", "B02": "node.checkin"}
+ZONE_ONE = dict(id="node.checkin", fr="Zone 1 · Formalités", en="Zone 1 · Check-in", ar="المنطقة 1 · التسجيل")
 POIS = [
     dict(id="poi.help", fr="Information", en="Information", ar="الاستقبال"),
     dict(id="poi.wc", fr="Toilettes", en="Restrooms", ar="المراحيض"),
@@ -55,6 +56,8 @@ def navigate(data, kiosk, flight_code, poi, busy, coffee, accessible, closed):
         path = shortest(graph, d["origin"], poi)
         result = {"version": 2, "mode": "simulation", "graph_version": d["graph_version"],
                   "as_of": d["clock"], "revision": d["revision"]}
+        if poi == d["origin"]:
+            return {**result, "decision": "BLOCK", "payload": {"reason": "ALREADY_THERE"}}
         if not path:
             return {**result, "decision": "BLOCK", "payload": {"reason": "NO_PATH"}}
         duration, nodes, edges = path

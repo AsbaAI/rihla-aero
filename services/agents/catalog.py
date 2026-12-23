@@ -4,6 +4,12 @@ POIS = {"coffee": "poi.cafe", "toilet": "poi.wc", "prayer": "poi.prayer",
         "rail": "poi.train", "information": "poi.help"}
 
 COPY = {
+    "zone_one": ("Voici le chemin vers les formalités en zone 1.",
+                 "Here is the route to the check-in area in Zone 1.",
+                 "إليك الطريق إلى منطقة التسجيل رقم 1."),
+    "already_here": ("Vous êtes déjà en zone 1, aux formalités.",
+                     "You are already in Zone 1, at check-in.",
+                     "أنت الآن في المنطقة 1 عند التسجيل."),
     "welcome": (
         "Bienvenue ! Indiquez votre numéro de vol, une destination ou un service dans l’aéroport.",
         "Welcome! Give me your flight number, destination or an airport service.",

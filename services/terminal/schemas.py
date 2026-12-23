@@ -37,7 +37,7 @@ class Route(Session):
         if self.flight_id is not None and not self.flight_code:
             raise ValueError("Identifiant sans numéro de vol")
         if bool(self.flight_code) == bool(self.poi) or (self.poi is not None and
-                self.poi not in {p["id"] for p in POIS} | {"gate.A01", "gate.A03", "gate.B04"}):
+                self.poi not in {p["id"] for p in POIS} | {"gate.A01", "gate.A03", "gate.B04", "node.checkin"}):
             raise ValueError("Choisir un vol ou un service")
         return self
 
@@ -75,6 +75,7 @@ class Settings(Strict):
     model: Literal["motion", "yolo"] = "motion"
     llm: bool = False
     voice: bool = True
+    guidance: bool = True
     vision: bool = True
     scan: bool = True
     force_busy: bool = False

@@ -10,9 +10,19 @@ if __name__ == "__main__":
     if not os.environ.get("RIHLA_ADMIN_TOKEN"):
         if os.isatty(1):
             os.environ["RIHLA_ADMIN_TOKEN"] = secrets.token_urlsafe(18)
-            print("Accès local /admin/ pour ce démarrage •", os.environ["RIHLA_ADMIN_TOKEN"])
+            print(
+                "Accès local /admin/ pour ce démarrage •",
+                os.environ["RIHLA_ADMIN_TOKEN"],
+            )
         else:
             print("Console verrouillée. Configurer RIHLA_ADMIN_TOKEN pour l'activer.")
     elif len(os.environ["RIHLA_ADMIN_TOKEN"]) < 16:
         raise SystemExit("RIHLA_ADMIN_TOKEN trop court (minimum 16 caractères).")
+    if os.getenv("RIHLA_START_YOLO") == "1":
+        import cv2
+        from services.terminal.runtime import lab
+
+        cv2.setNumThreads(2)
+        lab.configure(lab.settings.model_copy(update={"model": "yolo"}))
+        print("Vision • YOLO ONNX via OpenCV DNN", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=8765, access_log=False)

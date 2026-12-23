@@ -40,7 +40,7 @@
         </div>
         <div class="tabs" role="group" aria-label="Vues">
           <button data-tab="activity" aria-pressed="true">Vue générale</button
-          ><button data-tab="cameras">Caméras</button><button data-tab="policy">Pilotage</button
+          ><button data-tab="cameras">Caméras</button><button data-tab="films">Guidage vidéo</button><button data-tab="policy">Pilotage</button
           ><button data-tab="campaign">Accueil & matchs</button>
         </div>
         <section id="activity">
@@ -90,6 +90,21 @@
             </p>
           </article>
         </section>
+        <section id="films" hidden>
+          <article>
+            <h2>Vidéos de guidage</h2>
+            <p id="filmStatus" role="status">Chargement du catalogue…</p>
+            <div class="pair">
+              <div>
+                <label>Trajet à vérifier<select id="filmPick"></select></label>
+                <p id="filmFile"></p>
+                <p id="filmEdges"></p>
+                <p>La borne choisit le film selon le chemin calculé. Sans film compatible, elle affiche le plan. Les vidéos de simulation ne décrivent aucun terminal réel.</p>
+              </div>
+              <div id="preview"></div>
+            </div>
+          </article>
+        </section>
         <form id="settings">
           <section id="policy" hidden>
             <div class="pair">
@@ -137,6 +152,7 @@
               </article>
               <article>
                 <h2>Circulation & alertes</h2>
+                <label><input type="checkbox" id="guidance" /> Proposer les films de guidage</label>
                 <label
                   >Exercice prioritaire<select id="alert">
                     <option value="off">Aucun exercice</option>

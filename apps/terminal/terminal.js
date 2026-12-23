@@ -2,6 +2,7 @@ import { languages, label } from "./labels.js";
 import { icon } from "./icons.js";
 import { api } from "./network.js";
 import { renderMap } from "./map.js";
+import { playFilm } from "./film.js";
 import { openVideo } from "./scan.js";
 
 const $ = (id) => document.getElementById(id);
@@ -43,6 +44,8 @@ let timeout,
   refresh,
   stopCamera,
   stopTour,
+  stopFilm,
+  currentView = "map",
   tourVersion = 0,
   dialogVersion = 0;
 let audio = false,
@@ -147,7 +150,13 @@ async function request(path, data = {}) {
   const session_id = await session();
   return api(path, { session_id, ...data });
 }
+function releaseFilm() {
+  stopFilm?.();
+  stopFilm = null;
+  $("film").hidden = $("replay").hidden = true;
+}
 function clearPlan() {
+  releaseFilm();
   clearTimeout(refresh);
   tourVersion++;
   stopTour?.();
@@ -210,7 +219,7 @@ function translate(next) {
   );
   lastVersion = "";
   if (state) renderStatus();
-  if (plan) renderGuide();
+  if (plan) renderGuide(currentView);
 }
 function renderStatus() {
   $("source").textContent = t(state.source === "simulation" ? "source" : state.source);
@@ -294,27 +303,45 @@ async function update() {
   }
 }
 
-async function toggleTour(open) {
+async function view(mode) {
+  if (!plan) return;
+  const film = plan.video;
+  if (mode === "film" && !film) mode = "map";
+  currentView = mode;
+  releaseFilm();
+  const open = mode === "tour";
   const stamp = ++tourVersion;
   stopTour?.();
   stopTour = null;
   $("tour").replaceChildren();
   $("tour").hidden = !open;
-  $("map").hidden = open;
+  $("map").hidden = mode !== "map";
   $("tourTab").setAttribute("aria-pressed", open);
-  $("planTab").setAttribute("aria-pressed", !open);
+  $("planTab").setAttribute("aria-pressed", mode === "map");
+  $("filmTab").setAttribute("aria-pressed", mode === "film");
+  if (mode === "film") {
+    $("film").hidden = $("replay").hidden = false;
+    stopFilm = playFilm($("film"), film, t("film") + " · " + $("destination").textContent, () => {
+      if (stamp !== tourVersion || !plan) return;
+      plan.video = null;
+      $("filmTab").hidden = true;
+      view("map");
+      show("error", t("noFilm"), true);
+    }, $("replay"), t);
+    return;
+  }
   if (!open) return;
   try {
     const { mountTour } = await import("/tour/tour.js");
     if (stamp === tourVersion && plan) stopTour = mountTour($("tour"), plan, lang);
   } catch {
     if (stamp === tourVersion) {
-      toggleTour(false);
+      view("map");
       show("error", t("noTour"), true);
     }
   }
 }
-function renderGuide() {
+function renderGuide(preferred) {
   const p = plan,
     f = byCode(choice.flight_code);
   $("home").hidden = true;
@@ -357,11 +384,15 @@ function renderGuide() {
   $("steps").replaceChildren(
     ...p.steps.map((s) => element("li", t(s.turn) + " · " + station(s.to) + " · " + mins(s.minutes))),
   );
-  toggleTour(false);
+  $("filmTab").hidden = !p.video;
+  $("seconds").textContent = p.video ? p.video.duration_s + " s" : "";
+  view(preferred || (p.video ? "film" : "map"));
 }
 async function navigate(target, pause = false, automatic = false) {
   const ticket = ++turn;
   const priorGate = automatic && plan?.gate_id;
+  const priorVideo = automatic && plan?.video?.url;
+  const priorView = currentView;
   const started = performance.now();
   clearPlan();
   show("error");
@@ -413,7 +444,9 @@ async function navigate(target, pause = false, automatic = false) {
     plan = p;
     choice = target;
     coffee = p.advice === "PAUSE_SELECTED";
-    renderGuide();
+    // À trajet inchangé, ne pas relancer la vidéo à chaque actualisation périodique.
+    const samePath = automatic && priorGate === p.gate_id && priorVideo === p.video?.url;
+    renderGuide(samePath ? (priorView === "film" ? "map" : priorView) : undefined);
     if (priorGate && priorGate !== p.gate_id) respond(t("gateChanged"));
     if (!automatic) {
       $("destination").focus();
@@ -478,7 +511,7 @@ async function ask(text) {
       if (turn !== current || !plan) return;
       show("reply", answer.message);
     } else {
-      if (answer.agent === "flight") {
+      if (answer.agent === "flight" || answer.intent === "already_here") {
         clearPlan();
         choice = null;
       }
@@ -742,8 +775,9 @@ $("back").onclick = () => {
   renderStatus();
 };
 $("coffee").onclick = () => navigate(choice, !coffee);
-$("planTab").onclick = () => toggleTour(false);
-$("tourTab").onclick = () => toggleTour(true);
+$("planTab").onclick = () => view("map");
+$("tourTab").onclick = () => view("tour");
+$("filmTab").onclick = () => view("film");
 document.querySelectorAll("[data-i]").forEach((el) => icon(el, el.dataset.i));
 document.querySelectorAll("[data-lang]").forEach(
   (el) =>

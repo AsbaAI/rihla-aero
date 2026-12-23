@@ -189,6 +189,7 @@ function render() {
     ["Réponses de recadrage", c.agent_guardrails || 0],
     ["Reprises B02", c.resumes || 0],
     ["Trajets refusés", c.refusals || 0],
+    ["Calculs avec vidéo disponible", c.routes_with_film || 0],
     ["Détours", c.advice_DETOUR || 0],
     ["Marges serrées", c.advice_TIGHT || 0],
     ["Calculs avec pause", c.advice_PAUSE_SELECTED || 0],
@@ -222,7 +223,7 @@ function render() {
 const types = {
   str: ["model", "alert", "ad", "ad_flight"],
   num: ["idle_fps", "active_fps", "threshold"],
-  bool: ["vision", "llm", "voice", "scan", "force_busy"],
+  bool: ["guidance", "vision", "llm", "voice", "scan", "force_busy"],
 };
 const eventFields = ["team", "opponent", "stadium", "city", "time"];
 function load() {
@@ -243,8 +244,59 @@ function load() {
     $("closed").append(label);
   }
 }
+function stopPreview() {
+  const old = $("preview").querySelector("video");
+  if (old) {
+    old.pause();
+    old.removeAttribute("src");
+    old.load();
+    old.remove();
+  }
+}
+async function previewFilms() {
+  const epoch = generation;
+  $("filmPick").replaceChildren();
+  $("filmFile").textContent = $("filmEdges").textContent = "";
+  $("filmStatus").textContent = "Chargement du catalogue…";
+  try {
+    const catalog = await api("films");
+    if (tab !== "films" || generation !== epoch) return;
+    const rows = catalog.films;
+    const count = rows.filter((row) => row.video).length;
+    const active = catalog.enabled && data.settings.alert === "off";
+    $("filmStatus").textContent = count + " / " + rows.length + " films disponibles · " +
+      (active ? "Guidage vidéo actif" : "Lecture suspendue");
+    for (const [index, row] of rows.entries()) {
+      const name = row.filename.slice(4, -4).replaceAll("-", " · ");
+      $("filmPick").add(new Option(row.kiosk + " → " + name + (row.video ? "" : " · indisponible"), index));
+    }
+    $("filmPick").onchange = () => {
+      stopPreview();
+      const row = rows[$("filmPick").selectedIndex];
+      if (!row) return;
+      $("filmFile").textContent = row.filename + (row.video
+        ? " · " + row.video.duration_s + " s · " + row.video.source : " · repli sur le plan");
+      $("filmEdges").textContent = row.edges.join(" → ");
+      if (active && row.video) {
+        const player = make("video");
+        player.controls = player.playsInline = player.muted = true;
+        player.preload = "metadata";
+        player.src = row.video.url;
+        player.setAttribute("aria-label", row.filename);
+        $("preview").append(player);
+      }
+    };
+    const pos = rows.findIndex((row) => row.filename === "b01-zone1-direct.mp4");
+    if (pos >= 0) $("filmPick").selectedIndex = pos;
+    $("filmPick").onchange();
+  } catch (e) {
+    if (epoch === generation) error(e);
+  }
+}
 function show(name) {
+  stopPreview();
   tab = name;
+  if (tab === "films") previewFilms();
   for (const b of document.querySelectorAll("[data-tab]")) {
     const on = b.dataset.tab === tab;
     b.setAttribute("aria-pressed", String(on));
@@ -260,7 +312,12 @@ async function refresh(initial = false) {
   try {
     const next = await api("overview");
     if (id !== generation) return;
+    const changed = data && data.revision !== next.revision;
     data = next;
+    if (!initial && changed && tab === "films") {
+      stopPreview();
+      previewFilms();
+    }
     if (initial) {
       sources();
       load();
@@ -325,6 +382,7 @@ $("download").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 function lock() {
+  stopPreview();
   generation++;
   token = "";
   data = null;

@@ -11,10 +11,12 @@ import time
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
+from starlette.responses import FileResponse
 
 from services.agents import FeedError, answer, display_flights, load_dataset
 from services.core.app import DEMO
-from .navigation import EDGES, POIS, navigate
+from .navigation import EDGES, POIS, ZONE_ONE, navigate
+from .guidance import BY_NAME, inventory, media, select_film
 from .runtime import lab
 from .schemas import Ask, Assist, Kiosk, Open, Resume, Role, Route, Session, Settings, Source, Transfer
 
@@ -82,7 +84,7 @@ def status(kiosk: Kiosk = "B01"):
         source=source,
         kiosk=kiosk,
         busy=lab.busy(),
-        pois=POIS,
+        pois=[ZONE_ONE, *POIS] if kiosk == "B01" else POIS,
         alert=ALERTS[c.alert],
         ad=c.ad if advertising and c.alert == "off" else None,
         match=c.match if c.alert == "off" else None,
@@ -149,7 +151,26 @@ def route(req: Route):
         else:
             s.flight_code = s.flight_id = None
             lab.count("refusals")
-        return result
+        enabled = lab.settings.guidance
+    # Décodage du conteneur hors du verrou qui protège les sessions.
+    if enabled and result["decision"] == "GUIDE":
+        film = select_film(s.kiosk, result)
+        with lab.lock:
+            running()
+            lab.get(req.session_id, touch=False)
+            if film and lab.settings.guidance:
+                result["payload"]["video"] = film
+                lab.count("routes_with_film")
+    return result
+
+
+@router.get("/films/{name}")
+def film_file(name: str):
+    running()
+    item = media(BY_NAME.get(name)) if lab.settings.guidance else None
+    if not item:
+        raise HTTPException(404, "NO_GUIDANCE_VIDEO")
+    return FileResponse(item[0], media_type="video/mp4")
 
 
 @router.post("/ask")
@@ -175,7 +196,7 @@ def ask(req: Ask):
         # Un refus ou un changement de destination retire la carte. Seul un
         # nouveau /route accepté autorise un transfert vers la seconde borne.
         if (s.flight_code, s.flight_id) == previous and (
-            result["assist"] or result["poi"] or selected is None
+            result["assist"] or result["poi"] or result["intent"] == "already_here" or selected is None
             or (result["agent"] == "flight" and result["flight_code"] != selected)
         ):
             s.flight_code = s.flight_id = None
@@ -285,6 +306,11 @@ def ticket(code: str):
 
 
 ops = APIRouter(prefix="/admin", dependencies=[Depends(admin)])
+
+
+@ops.get("/films")
+def list_films():
+    return {"enabled": lab.settings.guidance, "films": inventory()}
 
 
 @ops.get("/overview")

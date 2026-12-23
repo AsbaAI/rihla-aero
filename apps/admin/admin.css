@@ -267,3 +267,16 @@ summary {
     gap: 8px 18px;
   }
 }
+#preview video {
+  width: 100%;
+  max-height: 42vh;
+  background: #073d45;
+  border-radius: 0.75rem;
+}
+#filmEdges, #filmFile {
+  overflow-wrap: anywhere;
+}
+#filmPick {
+  width: 100%;
+  max-width: 100%;
+}

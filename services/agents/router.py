@@ -241,6 +241,11 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
                      r"aide|(?:(?:please|can you|could you) )?help(?: me)?(?: please)?", norm):
         return reply("assistance", "staff", assist="staff")
 
+    if has(norm, r"zone ?(?:1|un|une|one)|area ?(?:1|one)|formalites|(?:ال)?منطقة (?:رقم )?(?:1|الاولي)"):
+        if kiosk == "B02":
+            return reply("poi", "already_here")
+        return {**reply("poi", "zone_one"), "poi": "node.checkin"}
+
     services = []
     # « Gare routière » et « محطة الحافلات » ne désignent pas la gare ferroviaire.
     rail_text = re.sub(r"\b(?:gare routiere|(?:bus|taxi) station|station de (?:bus|taxis?)|"

@@ -71,6 +71,10 @@ def exercise_feed(page):
                 expect(page.locator("#destination")).to_have_text(
                     "Porte B04", timeout=10000
                 )
+                if os.getenv("RIHLA_TEST_CLIPS") == "1":
+                    expect(page.locator("#film video")).to_have_attribute(
+                        "src", "/v2/films/b01-b04-direct.mp4"
+                    )
                 expect(page.locator("#reply")).to_contain_text("porte a changé")
                 change(state="CANCELLED")
                 expect(row).to_contain_text("Annulé", timeout=10000)

@@ -52,7 +52,9 @@ def exercise(page):
     page.locator("#end").click()
     expect(page.locator("#guide")).to_be_hidden()
     page.locator('[data-flight="RX102"]').click()
-    expect(page.locator("#stats dd").last).to_have_text("-5 min")  # Reprise à B02, 21 minutes de trajet.
+    expect(page.locator("#stats dd").last).to_have_text(
+        "-5 min"
+    )  # Reprise à B02, 21 minutes de trajet.
     expect(page.locator("#coffee")).to_be_hidden()
     page.locator("#question").fill("Mon vol ZZ 999")
     page.locator("#send").click()
@@ -84,12 +86,58 @@ def exercise(page):
         page.locator("#end").click()
 
 
+def exercise_films(page):
+    """Lire des MP4 locaux, basculer sur le plan et vérifier le repli navigateur."""
+    page.set_viewport_size({"width": 1366, "height": 768})
+    page.goto(URL)
+    page.locator("#question").fill("Comment aller à la zone 1 ?")
+    page.locator("#send").click()
+    expect(page.locator("#destination")).to_have_text("Zone 1 · Formalités")
+    movie = page.locator("#film video")
+    expect(movie).to_have_attribute("src", "/v2/films/b01-zone1-direct.mp4")
+    expect(movie).to_have_js_property("readyState", 4)
+    expect(movie).to_have_js_property("paused", False)
+    assert movie.evaluate("v => v.muted && v.duration === 8")
+    page.locator("#planTab").click()
+    expect(movie).to_have_count(0)
+    expect(page.locator("#map svg")).to_be_visible()
+    page.locator("#filmTab").click()
+    expect(movie).to_have_js_property("readyState", 4)
+    expect(movie).to_have_js_property("paused", False)
+    page.locator("#replay").click()
+    assert movie.evaluate("v => v.paused")
+    page.locator("#replay").click()
+    expect(movie).to_have_count(1)
+    page.locator("#access").click()
+    page.locator("#content input").last.check()
+    page.locator("#content .major").click()
+    expect(movie).to_have_attribute("src", "/v2/films/b01-zone1-east.mp4")
+    expect(page.locator("#stats dd").first).to_have_text("14 min")
+    page.locator("#end").click()
+    expect(movie).to_have_count(0)
+    page.route("**/v2/films/b01-a03-direct.mp4", lambda route: route.abort())
+    try:
+        page.locator('[data-flight="RX101"]').click()
+        expect(page.locator("#map svg")).to_be_visible()
+        expect(page.locator("#error")).to_contain_text("Vidéo indisponible")
+        expect(movie).to_have_count(0)
+        page.locator("#end").click()
+    finally:
+        page.unroute("**/v2/films/b01-a03-direct.mp4")
+
+
 def admin_exercise(page, token):
     """Exécuté uniquement sur le processus de démo jetable de la recette."""
     page.goto(URL + "/admin/")
     page.locator("#key").fill(token)
     page.locator("#access button").click()
+    page.locator('[data-tab="films"]').click()
+    expect(page.locator("#filmStatus")).to_contain_text("48 / 48", timeout=20000)
+    expect(page.locator("#preview video")).to_have_attribute(
+        "src", "/v2/films/b01-zone1-direct.mp4"
+    )
     page.locator('[data-tab="campaign"]').click()
+    expect(page.locator("#preview video")).to_have_count(0)
     page.locator("#ad").fill("Offre du salon")
     page.locator("#apply button").first.click()
     expect(page.locator("#message")).to_contain_text("appliquée")
@@ -183,6 +231,8 @@ if __name__ == "__main__":
             screen.on("pageerror", lambda error: errors.append(error))
             if os.getenv("RIHLA_TEST_ADMIN") == "1":
                 admin_exercise(screen, os.environ["RIHLA_ADMIN_TOKEN"])
+            if os.getenv("RIHLA_TEST_CLIPS") == "1":
+                exercise_films(screen)
             exercise(screen)
             assert not errors, errors
             print("RIHLA • Recette navigateur réussie.")

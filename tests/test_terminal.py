@@ -71,7 +71,7 @@ class Terminal(unittest.TestCase):
     def test_pois_both_kiosks(self):
         for kiosk in ["B01", "B02"]:
             sid = self.post("session", kiosk=kiosk)["session_id"]
-            for p in self.c.get("/v2/status").json()["pois"]:
+            for p in self.c.get("/v2/status", params={"kiosk": kiosk}).json()["pois"]:
                 res = self.post("route", session_id=sid, poi=p["id"], accessible=True)
                 self.assertEqual(res["payload"]["node_ids"][-1], p["id"])
                 self.assertNotIn("boarding_at", res["payload"])

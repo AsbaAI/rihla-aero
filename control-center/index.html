@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; connect-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src data:; form-action 'none'; base-uri 'none'; object-src 'none'"
+    />
+    <title>Control Center · Agents IA</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg aria-hidden="true" viewBox="0 0 42 42">
+          <path fill="#ff6457" d="M21 1 27 8H34V15L41 21 34 27V34H27L21 41 15 34H8V27L1 21 8 15V8H15Z" />
+          <path fill="none" stroke="white" stroke-width="2" d="m21 10 3 8 8 3-8 3-3 8-3-8-8-3 8-3Z" />
+        </svg>
+        <div>Control Center<small>ASBA AI</small></div>
+      </div>
+      <nav aria-label="Navigation principale" id="menu"></nav>
+      <div class="isolated">
+        <div data-icon="shield"></div>
+        <b>RIHLA est isolé</b>
+        <p>Aucune commande ne peut atteindre l’assistant existant.</p>
+      </div>
+      <div class="user">
+        <strong>AD</strong>
+        <div>Administrateur<small>Session de démonstration</small></div>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <div>
+          <span class="tag"><i></i> Simulation locale</span
+          ><span class="off">Aucune connexion externe</span>
+        </div>
+        <button id="reset" class="outline"><span data-icon="reset"></span>Réinitialiser</button>
+      </header>
+      <div class="wrap">
+        <div class="title">
+          <h1 id="title"></h1>
+          <div class="filters">
+            <select id="org" aria-label="Organisation"></select
+            ><select id="site" aria-label="Site"></select>
+          </div>
+        </div>
+        <section id="overview">
+          <div id="metrics"></div>
+          <div class="charts">
+            <article class="line">
+              <div class="head">
+                <h2>Conversations</h2>
+                <div id="ranges" class="switch">
+                  <button data-days="1">24 h</button><button data-days="7">7 j</button
+                  ><button data-days="30">30 j</button>
+                </div>
+              </div>
+              <div class="legend"><span>Période sélectionnée</span><span>Précédente</span></div>
+              <div id="plot"></div>
+              <div class="read">
+                <output id="reading" for="cursor"></output
+                ><input type="range" id="cursor" aria-label="Explorer la période" min="0" max="23" />
+              </div>
+            </article>
+            <article class="ring">
+              <h2>État des agents</h2>
+              <div id="chart"></div>
+            </article>
+          </div>
+          <small class="caption" id="source"></small>
+        </section>
+        <section id="directory">
+          <article>
+            <div class="head">
+              <h2 id="listTitle">Parc d’agents</h2>
+              <div class="filters">
+                <label class="search"
+                  ><span data-icon="search"></span
+                  ><input
+                    id="query"
+                    type="search"
+                    aria-label="Rechercher un agent"
+                    placeholder="Rechercher…"
+                /></label>
+                <select id="status" aria-label="État"></select>
+              </div>
+            </div>
+            <div id="table"></div>
+          </article>
+        </section>
+        <section id="other" hidden></section>
+      </div>
+    </main>
+    <dialog id="drawer" aria-labelledby="agentTitle"></dialog>
+    <dialog id="check" aria-labelledby="confirmation"></dialog>
+    <div id="toast" role="status" hidden></div>
+    <script src="fleet.js"></script>
+    <script src="panel.js"></script>
+  </body>
+</html>

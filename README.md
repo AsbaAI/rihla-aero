@@ -1,8 +1,36 @@
-# RIHLA Aéro · 0.2.0
+# RIHLA Aéro · 0.2.1
 
 Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa destination, présente un billet fictif ou pose une question. Rihla calcule le trajet, explique la marge avant l’embarquement et propose une visite animée jusqu’à la porte.
 
 **Ce laboratoire utilise un terminal fictif.** Les vols, portes, manœuvres et durées servent à la démonstration. Aucun service d’urgence ni système d’exploitation aéroportuaire réel n’est relié par défaut. Ne pas utiliser ces indications pour un déplacement sur site.
+
+## Résumé et documents de référence
+
+| Pour comprendre… | Fichier à ouvrir |
+| --- | --- |
+| Le parcours du voyageur, les calculs de marge et la reprise B01 → B02 | [Flux de fonctionnement](docs/parcours.md) |
+| Qui prend chaque décision, les métadonnées vidéo et les limites du LLM | [Flux des agents, API et MCP](docs/orchestration.md) |
+| Ce que chaque rôle doit pouvoir faire et comment le vérifier | [28 user stories testées et 6 sujets avant pilote](docs/user-stories.md) |
+| Les anomalies corrigées, les preuves et les limites du laboratoire | [Revue de cohérence et recette](docs/revue.md) |
+| Comment faire tourner le système et paramétrer ses connecteurs | [Exploitation](docs/exploitation.md) · [Vision](docs/vision.md) · [Agents](docs/agents.md) |
+
+```mermaid
+flowchart TD
+    A["Question du visiteur"] --> R["Routeur local et garde-fous"]
+    R -->|Besoin identifié| V["Vol ou lieu"]
+    R -->|Assistance| H["Personnel sur place, exercice local"]
+    B["Sélection tactile ou billet confirmé"] --> V
+    V --> M["Calculateur de trajet"]
+    F["Programme de vols"] --> M
+    C["Affluence et fermetures"] --> M
+    M -->|GUIDE| P["Plan, durée et visite 3D"]
+    M -->|SELECT ou BLOCK| D["Clarification ou retrait du plan"]
+    P -->|Code volontaire à B02| M
+```
+
+**Exemple rapide.** À 15 h sur le plan fictif, la borne B01 propose 30 min pour rejoindre A03 vers Séoul. Avec un détour au café, le trajet prend 48 min. Pour Paris, la marge après réserve est de −13 min et la borne privilégie le trajet direct vers A01.
+
+La recette 0.2.1 comprend 70 tests Python, dont deux méthodes qui explorent **23 632 combinaisons** du plan. Les tests navigateur, la lecture de la webcam virtuelle, les contrôles JavaScript et les scénarios de vols dynamiques complètent la validation. [Consulter GitHub Actions](https://github.com/AsbaAI/rihla-aero/actions).
 
 ![Accueil de la borne de démonstration, avec trois départs depuis Casablanca](docs/apercus/borne.webp)
 
@@ -67,6 +95,6 @@ node tests/budget.test.cjs
 python -B start.py
 ```
 
-La [recette navigateur](tests/browser_smoke.py) utilise Playwright depuis un deuxième terminal. Définir `RIHLA_BROWSER` sur l’exécutable Chrome ou lancer `python -m playwright install chromium`. Avec une version compatible H.264, activer `RIHLA_TEST_CLIPS=1` et `RIHLA_TEST_CAMERA=1` puis exécuter `python tests/browser_smoke.py`. Le dernier test injecte une webcam logicielle alimentée par le clip 02. La [CI](.github/workflows/tests.yml) ajoute le contrôle de la console sur une instance dédiée.
+La [recette navigateur](tests/browser_smoke.py) utilise Playwright depuis un deuxième terminal. Définir `RIHLA_BROWSER` sur l’exécutable Chrome ou lancer `python -m playwright install chromium`. Avec une version compatible H.264, activer `RIHLA_TEST_CLIPS=1` et `RIHLA_TEST_CAMERA=1` puis exécuter `python tests/browser_smoke.py`. Le dernier test injecte une webcam logicielle alimentée par le clip 02. La même commande enchaîne le test de changement de porte avec une seconde instance locale temporaire. La [CI](.github/workflows/tests.yml) ajoute le contrôle de la console sur une instance dédiée.
 
 Le service web utilise [services/terminal](services/terminal) et [apps/terminal](apps/terminal). L’ancien client tactile [apps/kiosk](apps/kiosk) et le détecteur JavaScript [packages/vision](packages/vision) servent de références du Sprint 0. Les contrats et [propositions de conception](docs/conception) concernent ce socle historique. La version actuelle est décrite dans [le guide d’exploitation](docs/exploitation.md). La [note de consommation](docs/RIHLA_Consommation.pdf) documente les hypothèses initiales. Une nouvelle mesure électrique est nécessaire avec les caméras actives et le modèle choisi.

@@ -200,6 +200,28 @@ def diagnose(require_yolo=False, source=None):
         add("opencv", "error", "Impossible de charger OpenCV ou le module de vision.")
         return {"ready": False, "checks": checks}
     add("opencv", "ok", f"OpenCV {cv.__version__} • moteur de mouvement local")
+    from preparer_visage import DEFAULT as face_model
+
+    if face_model.is_file():
+
+        def blank_face():
+            import numpy as np
+
+            from services.vision.attention import Attention
+
+            return (
+                Attention().observe(np.zeros((360, 640, 3), np.uint8))["state"]
+                == "absent"
+            )
+
+        probe(
+            "attention",
+            blank_face,
+            "YuNet • modèle vérifié et image vide sans déclenchement.",
+            "YuNet • chargement ou inférence impossible.",
+        )
+    else:
+        add("attention", "skipped", "Pour préparer YuNet, relancez avec --accueil.")
     try:
         from services.terminal.guidance import inventory
 

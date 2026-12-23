@@ -1,24 +1,39 @@
 """Interface v2. Le graphe reste fictif même si une source externe de test est reliée."""
 
-from datetime import datetime, timezone
-from functools import lru_cache
-from io import BytesIO
 import os
 import secrets
-from shutil import which
 import threading
 import time
+from datetime import UTC, datetime
+from functools import lru_cache
+from io import BytesIO
+from shutil import which
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse
 
+from preparer_visage import verify as verify_face
 from services.agents import FeedError, answer, display_flights, load_dataset
 from services.core.app import DEMO
-from .navigation import EDGES, POIS, ZONE_ONE, navigate
+
 from .guidance import BY_NAME, inventory, media, select_film
+from .navigation import EDGES, POIS, ZONE_ONE, navigate
 from .runtime import lab
-from .schemas import Ask, Assist, Kiosk, Open, Resume, Role, Route, Session, Settings, Source, Transfer
+from .schemas import (
+    Ask,
+    Assist,
+    Forget,
+    Kiosk,
+    Open,
+    Resume,
+    Role,
+    Route,
+    Session,
+    Settings,
+    Source,
+    Transfer,
+)
 
 router = APIRouter(prefix="/v2")
 ALERTS = {
@@ -32,19 +47,27 @@ _cache = {}
 
 def _unavailable():
     # L'horloge des services du plan continue même quand le FIDS ne répond plus.
-    return "unavailable", {**DEMO, "flights": [], "clock": datetime.now(timezone.utc).isoformat()}
+    return "unavailable", {
+        **DEMO,
+        "flights": [],
+        "clock": datetime.now(UTC).isoformat(),
+    }
 
 
 def feed():
     if not os.environ.get("RIHLA_FIDS_URL"):
         return "simulation", DEMO
     with _feed_lock:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if _cache.get("until", 0) > time.monotonic():
             data = _cache.get("data")
             if not data:
                 return _unavailable()
-            if -5 <= (now - datetime.fromisoformat(data["feed_as_of"])).total_seconds() <= 60:
+            if (
+                -5
+                <= (now - datetime.fromisoformat(data["feed_as_of"])).total_seconds()
+                <= 60
+            ):
                 return "fids", {**data, "clock": now.isoformat()}
         try:
             data = load_dataset(DEMO)
@@ -68,6 +91,14 @@ def running():
         raise HTTPException(409, "EXERCISE")
 
 
+def face_available():
+    try:
+        verify_face()
+    except (OSError, ValueError):
+        return False
+    return True
+
+
 @router.get("/status")
 def status(kiosk: Kiosk = "B01"):
     source, data = feed() if lab.settings.alert == "off" else ("simulation", DEMO)
@@ -78,25 +109,26 @@ def status(kiosk: Kiosk = "B01"):
         not c.ad_flight
         or any(f["code"] == c.ad_flight and f["state"] == "PLANNED" for f in flights)
     )
-    return dict(
-        flights=[] if c.alert != "off" else flights,
-        clock=data["clock"],
-        source=source,
-        kiosk=kiosk,
-        busy=lab.busy(),
-        pois=[ZONE_ONE, *POIS] if kiosk == "B01" else POIS,
-        alert=ALERTS[c.alert],
-        ad=c.ad if advertising and c.alert == "off" else None,
-        match=c.match if c.alert == "off" else None,
-        present=bool(carrier.get("kiosk") == kiosk and carrier.get("present")),
-        vision=c.vision,
-        voice=c.voice,
-        scan=c.scan and c.vision,
-        idle_fps=c.idle_fps,
-        active_fps=c.active_fps,
-        revision=[lab.revision, data["revision"]],
-        simulation=True,
-    )
+    return {
+        "flights": [] if c.alert != "off" else flights,
+        "clock": data["clock"],
+        "source": source,
+        "kiosk": kiosk,
+        "busy": lab.busy(),
+        "pois": [ZONE_ONE, *POIS] if kiosk == "B01" else POIS,
+        "alert": ALERTS[c.alert],
+        "ad": c.ad if advertising and c.alert == "off" else None,
+        "match": c.match if c.alert == "off" else None,
+        "present": bool(carrier.get("kiosk") == kiosk and carrier.get("present")),
+        "vision": c.vision,
+        "attention": c.vision and face_available(),
+        "voice": c.voice,
+        "scan": c.scan and c.vision,
+        "idle_fps": c.idle_fps,
+        "active_fps": c.active_fps,
+        "revision": [lab.revision, data["revision"]],
+        "simulation": True,
+    }
 
 
 @router.post("/session")
@@ -139,11 +171,19 @@ def route(req: Route):
                 # nouvelle porte du même départ reste, elle, parfaitement valide.
                 actual = result["payload"]["flight_id"]
                 bound = s.flight_id if s.flight_code == req.flight_code else None
-                if any(expected and expected != actual for expected in (req.flight_id, bound)):
-                    result.update(decision="BLOCK", payload={"reason": "STATUS_UNCERTAIN"})
+                if any(
+                    expected and expected != actual
+                    for expected in (req.flight_id, bound)
+                ):
+                    result.update(
+                        decision="BLOCK", payload={"reason": "STATUS_UNCERTAIN"}
+                    )
         result.update(session_id=req.session_id, source=source, simulation=True)
         s.accessible = req.accessible
+        s.poi = None
         if result["decision"] == "GUIDE":
+            if req.poi and req.poi != ZONE_ONE["id"]:
+                s.poi = req.poi
             s.flight_code = req.flight_code
             s.flight_id = result["payload"].get("flight_id")
             lab.count("routes")
@@ -180,13 +220,19 @@ def ask(req: Ask):
         c = lab.settings
         running()
         previous = (s.flight_code, s.flight_id)
-    context = {"kiosk": "kiosk." + s.kiosk.lower(), "match": c.match.model_dump() if c.match else None}
+        previous_poi = s.poi
+    context = {
+        "kiosk": "kiosk." + s.kiosk.lower(),
+        "match": c.match.model_dump() if c.match else None,
+    }
     # Traiter les alertes humaines sans attendre la source des vols.
     selected = previous[0]
     result = answer(req.text, req.lang, {**DEMO, **context, "flights": []}, selected)
     if result["agent"] not in {"assistance", "welcome"}:
         _, data = feed()
-        if selected and not any((f["code"], f["id"]) == previous for f in data["flights"]):
+        if selected and not any(
+            (f["code"], f["id"]) == previous for f in data["flights"]
+        ):
             selected = None
         result = answer(req.text, req.lang, {**data, **context}, selected, c.llm)
     with lab.lock:
@@ -195,11 +241,21 @@ def ask(req: Ask):
         s.lang = result["lang"]
         # Un refus ou un changement de destination retire la carte. Seul un
         # nouveau /route accepté autorise un transfert vers la seconde borne.
-        if (s.flight_code, s.flight_id) == previous and (
-            result["assist"] or result["poi"] or result["intent"] == "already_here" or selected is None
-            or (result["agent"] == "flight" and result["flight_code"] != selected)
+        if (
+            (s.flight_code, s.flight_id) == previous
+            and s.poi == previous_poi
+            and (
+                result["assist"]
+                or result["poi"]
+                or result["intent"] == "already_here"
+                or (previous[0] and selected is None)
+                or (
+                    result["agent"] == "flight"
+                    and (previous_poi or result["flight_code"] != selected)
+                )
+            )
         ):
-            s.flight_code = s.flight_id = None
+            s.flight_code = s.flight_id = s.poi = None
         lab.count("questions")
         lab.count("agent_" + result["agent"])
         lab.count("tokens", result["tokens"])
@@ -216,9 +272,13 @@ def assist(req: Assist):
 @router.post("/transfer")
 def transfer(req: Transfer):
     with lab.lock:
-        if req.lang:
-            lab.get(req.session_id).lang = req.lang
-        return lab.issue(req.session_id)
+        running()
+        return lab.issue(req)
+
+
+@router.post("/forget")
+def forget(req: Forget):
+    return lab.forget(req.code)
 
 
 @router.post("/resume")
@@ -235,7 +295,61 @@ def reset(req: Session):
         return {"ok": True}
 
 
-def _analyse(sid, role, scan, raw):
+def _attention(s, sid, epoch, raw, outfit):
+    import cv2
+
+    from services.vision.attention import Attention
+    from services.vision.engine import decode_jpeg
+    from services.vision.outfit import consensus, signature
+
+    with lab.lock:
+        running()
+        if s.flight_code or s.poi or s.pass_code or s.engines.get("greeted"):
+            raise HTTPException(409, "ACTIVE_SESSION")
+        tracker = s.engines.get("attention")
+        samples = list(s.engines.get("swatches", ())) if outfit else []
+    if tracker is None:
+        try:
+            tracker = Attention()
+        except (OSError, RuntimeError, ValueError, cv2.error):
+            raise HTTPException(503, "FACE_MODEL") from None
+    try:
+        frame = decode_jpeg(raw)
+        event = tracker.observe(frame)
+        if event["state"] != "waiting" and not event["ready"]:
+            samples.clear()
+        elif outfit:
+            samples = [*samples[-2:], signature(frame, tracker.face_box)]
+        colors = consensus(samples) if event["ready"] and outfit else None
+    except (ValueError, OverflowError, cv2.error):
+        tracker.reset()
+        with lab.lock:
+            s.engines.pop("swatches", None)
+        raise HTTPException(422, "INVALID_IMAGE") from None
+    with lab.lock:
+        running()
+        if lab.get(sid, touch=False).epoch != epoch or s.flight_code or s.poi:
+            raise HTTPException(409, "RESET")
+        s.last = time.monotonic()
+        lab.count("attention_frames")
+        hint = False
+        if event["ready"]:
+            # Fin de capture. Éliminer modèle, géométrie et échantillons.
+            s.engines.pop("attention", None)
+            s.engines.pop("swatches", None)
+            s.engines["greeted"] = True
+            if s.kiosk == "B01":
+                s.colors = colors
+            elif colors:
+                hint = lab.hint(colors)
+            lab.count("greetings")
+        else:
+            s.engines["attention"] = tracker
+            s.engines["swatches"] = samples
+        return {**event, "hint": hint, "outfit": bool(s.colors)}
+
+
+def _analyse(sid, role, scan, raw, attention=False, outfit=False):
     from services.vision import Engine
 
     s = lab.get(sid, touch=False)
@@ -247,8 +361,15 @@ def _analyse(sid, role, scan, raw):
             cfg = lab.settings
             if not cfg.vision or (scan and (not cfg.scan or role != "kiosk")):
                 raise HTTPException(409, "DISABLED")
+            if (attention and (scan or role != "kiosk")) or (outfit and not attention):
+                raise HTTPException(409, "FRAME_MODE")
             engine = s.engines.get(role)
         begin = time.monotonic()
+        if attention:
+            event = _attention(s, sid, epoch, raw, outfit)
+            with lab.lock:
+                lab.delays.append((time.monotonic() - begin) * 1000)
+            return event
         if engine is None:
             engine = Engine(role, cfg.model, cfg.threshold)
         try:
@@ -272,7 +393,12 @@ def _analyse(sid, role, scan, raw):
 
 @router.post("/vision/frame")
 async def video(
-    request: Request, role: Role = "kiosk", scan: bool = False, x_session_id: str | None = Header(None)
+    request: Request,
+    role: Role = "kiosk",
+    scan: bool = False,
+    x_session_id: str | None = Header(None),
+    attention: bool = False,
+    outfit: bool = False,
 ):
     sid = x_session_id
     if not sid:
@@ -285,7 +411,9 @@ async def video(
         if len(raw) + len(part) > 2097152:
             raise HTTPException(413, "FRAME_SIZE")
         raw.extend(part)
-    return await run_in_threadpool(_analyse, sid, role, scan, bytes(raw))
+    return await run_in_threadpool(
+        _analyse, sid, role, scan, bytes(raw), attention, outfit
+    )
 
 
 @lru_cache(maxsize=3)

@@ -1,11 +1,11 @@
 """Amorçage local reproductible. Aucune élévation de privilèges."""
 
-from pathlib import Path
-import os
 import argparse
+import os
 import subprocess
 import sys
 import venv
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 ENV = ROOT / ".venv"
@@ -33,6 +33,10 @@ def main():
         "--diagnostic",
         action="store_true",
         help="Vérifier les clips et la vision sans démarrer la borne.",
+    )
+    parser.add_argument(
+        "--accueil", action="store_true",
+        help="Préparer la détection frontale locale. Activation par bouton dans le navigateur.",
     )
     args = parser.parse_args()
     if sys.version_info < (3, 12):
@@ -80,6 +84,13 @@ def main():
             "Simulation locale • Programme fictif. Aucun système aéroportuaire connecté.",
             flush=True,
         )
+    if args.accueil:
+        from preparer_visage import prepare as prepare_face
+
+        try:
+            prepare_face()
+        except (OSError, ValueError) as exc:
+            sys.exit(f"Modèle de frontalité indisponible ({type(exc).__name__}).")
     if args.yolo:
         from preparer_yolo import prepare
 

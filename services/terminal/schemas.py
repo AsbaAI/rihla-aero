@@ -1,5 +1,7 @@
 """Entrées typées de la borne et de la console locale."""
+
 from typing import Annotated, Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .navigation import EDGES, POIS
@@ -36,8 +38,12 @@ class Route(Session):
     def check_route(self):
         if self.flight_id is not None and not self.flight_code:
             raise ValueError("Identifiant sans numéro de vol")
-        if bool(self.flight_code) == bool(self.poi) or (self.poi is not None and
-                self.poi not in {p["id"] for p in POIS} | {"gate.A01", "gate.A03", "gate.B04", "node.checkin"}):
+        if bool(self.flight_code) == bool(self.poi) or (
+            self.poi is not None
+            and self.poi
+            not in {p["id"] for p in POIS}
+            | {"gate.A01", "gate.A03", "gate.B04", "node.checkin"}
+        ):
             raise ValueError("Choisir un vol ou un service")
         return self
 
@@ -53,11 +59,25 @@ class Assist(Session):
 
 class Transfer(Session):
     lang: Lang | None = None
+    remember: bool = False
+    large: bool = False
+    audio: bool = False
+    outfit: bool = False
+
+    @model_validator(mode="after")
+    def explicit_opt_in(self):
+        if self.outfit and not self.remember:
+            raise ValueError("Accord de reprise longue requis")
+        return self
 
 
 class Resume(Strict):
     kiosk: Kiosk
-    code: str = Field(pattern=r"^[0-9]{6}$")
+    code: str = Field(pattern=r"^([0-9]{6}|[0-9]{12})$")
+
+
+class Forget(Strict):
+    code: str = Field(pattern=r"^[0-9]{12}$")
 
 
 class Match(Strict):
@@ -99,6 +119,8 @@ class Source(Strict):
 
     @model_validator(mode="after")
     def check_zone(self):
-        if self.source in ("01", "02", "03") and (self.role == "corridor") != (self.source == "03"):
+        if self.source in ("01", "02", "03") and (self.role == "corridor") != (
+            self.source == "03"
+        ):
             raise ValueError("Le couloir utilise 03, la borne 01 ou 02")
         return self

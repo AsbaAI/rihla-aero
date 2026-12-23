@@ -1,16 +1,30 @@
 """État éphémère d'un unique serveur de laboratoire. Pas de fichier voyageur."""
 
-from collections import Counter, deque
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
 import os
 import secrets
 import threading
 import time
+from collections import Counter, deque
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 from fastapi import HTTPException
 
 from .schemas import Settings
+
+
+@dataclass(frozen=True, slots=True)
+class Handoff:
+    until: float  # Deuxième horloge pour le cas d'une machine mise en veille.
+    lang: str
+    flight: str | None
+    flight_id: str | None
+    poi: str | None
+    accessible: bool
+    large: bool
+    audio: bool
+    remember: bool
+    colors: tuple[str, str] | None
 
 
 @dataclass
@@ -21,12 +35,17 @@ class Journey:
     flight_code: str | None = None
     flight_id: str | None = None
     accessible: bool = False
+    poi: str | None = None
+    colors: tuple[str, str] | None = None
+    pass_code: str | None = None
     engines: dict = field(default_factory=dict)
     frame_lock: threading.Lock = field(default_factory=threading.Lock)
     epoch: int = 0
     assist: dict = field(default_factory=dict)
 
-    def reset(self):
+    def reset(self, clear_outfit=False):
+        if clear_outfit:
+            self.colors = None
         self.engines.clear()
         self.epoch += 1
 
@@ -56,9 +75,9 @@ class Lab:
                 if now - s.last > 120:
                     del self.sessions[key]
                     self.totals["expired"] += 1
-            for key, (expiration, *_) in list(self.passes.items()):
-                if now >= expiration:
-                    del self.passes[key]
+            for key, (expiration, saved) in list(self.passes.items()):
+                if now >= expiration or time.time() >= saved.until:
+                    self._remove(key)
             for key, item in list(self.requests.items()):
                 if now - item["since"] > 1800:
                     del self.requests[key]
@@ -87,6 +106,9 @@ class Lab:
     def get(self, sid, touch=True):
         with self.lock:
             s = self.sessions.get(sid)
+            if s and s.pass_code and not self._valid(s.pass_code):
+                self._remove(s.pass_code)
+                s = None
             if not s or time.monotonic() - s.last > 120:
                 self.sessions.pop(sid, None)
                 raise HTTPException(410, "SESSION_ENDED")
@@ -94,21 +116,62 @@ class Lab:
                 s.last = time.monotonic()
             return s
 
-    def issue(self, sid):
+    def _valid(self, code):
+        item = self.passes.get(code)
+        return bool(item and time.monotonic() < item[0] and time.time() < item[1].until)
+
+    def _remove(self, code):
+        self.passes.pop(code, None)
+        for sid, session in list(self.sessions.items()):
+            if session.pass_code == code:
+                del self.sessions[sid]
+
+    def hint(self, colors):
+        # Une intersection de couleurs ne permet jamais d'accéder au trajet.
         with self.lock:
             self.clean()
-            s = self.get(sid)
-            if s.kiosk != "B01" or not s.flight_code or not s.flight_id or len(self.passes) >= 128:
-                raise HTTPException(409, "NO_TRANSFER")
-            code = f"{secrets.randbelow(1000000):06d}"
-            while code in self.passes:
-                code = f"{secrets.randbelow(1000000):06d}"
-            self.passes[code] = (
-                time.monotonic() + 180, s.lang, s.flight_code, s.flight_id, s.accessible
+            return bool(
+                colors and sum(p.colors == colors for _, p in self.passes.values()) == 1
             )
-            del self.sessions[sid]
+
+    def issue(self, req):
+        with self.lock:
+            self.clean()
+            s = self.get(req.session_id)
+            valid_target = (s.flight_code and s.flight_id) or (req.remember and s.poi)
+            if s.kiosk != "B01" or not valid_target:
+                raise HTTPException(409, "NO_TRANSFER")
+            if len(self.passes) >= 128 or (
+                req.remember and sum(p.remember for _, p in self.passes.values()) >= 96
+            ):
+                raise HTTPException(429, "CAPACITY")
+            ttl, digits = (43200, 12) if req.remember else (180, 6)
+            while True:
+                code = f"{secrets.randbelow(10**digits):0{digits}d}"
+                if code not in self.passes:
+                    break
+            saved = Handoff(
+                until=time.time() + ttl,
+                lang=req.lang or s.lang,
+                flight=s.flight_code,
+                flight_id=s.flight_id,
+                poi=s.poi,
+                accessible=s.accessible,
+                large=req.remember and req.large,
+                audio=req.remember and req.audio and self.settings.voice,
+                remember=req.remember,
+                colors=s.colors if req.outfit and self.settings.vision else None,
+            )
+            self.passes[code] = (time.monotonic() + ttl, saved)
+            del self.sessions[req.session_id]
             self.count("issued")
-            return {"code": code, "expires_in": 180}
+            return {"code": code, "expires_in": ttl, "outfit": bool(saved.colors)}
+
+    def forget(self, code):
+        with self.lock:
+            self._remove(code)
+            # Idempotent, y compris pour un code déjà supprimé ou expiré.
+            return {"ok": True}
 
     def resume(self, req):
         with self.lock:
@@ -116,23 +179,48 @@ class Lab:
             now = time.monotonic()
             if len(self.errors) >= 8 and now - self.errors[0] < 60:
                 raise HTTPException(429, "WAIT")
-            if req.kiosk != "B02" or req.code not in self.passes:
+            if req.kiosk != "B02" or not self._valid(req.code):
                 self.errors.append(now)
                 raise HTTPException(404, "INVALID_CODE")
-            expiry, lang, flight, flight_id, accessible = self.passes[req.code]
-            sid = self.new(req.kiosk, lang)
-            # new() nettoie aussi les codes. Ne pas consommer un code sur une erreur
-            # de capacité ni conserver de session si la limite vient d'être franchie.
-            if self.passes.pop(req.code, None) is None or time.monotonic() >= expiry:
+            expiry, saved = self.passes[req.code]
+            sid = self.new(req.kiosk, saved.lang)
+            # Une création peut nettoyer les codes, ou échouer à capacité maximale.
+            if not self._valid(req.code):
+                self._remove(req.code)
                 del self.sessions[sid]
                 self.count("expired")
                 raise HTTPException(404, "INVALID_CODE")
-            self.sessions[sid].flight_code = flight
-            self.sessions[sid].flight_id = flight_id
-            self.sessions[sid].accessible = accessible
+            s = self.sessions[sid]
+            if saved.remember:
+                # Une seule session active, sans repousser l'échéance initiale.
+                for old, session in list(self.sessions.items()):
+                    if session.pass_code == req.code:
+                        del self.sessions[old]
+                s.pass_code = req.code
+            else:
+                del self.passes[req.code]
+            s.flight_code = saved.flight
+            s.flight_id = saved.flight_id
+            s.poi = saved.poi
+            s.accessible = saved.accessible
             self.count("resumes")
-            return dict(session_id=sid, lang=lang, flight_code=flight, flight_id=flight_id,
-                        accessible=accessible)
+            return {
+                "session_id": sid,
+                "lang": s.lang,
+                "flight_code": s.flight_code,
+                "flight_id": s.flight_id,
+                "poi": s.poi,
+                "accessible": s.accessible,
+                "large": saved.large,
+                "audio": saved.audio and self.settings.voice,
+                "remember": saved.remember,
+                "remaining_ms": max(
+                    0,
+                    int(
+                        1000 * min(expiry - time.monotonic(), saved.until - time.time())
+                    ),
+                ),
+            }
 
     def request_help(self, req):
         with self.lock:
@@ -143,15 +231,15 @@ class Lab:
                     raise HTTPException(429, "QUEUE_FULL")
                 ref = secrets.token_hex(4).upper()
                 s.assist[req.kind] = ref
-                self.requests[ref] = dict(
-                    reference=ref,
-                    kind=req.kind,
-                    kiosk=s.kiosk,
-                    since=time.monotonic(),
-                    time=datetime.now(timezone.utc).isoformat(),
-                )
+                self.requests[ref] = {
+                    "reference": ref,
+                    "kind": req.kind,
+                    "kiosk": s.kiosk,
+                    "since": time.monotonic(),
+                    "time": datetime.now(UTC).isoformat(),
+                }
                 self.count("assists")
-            return dict(reference=ref, delivered=False, channel="local_demo")
+            return {"reference": ref, "delivered": False, "channel": "local_demo"}
 
     def observe(self, sample, source):
         with self.lock:
@@ -188,7 +276,8 @@ class Lab:
                 if req.source == "rtsp" and not os.getenv("RIHLA_RTSP_URL"):
                     raise HTTPException(409, "NO_RTSP")
                 if any(
-                    key != role and item[1].source == req.source for key, item in self.captures.items()
+                    key != role and item[1].source == req.source
+                    for key, item in self.captures.items()
                 ):
                     raise HTTPException(409, "DEVICE_IN_USE")
             self.stop(role)
@@ -218,7 +307,7 @@ class Lab:
                     self.captures[role] = (cap, req)
                 cap.start()
                 return cap.status()
-            except Exception:
+            except (OSError, RuntimeError, ValueError, OverflowError):
                 self.stop(role)
                 raise HTTPException(409, "CAMERA_UNAVAILABLE") from None
 
@@ -245,7 +334,7 @@ class Lab:
                 )
                 if reset:
                     for s in self.sessions.values():
-                        s.reset()
+                        s.reset(clear_outfit=True)
             if reset:
                 for role in list(self.captures):
                     self.stop(role)
@@ -261,22 +350,27 @@ class Lab:
                 k: {**cap.status(), "kiosk": req.kiosk, "last": self.background(k)}
                 for k, (cap, req) in self.captures.items()
             }
-            return dict(
-                uptime_s=round(elapsed),
-                active_sessions=len(self.sessions),
-                settings=self.settings.model_dump(),
-                revision=self.revision,
-                cpu_cores=round((time.process_time() - self.cpu) / elapsed, 3),
-                p95_ms=round(delays[int((len(delays) - 1) * 0.95)], 1) if delays else None,
-                sources=states,
-                totals=dict(self.totals),
-                series=[
-                    {"minute": k, **self.minutes.get(k, {})} for k in range(minute - 59, minute + 1)
+            return {
+                "uptime_s": round(elapsed),
+                "active_sessions": len(self.sessions),
+                "saved_journeys": sum(p.remember for _, p in self.passes.values()),
+                "settings": self.settings.model_dump(),
+                "revision": self.revision,
+                "cpu_cores": round((time.process_time() - self.cpu) / elapsed, 3),
+                "p95_ms": round(delays[int((len(delays) - 1) * 0.95)], 1)
+                if delays
+                else None,
+                "sources": states,
+                "totals": dict(self.totals),
+                "series": [
+                    {"minute": k, **self.minutes.get(k, {})}
+                    for k in range(minute - 59, minute + 1)
                 ],
-                requests=[
-                    {k: v for k, v in item.items() if k != "since"} for item in self.requests.values()
+                "requests": [
+                    {k: v for k, v in item.items() if k != "since"}
+                    for item in self.requests.values()
                 ],
-            )
+            }
 
 
 lab = Lab()

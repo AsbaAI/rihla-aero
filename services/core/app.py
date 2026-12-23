@@ -1,4 +1,4 @@
-"""RIHLA Aéro • Banc sans session persistante, sans caméra et sans appel distant."""
+"""Moteur déterministe et API v1 de simulation sans session persistante."""
 from collections import defaultdict
 from datetime import datetime, timedelta
 from heapq import heappop, heappush
@@ -15,7 +15,7 @@ SCHEMA = json.loads((ROOT / "contracts/decision.schema.json").read_text(encoding
 if DEMO["simulation"] is not True:
     raise RuntimeError("Seul le jeu de simulation est accepté.")
 
-app = FastAPI(title="RIHLA Aéro • Simulation", version="0.1.0")
+app = FastAPI(title="RIHLA Aéro • Simulation", version="0.2.0")
 
 
 class RouteRequest(BaseModel):

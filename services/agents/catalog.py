@@ -1,0 +1,110 @@
+"""Réponses relues, sans gabarit choisi par le voyageur ou par un modèle."""
+LANGUAGES = ("fr", "en", "ar")
+POIS = {"coffee": "poi.cafe", "toilet": "poi.wc", "prayer": "poi.prayer",
+        "rail": "poi.train", "information": "poi.help"}
+
+COPY = {
+    "welcome": (
+        "Bienvenue ! Indiquez votre numéro de vol, une destination ou un service dans l’aéroport.",
+        "Welcome! Give me your flight number, destination or an airport service.",
+        "مرحبا بكم! أدخلوا رقم الرحلة أو الوجهة أو الخدمة المطلوبة في المطار."),
+    "thanks": ("Avec plaisir. Bon voyage !", "You're welcome. Have a good trip!", "على الرحب والسعة. رحلة موفقة!"),
+    "blocked": (
+        "Je peux vous aider à trouver un vol, une porte ou un service de l’aéroport.",
+        "I can help you find a flight, a gate or an airport service.",
+        "يمكنني مساعدتكم في العثور على رحلة أو بوابة أو خدمة بالمطار."),
+    "privacy": (
+        "Gardez vos données personnelles confidentielles. Le numéro de vol suffit pour le guidage.",
+        "Keep personal details private. A flight number is enough for directions.",
+        "يرجى عدم إدخال بيانات شخصية. رقم الرحلة يكفي للإرشاد."),
+    "lost_child": (
+        "Prévenez immédiatement un agent sur place. Indiquez-lui la borne {kiosk} et le dernier lieu où vous avez vu l’enfant. Aucun service externe n’a été contacté.",
+        "Tell airport staff immediately. Give them kiosk {kiosk} and where you last saw the child. No external service has been contacted.",
+        "أبلغوا موظف المطار فوراً برقم الشاشة {kiosk} وآخر مكان شوهد فيه الطفل. لم يتم الاتصال بأي جهة خارجية."),
+    "medical": (
+        "Demandez immédiatement à un agent sur place de contacter les secours. Indiquez la borne {kiosk}. Cette démonstration ne passe aucun appel.",
+        "Ask a staff member here to call emergency services now. Give them kiosk {kiosk}. This demo makes no calls.",
+        "اطلبوا فوراً من موظف بالمطار الاتصال بالإسعاف واذكروا رقم الشاشة {kiosk}. لا تجري هذه المحاكاة أي مكالمة."),
+    "accessibility": (
+        "Demandez l’assistance d’un agent à la borne {kiosk}. Le parcours sans marches n’est pas certifié. Vous pouvez communiquer par écrit ici.",
+        "Please ask staff for assistance at kiosk {kiosk}. Step-free access is unverified. You can type your request here.",
+        "اطلبوا المساعدة من الموظفين عند الشاشة {kiosk}. المسار دون درج غير مؤكد. يمكنكم التواصل بالكتابة هنا."),
+    "staff": (
+        "Adressez-vous à un agent sur place et indiquez la borne {kiosk}. Les demandes de cette simulation restent locales.",
+        "Ask a member of staff here and mention kiosk {kiosk}. Requests in this demo stay local.",
+        "تواصلوا مع أحد الموظفين هنا واذكروا الشاشة {kiosk}. تبقى الطلبات محلية في هذه المحاكاة."),
+    "flight": (
+        "Quel est votre numéro de vol ou votre ville de destination ?",
+        "What is your flight number or destination city?",
+        "ما رقم الرحلة أو مدينة الوصول؟"),
+    "identified": (
+        "Vol {code} sélectionné. Vérifiez le plan et la marge avant embarquement.",
+        "Flight {code} selected. Check the route and time left before boarding.",
+        "تم اختيار الرحلة {code}. راجعوا المسار والوقت المتبقي قبل الصعود."),
+    "status": (
+        "Le vol {code} figure au programme simulé. Aucune donnée de retard en temps réel. Vérifiez l’affichage officiel.",
+        "Flight {code} is on the simulated schedule. There are no live delay updates. Check official displays.",
+        "الرحلة {code} مبرمجة في المحاكاة. لا تتوفر معلومات آنية عن التأخير. راجعوا الشاشات الرسمية."),
+    "gate_only": (
+        "Voici le trajet vers la porte demandée. Confirmez votre porte sur le tableau des vols.",
+        "This is the route to the requested gate. Check the flight board for your assigned gate.",
+        "هذا مسار البوابة المطلوبة. تأكد من بوابة رحلتك على لوحة الرحلات."),
+    "unknown": (
+        "Je n’ai pas retrouvé ce vol. Choisissez un départ à l’écran ou demandez de l’aide.",
+        "I couldn't find that flight. Select a departure on screen or ask staff.",
+        "لم أجد هذه الرحلة. اختاروا رحلة على الشاشة أو اسألوا الموظفين."),
+    "ambiguous": (
+        "Plusieurs vols correspondent. Choisissez votre départ à l’écran ou consultez un agent.",
+        "Several flights match. Select your departure on screen or ask staff.",
+        "توجد عدة رحلات مطابقة. اختاروا رحلتكم على الشاشة أو اسألوا الموظفين."),
+    "cancelled": (
+        "Le programme indique une annulation. Confirmez auprès de la compagnie avant de vous déplacer.",
+        "The schedule indicates a cancellation. Check with the airline before proceeding.",
+        "يشير الجدول إلى إلغاء الرحلة. تأكدوا من شركة الطيران قبل التوجه إلى البوابة."),
+    "unavailable": (
+        "Je ne peux pas confirmer ce départ. Consultez l’affichage officiel ou un agent avant de vous déplacer.",
+        "I cannot confirm this departure. Check an official display or ask staff before proceeding.",
+        "لا يمكنني تأكيد هذه الرحلة. راجعوا الشاشة الرسمية أو اسألوا الموظفين قبل التوجه إلى البوابة."),
+    "coffee": (
+        "Le café figure sur le plan de démonstration. Vérifiez d’abord votre marge d’embarquement.",
+        "The café is on the demo map. Check your boarding time before stopping.",
+        "المقهى موجود على الخريطة التجريبية. تحققوا أولاً من الوقت المتبقي للصعود."),
+    "toilet": ("Vous pouvez afficher le trajet vers les toilettes.", "You can display the route to the restrooms.",
+               "يمكنكم عرض المسار إلى دورات المياه."),
+    "prayer": ("Vous pouvez afficher le trajet vers la salle de prière.", "You can display the route to the prayer room.",
+               "يمكنكم عرض المسار إلى المصلى."),
+    "information": ("Vous pouvez afficher le trajet vers le comptoir d’information.", "You can display the route to the information desk.",
+                    "يمكنكم عرض المسار إلى مكتب الاستعلامات."),
+    "baggage": (
+        "Pour un bagage manquant, adressez-vous au service bagages de votre compagnie. Gardez le reçu de l’étiquette avec vous.",
+        "For a missing bag, contact your airline's baggage desk. Keep your bag tag receipt with you.",
+        "عند فقدان الأمتعة، توجهوا إلى مكتب الأمتعة التابع لشركة الطيران واحتفظوا بوصل التسجيل."),
+    "checkin": (
+        "Pour l’enregistrement et le dépôt de bagages, vérifiez le comptoir de votre compagnie sur l’écran des départs.",
+        "For check-in or bag drop, check the departures board for your airline’s counter.",
+        "للتسجيل وتسليم الأمتعة، راجعوا شاشة المغادرة لمعرفة شباك شركة الطيران."),
+    "transfer": (
+        "Pour une correspondance, vérifiez la porte auprès de votre compagnie et suivez la signalétique « Correspondances ».",
+        "For a connection, confirm your gate with your airline and follow the Transfers signs.",
+        "لمواصلة الرحلة، تأكدوا من البوابة مع شركة الطيران واتبعوا لوحات رحلات الربط."),
+    "rail": (
+        "Le plan de démonstration indique l’accès à la gare. Vérifiez la ville, le quai et l’horaire auprès du transporteur.",
+        "The demo map shows station access. Check the city, platform and departure time with the rail operator.",
+        "تظهر الخريطة التجريبية مدخل المحطة. تأكدوا من المدينة والرصيف والتوقيت لدى شركة النقل."),
+    "transport": (
+        "Pour les taxis, bus et navettes, consultez le comptoir des transports. Les horaires et tarifs ne sont pas disponibles ici.",
+        "Ask the transport desk about taxis, buses and shuttles. Times and fares are unavailable here.",
+        "لسيارات الأجرة والحافلات، استفسروا لدى مكتب النقل. المواعيد والأسعار غير متوفرة هنا."),
+    "match": (
+        "Match simulé · {team} – {opponent} · {stadium}, {city} · {time}. Bon match aux supporters des deux équipes !",
+        "Simulated match · {team} – {opponent} · {stadium}, {city} · {time}. Enjoy the game, fans of both teams!",
+        "مباراة تجريبية · {team} – {opponent} · {stadium}، {city} · {time}. مباراة ممتعة لجمهور الفريقين!"),
+    "no_match": (
+        "Aucun match n’est renseigné. Vérifiez le stade et la ville sur votre billet de match.",
+        "There is no match listed. Check the stadium and city on your match ticket.",
+        "لا توجد مباراة مسجلة. تأكدوا من الملعب والمدينة على تذكرتكم."),
+}
+
+
+def phrase(key: str, lang: str, **values) -> str:
+    return COPY[key][LANGUAGES.index(lang)].format(**values)

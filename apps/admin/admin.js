@@ -247,9 +247,32 @@ function render() {
   ]);
 }
 const types = {
-  str: ["model", "alert", "ad", "ad_flight"],
-  num: ["idle_fps", "active_fps", "threshold"],
-  bool: ["guidance", "vision", "llm", "voice", "scan", "force_busy"],
+  str: ["model", "alert", "ad", "ad_flight", "voice_style"],
+  num: [
+    "idle_fps",
+    "active_fps",
+    "threshold",
+    "presence_ms",
+    "voice_rate",
+    "zellige",
+    "arrow_seconds",
+    "arrow_size",
+    "priority_minutes",
+    "coffee_minutes",
+    "shopping_minutes",
+    "coupon_minutes",
+  ],
+  bool: [
+    "guidance",
+    "vision",
+    "llm",
+    "voice",
+    "scan",
+    "force_busy",
+    "gestures",
+    "comfort",
+    "offer_comfort",
+  ],
 };
 function load() {
   revision = data.revision;
@@ -344,7 +367,7 @@ function show(name) {
     $(b.dataset.tab).hidden = !on;
     if (on) $("pageTitle").textContent = b.textContent.trim();
   }
-  $("apply").hidden = !["policy", "campaign", "intelligence"].includes(tab) && !dirty;
+  $("apply").hidden = !$("settings").contains($(tab)) && !dirty;
   if (tab === "campaign") updateTicket();
   renderFlows();
   window.scrollTo(0, 0);
@@ -405,6 +428,18 @@ async function refresh(initial = false, saved = false) {
 initSettings();
 $("settings").oninput = (e) => {
   if (e.target.id !== "eventPicker") markDirty();
+  if (
+    [
+      "vision",
+      "agent_commercial",
+      "comfort",
+      "orientationB01",
+      "orientationB02",
+      "arrow_size",
+      "zellige",
+    ].includes(e.target.id)
+  )
+    previewJourney();
 };
 $("openSources").onclick = () => show("cameras");
 $("exportFlow").onclick = exportFlows;
@@ -440,7 +475,7 @@ $("settings").onsubmit = async (e) => {
           ? "Configuration appliquée. Capteurs arrêtés."
           : "Configuration appliquée sur les bornes.",
       );
-      if (!["policy", "campaign", "intelligence"].includes(tab)) $("apply").hidden = true;
+      if (!$("settings").contains($(tab))) $("apply").hidden = true;
     } else if (epoch === generation)
       notice("Profil enregistré. Vérifiez les réglages à la reconnexion.");
   } catch (ex) {

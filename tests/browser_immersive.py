@@ -109,7 +109,7 @@ def exercise_immersive(page):
     expect(page.locator("#advice")).to_contain_text("15:49")
     expect(page.locator("#shop")).to_be_hidden()
     page.locator("#end").click()
-    for language in ["en", "ar"]:
+    for language in ["en", "ar", "es", "ma"]:
         page.locator(f'[data-lang="{language}"]').click()
         page.locator("#demo").click()
         page.locator("#tryWelcome").click()
@@ -118,11 +118,13 @@ def exercise_immersive(page):
         expect(page.locator("body")).to_have_attribute("data-last-prompt", f"/voice/scan-{language}.mp3")
         page.locator("#close").click()
         page.locator('[data-flight="RX101"]').click()
-        expect(page.locator("#shop")).to_contain_text("family" if language == "en" else "العائلة")
+        expect(page.locator("#shop")).to_contain_text({
+            "en": "family", "ar": "العائلة", "es": "familia", "ma": "للعائلة كاملة",
+        }[language])
         if language == "en":
             expect(page.locator("body")).to_have_attribute("data-last-prompt", "/voice/early-en.mp3")
         else:
-            assert "/voice/early-ar.mp3" not in page.evaluate("window.prompts")
+            assert f"/voice/early-{language}.mp3" not in page.evaluate("window.prompts")
         page.locator("#end").click()
     assert not errors, errors
     print("RIHLA • Présence, avatar, audio, scan USB simulé, confirmation et guidage vérifiés.")

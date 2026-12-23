@@ -1,0 +1,218 @@
+/* Le motif reste discret, y compris derrière l'avatar et les titres. */
+body::before,
+body::after,
+.niche::after {
+  opacity: var(--zellige, 0.05);
+}
+.languages button {
+  padding-inline: clamp(0.62rem, 1.05vw, 1.14rem);
+}
+.sessionLinks {
+  gap: 0.15rem 0.6rem;
+}
+.sessionLinks .plain {
+  padding: 0.45rem 0.3rem;
+  min-height: 2.85rem;
+}
+#comfortOffer {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-inline-start: 0.28rem solid var(--primary);
+  background: #fff;
+  border-radius: 1.1rem;
+  box-shadow: 0 0.55rem 2rem #4331150b;
+}
+#comfortOffer p {
+  font-weight: 730;
+  line-height: 1.5;
+}
+#comfortOffer div {
+  display: flex;
+  gap: 0.65rem;
+  margin-top: 0.8rem;
+  flex-wrap: wrap;
+}
+#comfortOffer .major {
+  background: var(--primary);
+}
+.dialogue:has(#comfortOffer:not([hidden])) .welcome p {
+  display: none;
+}
+.dialogue:has(#comfortOffer:not([hidden])) .welcome h1 {
+  font-size: 2rem;
+}
+.dialogue:has(#comfortOffer:not([hidden])) .welcome br {
+  display: none;
+}
+html.contrast {
+  --primary: #003c2c;
+  --ink: #001910;
+  --muted: #092c20;
+  --red: #950121;
+  --line: #35554b;
+  --paper: white;
+  --gold: #7a4b00;
+  background: white;
+}
+.contrast body::before,
+.contrast body::after,
+.contrast .niche::after {
+  display: none;
+}
+.contrast :focus-visible {
+  outline: 4px solid #4a42c5;
+}
+.contrast .minor,
+.contrast .round,
+.contrast #ask {
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+.seated .dialogue {
+  align-self: end;
+}
+.seated dialog {
+  margin-block: auto 3svh;
+  max-height: 83svh;
+}
+.seated header {
+  position: relative;
+}
+header::before {
+  pointer-events: none;
+}
+.seated #normal {
+  align-content: end;
+  min-height: 68svh;
+}
+.seated #home {
+  align-self: end;
+}
+.seated #access {
+  box-shadow: inset 0 0 0 3px var(--primary);
+}
+:lang(ary) {
+  letter-spacing: 0;
+}
+
+/* Salutation brève. La première interaction restitue immédiatement la borne. */
+body[data-arrival] #stageSlot {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 46%, #ffefd0, #fffcf8 80%);
+}
+body[data-arrival] #stageSlot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(zellige.svg) center / 10rem;
+  opacity: var(--zellige, 0.05);
+}
+body[data-arrival] #stageSlot #stage {
+  width: min(86svh, 95vw);
+}
+body[data-arrival] #salute {
+  position: fixed;
+  bottom: 3svh;
+  inset-inline: 0;
+  text-align: center;
+  font-weight: 800;
+  font-size: clamp(1.1rem, 2.35vw, 2.5rem);
+  padding-inline: 1rem;
+}
+body[data-arrival] .utilities {
+  position: relative;
+}
+body[data-arrival] header {
+  z-index: 5;
+}
+body[data-arrival] #stageSlot #stage {
+  margin-block-end: 5svh;
+}
+@media (max-width: 1160px), (max-aspect-ratio: 4/5) {
+  .languages button {
+    padding-inline: 0.53rem;
+  }
+  #help span {
+    display: none;
+  }
+  #help {
+    width: 3.12rem;
+    padding: 0;
+  }
+}
+@media (max-width: 950px), (max-aspect-ratio: 4/5) {
+  .languages {
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: center;
+  }
+  .languages button {
+    flex: 1;
+  }
+  header {
+    gap: 0.45rem;
+  }
+  body[data-arrival] #stageSlot #stage {
+    width: min(75svh, 96vw);
+    margin-block: 5svh 0;
+  }
+}
+@media (max-width: 525px) {
+  .languages {
+    gap: 0.075rem;
+    padding: 0.13rem;
+  }
+  .languages button {
+    padding-inline: 0.1rem;
+    min-width: 0;
+    font-size: clamp(0.72rem, 3.35vw, 0.91rem);
+    min-height: 44px;
+  }
+  .utilities {
+    flex-wrap: wrap;
+  }
+  .sessionLinks .plain {
+    font-size: 0.85rem;
+  }
+  .large .languages {
+    flex-wrap: wrap;
+    border-radius: 1.3rem;
+  }
+  .large .languages button {
+    min-width: max-content;
+    padding-inline: 0.3rem;
+  }
+  body[data-arrival] #stageSlot #stage {
+    width: min(70svh, 95vw);
+  }
+}
+@media (max-width: 355px) {
+  .languages {
+    flex-wrap: wrap;
+    border-radius: 1.3rem;
+  }
+  .languages button {
+    min-width: max-content;
+    padding-inline: 0.33rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-arrival] #stageSlot,
+  #comfortOffer {
+    animation: revealWelcome 0.28s ease-out;
+  }
+  @keyframes revealWelcome {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+.dialogue:has(#comfortOffer:not([hidden])) .welcome br + span {
+  margin-inline-start: 0.22em;
+}

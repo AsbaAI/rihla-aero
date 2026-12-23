@@ -4,10 +4,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .navigation import EDGES, POIS
+from .navigation import COFFEE_MIN, EDGES, POIS, PRIORITY_MIN, SHOPPING_MIN
 
 Kiosk = Literal["B01", "B02"]
-Lang = Literal["fr", "en", "ar"]
+Lang = Literal["fr", "en", "ar", "es", "ma"]
 Role = Literal["kiosk", "corridor"]
 Code = Annotated[str, Field(pattern=r"^[A-Z0-9]{2,8}$")]
 Label = Annotated[str, Field(min_length=1, max_length=70, pattern=r"^[^<>\x00-\x1f]+$")]
@@ -119,6 +119,16 @@ class Match(Strict):
         return self
 
 
+QuarterTurn = Annotated[int, Field(ge=0, le=270, multiple_of=90)]
+
+
+class Orientation(Strict):
+    """Angle horaire du passager face à chaque écran sur le plan de référence."""
+
+    B01: QuarterTurn = 0
+    B02: QuarterTurn = 0
+
+
 class ZoneLabels(Strict):
     B01: Label = "Hall d’accueil"
     B02: Label = "Formalités"
@@ -138,6 +148,10 @@ class ArbitrationTest(Strict):
 
 
 class Settings(Strict):
+    priority_minutes: int = Field(default=PRIORITY_MIN, ge=0, le=20)
+    coffee_minutes: int = Field(default=COFFEE_MIN, ge=25, le=90)
+    shopping_minutes: int = Field(default=SHOPPING_MIN, ge=30, le=120)
+    coupon_minutes: int = Field(default=15, ge=1, le=60)
     idle_fps: int = Field(default=2, ge=1, le=5)
     active_fps: int = Field(default=8, ge=2, le=15)
     threshold: int = Field(default=3, ge=1, le=40)
@@ -149,6 +163,13 @@ class Settings(Strict):
     llm_max_tokens: int = Field(default=256, ge=16, le=1024)
     agents: Agents = Field(default_factory=Agents)
     voice: bool = True
+    voice_style: Literal["male", "original", "system"] = "male"
+    voice_rate: int = Field(default=100, ge=75, le=120)
+    gestures: bool = True
+    comfort: bool = True
+    offer_comfort: bool = False
+    zellige: int = Field(default=5, ge=0, le=6)
+    presence_ms: int = Field(default=400, ge=200, le=2000)
     guidance: bool = True
     vision: bool = True
     scan: bool = True
@@ -160,6 +181,9 @@ class Settings(Strict):
     match: Match | None = None
     events: list[Match] = Field(default_factory=list, max_length=12)
     zone_labels: ZoneLabels = Field(default_factory=ZoneLabels)
+    orientation: Orientation = Field(default_factory=Orientation)
+    arrow_seconds: int = Field(default=3, ge=0, le=6)
+    arrow_size: int = Field(default=100, ge=60, le=125)
 
     @model_validator(mode="after")
     def check_config(self):

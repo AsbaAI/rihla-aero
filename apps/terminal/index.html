@@ -7,6 +7,10 @@
     <title>Rihla · Casablanca</title>
     <link href="/emblem.svg" rel="icon" type="image/svg+xml" />
     <link href="/terminal.css" rel="stylesheet" />
+    <link rel="stylesheet" href="/commerce.css" />
+    <link rel="stylesheet" href="/gestures.css" />
+    <link rel="stylesheet" href="/arrow.css" />
+    <link rel="stylesheet" href="/experience.css" />
     <script type="module" src="/terminal.js"></script>
   </head>
   <body>
@@ -19,6 +23,8 @@
         <button lang="fr" data-lang="fr">Français</button>
         <button lang="en" data-lang="en">English</button>
         <button lang="ar" data-lang="ar">العربية</button>
+        <button lang="es" data-lang="es">Español</button>
+        <button lang="ary" data-lang="ma">الدارجة</button>
       </nav>
       <div class="utilities">
         <button id="sound" class="round" aria-pressed="false"><i data-i="sound"></i></button>
@@ -50,6 +56,7 @@
               <canvas id="robot"></canvas>
               <div class="platform"></div>
             </div>
+            <p id="salute" hidden data-t="subtitle"></p>
           </div>
         </div>
         <section id="guide" class="split" hidden>
@@ -105,6 +112,13 @@
             <span id="attentionState"></span>
             <progress id="hold" max="4000" value="0" aria-label="4 s"></progress>
           </div>
+          <div id="comfortOffer" hidden>
+            <p id="comfortText" data-t="comfortText"></p>
+            <div>
+              <button id="comfortYes" class="major" data-t="acceptComfort"></button
+              ><button id="comfortNo" class="minor" data-t="noComfort"></button>
+            </div>
+          </div>
           <p id="reply" role="status" aria-live="polite" hidden></p>
           <button type="button" id="mic" class="major" aria-pressed="false">
             <i data-i="mic"></i><span data-t="speak"></span>
@@ -133,6 +147,9 @@
             <button type="submit" id="send"><i data-i="go"></i></button>
           </form>
           <div class="sessionLinks">
+            <button id="gestures" class="plain" hidden>
+              <i data-i="scan"></i><span data-t="gestures"></span>
+            </button>
             <button id="move" class="plain" hidden>
               <i data-i="link"></i><span data-t="move"></span>
             </button>
@@ -167,10 +184,15 @@
         <button id="tryWelcome" class="plain">
           <i data-i="play"></i><span data-t="tryWelcome"></span>
         </button>
+        <button id="tryComfort" class="plain">
+          <i data-i="access"></i><span data-t="tryComfort"></span>
+        </button>
         <button id="welcomeCam" class="plain" aria-pressed="false" disabled>
           <i data-i="scan"></i><span data-t="welcomeCam"></span>
         </button>
-        <button id="clips" class="plain" disabled><i data-i="play"></i><span data-t="clips"></span></button>
+        <button id="clips" class="plain" disabled>
+          <i data-i="play"></i><span data-t="clips"></span>
+        </button>
         <a id="other"></a><a href="/budget/" data-t="budget"></a>
       </div>
     </footer>

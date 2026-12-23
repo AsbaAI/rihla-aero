@@ -286,16 +286,13 @@ function torsoModel(body, m) {
     filament(badge, m.gold, 0.018, [v(a), v(b)]);
     bead(badge, m.gold, ...v(a), 0.018);
   }
-  const left = group(core, -1.11, 0.57);
-  left.rotation.z = -0.282;
-  bead(left, m.slate, 0.133, 0.135, -0.055, 0.35);
-  mesh(left, shell(0.391, 0.765, 0.448, 0.868, 0.905), m.white, 0, -0.335);
-  band(left, m.green, 0.37, -0.644, 0.035).scale.y = 1.132;
-  band(left, m.gold, 0.36, -0.705, 0.013).scale.y = 1.127;
-  mesh(left, shell(0.356, 0.677, 0.398), m.white, 0, -1.34, 0.001);
 }
 
-function armModel(body, m) {
+// Même chaîne cinématique pour chaque côté. La symétrie respecte la
+// perspective du passager, indépendamment du sens de lecture du texte.
+function armModel(parent, m, side) {
+  const body = group(parent);
+  body.scale.x = side;
   const shoulder = group(body, 1.02, -0.594, -0.04);
 
   bead(shoulder, m.slate, -0.083, 0.055, -0.055, 0.344);
@@ -347,32 +344,64 @@ function armModel(body, m) {
 
   const up = new T.Vector3(0, 1, 0),
     reach = new T.Vector3();
-  return (wave, point, relax, below) => {
-    // Coude et poignet ont des pivots différents. La main garde sa taille
-    // quand l'avant-bras part vers le spectateur pour désigner le lecteur.
+  return ({ wave, point, relax, below, rest, heart, clap, beat, present }) => {
+    // Les articulations conservent la longueur réelle de l'avant-bras.
+    // Au repos le poignet descend devant le buste, pas à travers celui-ci.
+    const armsIn = clap + heart;
+    const lift = Math.sin(rest * PI);
     elbow.position.set(
-      1.604 - 0.134 * point + 0.326 * below,
-      -1.29 + 0.498 * point + 0.216 * below,
-      0.169 + 0.46 * point - 0.297 * below,
+      1.604 - 0.134 * point + 0.326 * below - 0.205 * rest - 0.515 * armsIn + 0.085 * beat,
+      -1.29 + 0.498 * point + 0.216 * below - 0.11 * rest + 0.24 * armsIn,
+      0.169 + 0.46 * point - 0.297 * below + 0.56 * armsIn,
     );
     reach.subVectors(shoulder.position, elbow.position).normalize();
     shoulder.quaternion.setFromUnitVectors(up, reach);
     reach
       .set(
-        0.57 + wave * 0.075 - point * 0.287 - 1.033 * below,
-        1.235 + wave * 0.055 - relax * 0.51 - point * 0.24 - 0.57 * below,
-        0.6 + point * 0.38 - 0.155 * below,
+        0.57 +
+          wave * 0.075 -
+          point * 0.287 -
+          1.033 * below -
+          0.48 * rest -
+          0.28 * lift -
+          1.425 * armsIn -
+          0.32 * present +
+          0.22 * beat,
+        1.235 +
+          wave * 0.055 -
+          relax * 0.51 -
+          point * 0.24 -
+          0.57 * below -
+          2.45 * rest -
+          0.75 * clap -
+          1.055 * heart -
+          0.95 * present,
+        0.6 +
+          point * 0.38 -
+          0.155 * below +
+          0.3 * lift -
+          0.52 * rest +
+          0.13 * clap -
+          0.06 * heart +
+          0.36 * present,
       )
       .normalize();
     elbow.quaternion.setFromUnitVectors(up, reach);
     hand.position.copy(elbow.position).addScaledVector(reach, 1.236);
     hand.rotation.set(
-      0.055,
-      -0.117 + point * 0.063,
-      -0.18 + wave * 0.28 - 1.109 * point + 3.919 * below,
+      0.055 + 0.62 * present,
+      -0.117 + point * 0.063 - 1.42 * clap + 0.11 * beat - 0.8 * lift,
+      -0.18 +
+        wave * 0.28 -
+        1.109 * point +
+        3.919 * below -
+        2.68 * rest +
+        1.48 * heart -
+        0.74 * present +
+        0.18 * clap,
     );
     for (const [i, { base, digit, tip }] of fingers.entries()) {
-      const curl = i === 0 ? 0 : point;
+      const curl = (i === 0 ? 0 : point) + 0.19 * rest + 0.08 * present;
       base.rotation.z = [0.141, 0.037, -0.058, -0.194][i] * (1 - point);
       digit.rotation.x = 0.026 + i * 0.05 + curl * 1.48;
       tip.rotation.x = 0.118 + curl * 1.27;
@@ -411,7 +440,8 @@ export function createAvatar(canvas) {
   const body = group(scene);
   torsoModel(body, materials);
   const { head, tassel } = headModel(body, materials);
-  const pose = armModel(body, materials);
+  const armRight = armModel(body, materials, 1);
+  const armLeft = armModel(body, materials, -1);
   const led = materials.face.uniforms;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   // Le dialogue de scan place le lecteur sous le robot sur écran étroit.
@@ -426,6 +456,8 @@ export function createAvatar(canvas) {
     look = 0,
     intersects = true,
     active = false;
+  const gestures = { idle: 0, left: 0, right: 0, heart: 0, clap: 0, cheer: 0, present: 0 };
+  const poses = Object.keys(gestures);
   let last = 0,
     time = 0,
     closed = false,
@@ -437,7 +469,10 @@ export function createAvatar(canvas) {
     const gap = now - last;
     const dt = Math.min(0.1, gap / 1000);
     if (!reduce.matches) frame = requestAnimationFrame(draw);
-    if (dt < 0.015 && !reduce.matches && last !== 0) return;
+    // La lecture du maillot garde la priorité sur le GPU, surtout en rendu logiciel.
+    const capturing = canvas.closest("dialog")?.querySelector(".jerseyPreview video");
+    const interval = capturing ? 200 : state === "idle" && !speaking ? 40 : 16;
+    if (gap < interval && !reduce.matches && last !== 0) return;
     // Une carte intégrée peut saturer au rendu Retina. Ajuster la résolution
     // après plusieurs images lentes, jamais à la suite d'un seul à-coup.
     if (!reduce.matches && last && maxPixels > 490) {
@@ -453,6 +488,14 @@ export function createAvatar(canvas) {
     const t = reduce.matches ? 0 : time;
     const age = t - changedAt;
     const fade = reduce.matches ? 1 : 1 - Math.exp(-dt * 7.6);
+    for (const name of poses) {
+      gestures[name] += (Number(state === name) - gestures[name]) * fade;
+    }
+    const { idle, left, right, heart, clap, cheer, present } = gestures;
+    const horizontal = left + right;
+    const turn = right - left;
+    const beat = clap * (0.5 + 0.5 * Math.cos(age * 13));
+    const celebrate = cheer * Math.sin(age * 8.6);
     const isPoint = state === "point",
       listen = state === "listen",
       think = state === "think";
@@ -467,12 +510,29 @@ export function createAvatar(canvas) {
     wave += (target - wave) * (reduce.matches ? 1 : 1 - Math.exp(-dt * 27));
     const breath = Math.sin(t * 1.92),
       drift = Math.sin(0.91 * t);
-    body.position.y = 0.028 * breath;
-    body.position.x = -0.048 * point;
+    body.position.y = 0.028 * breath + 0.06 * celebrate - 0.058 * heart;
+    body.position.x =
+      -0.048 * point + 0.42 * (idle + horizontal + clap + cheer + present + heart) - 0.31 * turn;
+    body.rotation.y = 0.145 * turn;
+    body.scale.setScalar(1 - 0.105 * (horizontal + cheer + present));
+
     head.rotation.set(
-      0.017 + 0.019 * Math.sin(1.5 * t) + 0.036 * point - 0.073 * look + 0.147 * below,
-      0.078 + 0.04 * drift + 0.181 * point - 0.245 * below,
-      -0.034 + 0.032 * drift + 0.042 * wave - 0.129 * lean + 0.097 * look,
+      0.017 +
+        0.019 * Math.sin(1.5 * t) +
+        0.036 * point -
+        0.073 * look +
+        0.147 * below +
+        0.195 * heart +
+        0.03 * beat -
+        0.044 * celebrate,
+      0.078 + 0.04 * drift + 0.181 * point - 0.245 * below + 0.22 * turn,
+      -0.034 +
+        0.032 * drift +
+        0.042 * wave -
+        0.129 * lean +
+        0.097 * look -
+        0.086 * heart +
+        0.052 * celebrate,
       "ZXY",
     );
     head.position.y = 1.391 + 0.029 * breath + 0.057 * lean;
@@ -481,14 +541,41 @@ export function createAvatar(canvas) {
       ? 1
       : 1 - 0.897 * Math.pow(Math.max(0, Math.cos(t * 1.923 + 1.2)), 164);
     led.gaze.value.set(
-      0.053 * drift + 0.146 * point - 0.145 * below,
-      -0.018 * point - 0.112 * below + 0.104 * look + 0.024 * breath,
+      0.053 * drift + 0.146 * point - 0.145 * below + 0.14 * turn,
+      -0.018 * point -
+        0.112 * below +
+        0.104 * look +
+        0.024 * breath -
+        0.084 * heart +
+        0.049 * cheer,
     );
     led.mouth.value =
       (speaking || state === "talk") && !reduce.matches
         ? 0.53 + 0.34 * Math.sin(t * 17.6) + 0.117 * Math.cos(t * 9.41)
         : 0;
-    pose(wave, point, lean + look, below);
+    armRight({
+      wave: wave + 0.54 * celebrate,
+      point: point + right,
+      relax: lean + look,
+      below,
+      rest: idle + left,
+      heart,
+      clap,
+      beat,
+      present,
+    });
+    armLeft({
+      wave: 0.54 * celebrate,
+      point: left,
+      relax: 0,
+      below: 0,
+      rest: 1 - left - clap - cheer - present,
+      heart: 0,
+      clap,
+      beat,
+      present,
+    });
+
     renderer.render(scene, camera);
   }
   function schedule() {

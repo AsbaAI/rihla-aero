@@ -47,7 +47,15 @@
             >Activité & aide
           </button>
           <small>Configuration</small
-          ><button data-tab="campaign" aria-pressed="false">
+          ><button data-tab="journey" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="5" cy="6" r="2.5" />
+              <circle cx="19" cy="18" r="2.5" />
+              <path d="M7.5 6H16a3 3 0 0 1 0 6H8a3 3 0 0 0 0 6h8.5" />
+            </svg>
+            Parcours passager
+          </button>
+          <button data-tab="campaign" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M7 14h2m3 0h2m3 0h1M7 17h2m3 0h2" /></svg
             >Événements
@@ -76,9 +84,8 @@
           </button>
         </nav>
         <div class="links">
-          <small>Accès rapide</small> <a href="/">Borne B01 ↗</a
-          ><a href="/?kiosk=B02">Borne B02 ↗</a><a href="/tickets/">Billets ↗</a
-          ><a href="/budget/">Coûts ↗</a>
+          <small>Accès rapide</small> <a href="/">Borne B01</a><a href="/?kiosk=B02">Borne B02</a
+          ><a href="/tickets/">Billets</a><a href="/budget/">Coûts</a>
         </div>
         <button id="out" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -249,6 +256,168 @@
           </article>
         </section>
         <form id="settings" novalidate>
+          <section id="journey" hidden>
+            <div class="pair">
+              <article>
+                <h2>Accueil et accessibilité</h2>
+                <label for="presence_ms">Présence continue avant le salut · ms</label>
+                <input type="number" min="200" max="2000" id="presence_ms" required />
+                <p>De 200 à 2 000 ms. La caméra de présence se règle dans Caméras.</p>
+                <label class="switch service">
+                  <input type="checkbox" id="gestures" />
+                  <span
+                    >Choisir par geste
+                    <span id="gestureNote"
+                      >Avec accord, un mouvement maintenu dans une zone valide le choix.</span
+                    >
+                  </span>
+                </label>
+                <label class="switch">
+                  <input type="checkbox" id="comfort" />Activer la proposition de confort
+                </label>
+                <label class="switch">
+                  <input type="checkbox" id="offer_comfort" />La proposer à tous après le salut
+                </label>
+                <p>
+                  Sur accord du passager, Rihla agrandit le texte, ralentit la voix et privilégie un
+                  trajet sans marches. L’accès manuel reste disponible.
+                </p>
+              </article>
+              <article>
+                <h2>Voix et décor</h2>
+                <label class="switch"
+                  ><input type="checkbox" id="voice" />Activer les commandes vocales</label
+                >
+                <label
+                  >Voix de Rihla
+                  <select id="voice_style">
+                    <option value="male">Masculine</option>
+                    <option value="original">Originale</option>
+                    <option value="system">Voix du système</option>
+                  </select>
+                </label>
+                <p>
+                  La voix originale couvre uniquement les annonces d’origine. La lecture des phrases
+                  dynamiques dépend des voix installées sur la borne.
+                </p>
+                <div class="pair">
+                  <label
+                    >Débit · %<input type="number" min="75" max="120" id="voice_rate" required
+                  /></label>
+                  <label
+                    >Opacité du zellige · %<input
+                      type="number"
+                      min="0"
+                      max="6"
+                      id="zellige"
+                      required
+                  /></label>
+                </div>
+                <div class="tilePreview" aria-hidden="true">
+                  <span>Rihla</span><span lang="ar">رحلة</span>
+                </div>
+                <p>Le débit va de 75 à 120 %. Le motif varie de 0 à 6 %, avec un fond uni à 0.</p>
+              </article>
+              <article>
+                <h2>Flèche de départ</h2>
+                <p>
+                  Indiquez l’orientation du passager face à l’écran, dans le sens horaire par
+                  rapport à l’axe du plan.
+                </p>
+                <div class="pair">
+                  <label
+                    >Borne B01
+                    <select id="orientationB01">
+                      <option value="0">0°</option>
+                      <option value="90">90°</option>
+                      <option value="180">180°</option>
+                      <option value="270">270°</option>
+                    </select>
+                  </label>
+                  <label
+                    >Borne B02
+                    <select id="orientationB02">
+                      <option value="0">0°</option>
+                      <option value="90">90°</option>
+                      <option value="180">180°</option>
+                      <option value="270">270°</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="pair">
+                  <label
+                    >Durée · s<input type="number" min="0" max="6" id="arrow_seconds" required
+                  /></label>
+                  <label
+                    >Taille · %<input type="number" min="60" max="125" id="arrow_size" required
+                  /></label>
+                </div>
+                <div class="directionSample">
+                  <strong>Exemple pour un départ droit sur le plan</strong>
+                  <div class="pair">
+                    <output for="orientationB01 arrow_size" id="previewB01"></output>
+                    <output for="orientationB02 arrow_size" id="previewB02"></output>
+                  </div>
+                </div>
+                <p>
+                  De 0 à 6 s et de 60 à 125 %. À 0 s, la flèche reste disponible sur demande. Seules
+                  les bornes à 0° peuvent jouer les films de démonstration.
+                </p>
+              </article>
+              <article>
+                <div class="head">
+                  <h2>Pauses et bons famille</h2>
+                  <span class="chip">Simulation</span>
+                </div>
+                <p>
+                  Réglez les seuils en minutes de marge nette, trajet et réserve de sécurité
+                  déduits.
+                </p>
+                <div class="pair">
+                  <label
+                    >Priorité porte · min<input
+                      type="number"
+                      min="0"
+                      max="20"
+                      id="priority_minutes"
+                      required
+                  /></label>
+                  <label
+                    >Pause café · min<input
+                      type="number"
+                      min="25"
+                      max="90"
+                      id="coffee_minutes"
+                      required
+                  /></label>
+                  <label
+                    >Boutique · min<input
+                      type="number"
+                      min="30"
+                      max="120"
+                      id="shopping_minutes"
+                      required
+                  /></label>
+                  <label
+                    >Validité du bon · min<input
+                      type="number"
+                      min="1"
+                      max="60"
+                      id="coupon_minutes"
+                      required
+                  /></label>
+                </div>
+                <p>
+                  Sous le seuil prioritaire, Rihla guide directement vers la porte. Le temps restant
+                  après la pause doit aussi respecter ce seuil.
+                </p>
+                <p id="couponNote"></p>
+                <a href="/v2/merchant" target="_blank" rel="noopener"
+                  >Ouvrir la caisse de démonstration</a
+                >
+              </article>
+            </div>
+          </section>
           <section id="policy" hidden>
             <div class="pair">
               <article>
@@ -289,7 +458,6 @@
                   ><input type="checkbox" id="scan" /> Autoriser la lecture volontaire d’un
                   billet</label
                 >
-                <label><input type="checkbox" id="voice" /> Afficher les commandes vocales</label>
                 <p>Un changement vidéo arrête les capteurs. Relancez-les dans Caméras.</p>
               </article>
               <article>
@@ -390,8 +558,10 @@
                     ><input type="checkbox" id="jersey" />Proposer de montrer son maillot</label
                   >
                   <p>
-                    Après accord, la couleur suggère une équipe à confirmer. Le choix manuel reste
-                    disponible.
+                    Choisissez deux couleurs bien distinctes. Avec l’accord du passager, la borne
+                    compare les couleurs localement et salue directement l’équipe reconnue. En cas
+                    de doute, elle reste neutre. Le passager peut corriger le choix ou rester sans
+                    préférence.
                   </p>
                   <div class="pair">
                     <label>Stade<input id="stadium" required maxlength="70" /></label>
@@ -513,7 +683,9 @@
                 </p>
                 <label class="switch service"
                   ><input type="checkbox" id="agent_commercial" /><span
-                    >Offres commerciales<span>Boutique Atlas et réduction familiale</span></span
+                    >Offres commerciales<span
+                      >Café, boutique Atlas et bons famille de 10 %</span
+                    ></span
                   ></label
                 ><label class="switch service"
                   ><input type="checkbox" id="agent_baggage" /><span

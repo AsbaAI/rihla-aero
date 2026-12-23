@@ -8,7 +8,7 @@ from pathlib import Path
 import secrets
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -18,7 +18,7 @@ from services import main
 from services.terminal import api, presence
 from services.terminal.config_store import ConfigStore, restore
 from services.terminal.runtime import Lab
-from services.terminal.schemas import Settings
+from services.terminal.schemas import Settings, Source
 
 
 PUBLIC = dict(event_id="CUP01", team="Atlas", opponent="Lions", stadium="Stade démo",
@@ -125,6 +125,116 @@ class AdminProfiles(IsolatedProfile):
         response = self.client.get("/v2/admin/overview", headers=self.headers)
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
+
+    def test_journey_preferences_keep_sessions_and_capabilities_separate(self):
+        def status():
+            return self.client.get("/v2/status").json()
+
+        defaults = dict(voice_style="male", voice_rate=100, zellige=5, comfort=True,
+                        offer_comfort=False, gestures=True, presence_ms=400)
+        current = status()
+        self.assertEqual({k: current[k] for k in defaults}, defaults)
+        sid = self.lab.new("B01", "fr")
+        changes = dict(voice_style="system", voice_rate=75, zellige=0, comfort=False,
+                       offer_comfort=True, gestures=True, presence_ms=2000)
+        self.assertFalse(self.configure(**changes)["restart_sources"])
+        self.assertIn(sid, self.lab.sessions)
+        current = status()
+        self.assertEqual({k: current[k] for k in changes}, {**changes, "offer_comfort": False})
+        self.assertTrue(self.lab.store.load().offer_comfort)
+        self.configure(comfort=True, vision=False)
+        self.assertFalse(status()["gestures"])
+        self.assertTrue(status()["offer_comfort"])
+        self.configure(vision=True)
+        self.assertTrue(status()["gestures"])
+
+    def test_invalid_journey_settings_leave_profile_unchanged(self):
+        revision = self.lab.revision
+        for invalid in (
+            {"presence_ms": 199}, {"presence_ms": 2001}, {"presence_ms": "400"},
+            {"voice_rate": 74}, {"voice_rate": 121}, {"voice_rate": False},
+            {"voice_style": "other"}, {"zellige": -1}, {"zellige": 7}, {"zellige": 0.5},
+            {"gestures": 1}, {"comfort": "false"}, {"offer_comfort": 0},
+        ):
+            with self.subTest(invalid=invalid):
+                self.configure(422, **invalid)
+        self.assertEqual(self.lab.revision, revision)
+
+    def test_status_matches_presence_sensor_with_custom_arrival_delay(self):
+        self.configure(presence_ms=1200)
+        sensor = Mock()
+        sensor.status.return_value = {"status": "running"}
+        self.lab.captures["kiosk"] = (sensor, Source(source="01", role="kiosk"))
+
+        def seen(elapsed, present=True):
+            self.lab.latest["kiosk"] = {"at": 100 + elapsed, "kiosk": "B01", "present": present}
+            with patch.object(self.lab, "background", side_effect=lambda key: self.lab.latest.get(key, {})):
+                response = self.client.get("/v2/status").json()
+                self.assertEqual(response["presence_ms"], 1200)
+                self.assertEqual(response["present"], main.app.state.presence.read("B01") == "present")
+                return response["present"]
+
+        self.assertFalse(seen(0))
+        self.assertFalse(seen(.6))
+        self.assertTrue(seen(1.2))
+        self.assertTrue(seen(2, False))
+        self.assertTrue(seen(2.7, False))
+        self.assertFalse(seen(2.8, False))
+
+    def test_leisure_thresholds_apply_to_active_kiosk_without_restart(self):
+        sid = self.lab.new("B01", "fr")
+
+        def route(code="RX101", **choices):
+            response = self.client.post("/v2/route", json={
+                "session_id": sid, "flight_code": code, **choices,
+            })
+            self.assertEqual(response.status_code, 200)
+            return response.json()["payload"]
+
+        self.assertEqual(route(shop=True)["coupon"], "shop")
+        self.assertEqual(route("RX103")["timing"], "TIGHT")
+        saved = self.configure(priority_minutes=5, shopping_minutes=60, coffee_minutes=60,
+                               coupon_minutes=8)
+        self.assertFalse(saved["restart_sources"])
+        self.assertEqual(self.lab.store.load(), self.lab.settings)
+        self.assertEqual(self.overview()["settings"]["shopping_minutes"], 60)
+        self.assertEqual(route("RX103")["timing"], "NORMAL")
+        for activity in ("coffee", "shop"):
+            p = route(**{activity: True})
+            self.assertEqual(p["duration_min"], 30)
+            self.assertNotIn("coupon", p)
+
+    def test_departure_orientation_is_local_to_the_selected_kiosk(self):
+        def status(kiosk):
+            response = self.client.get("/v2/status", params={"kiosk": kiosk})
+            self.assertEqual(response.status_code, 200)
+            data = response.json()
+            return data["orientation"], data["arrow_seconds"], data["arrow_size"]
+
+        self.assertEqual(status("B01"), (0, 3, 100))
+        self.assertEqual(status("B02"), (0, 3, 100))
+        session = self.lab.new("B01", "fr")
+        saved = self.configure(orientation={"B01": 90, "B02": 270}, arrow_seconds=6, arrow_size=125)
+        self.assertFalse(saved["restart_sources"])
+        self.assertIn(session, self.lab.sessions)
+        self.assertEqual(status("B01"), (90, 6, 125))
+        self.assertEqual(status("B02"), (270, 6, 125))
+        self.assertEqual(self.lab.store.load(), self.lab.settings)
+        self.configure(orientation={"B02": 180}, arrow_seconds=0, arrow_size=60)
+        self.assertEqual(status("B01"), (0, 0, 60))
+        self.assertEqual(status("B02"), (180, 0, 60))
+
+    def test_invalid_orientation_or_arrow_preferences_are_rejected(self):
+        revision = self.lab.revision
+        for invalid in (
+            *({"orientation": {"B01": v}} for v in (False, -90, 45, 360, "90")),
+            {"orientation": {"B03": 90}},
+            {"arrow_seconds": -1}, {"arrow_seconds": 7}, {"arrow_seconds": 1.5},
+            {"arrow_size": 59}, {"arrow_size": 126},
+        ):
+            with self.subTest(invalid=invalid):
+                self.configure(422, **invalid)
+        self.assertEqual(self.lab.revision, revision)
 
     def test_if_match_rejects_stale_write_without_overwriting_new_values(self):
         overview = self.overview()

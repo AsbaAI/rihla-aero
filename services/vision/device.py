@@ -1,4 +1,4 @@
-"""Sous-processus du pilote. stdout ne transporte que des compteurs JSON."""
+"""Sous-processus du pilote. stdout transporte les compteurs et un éventuel signal de confort."""
 import json
 import sys
 from threading import Event
@@ -7,6 +7,7 @@ import cv2 as cv
 
 from .capture import configured_device, sample_stream
 from .engine import Engine
+from .mobility import Mobility
 
 
 def main(source, role, model, threshold, idle, active):
@@ -20,8 +21,9 @@ def main(source, role, model, threshold, idle, active):
         video.set(cv.CAP_PROP_FRAME_HEIGHT, 360)
     try:
         engine = Engine(role, model, int(threshold))
+        mobility = Mobility.configured() if role == "kiosk" else None
         sample_stream(video, engine, lambda event: print(json.dumps(event), flush=True),
-                      float(idle), float(active), Event())
+                      float(idle), float(active), Event(), mobility=mobility)
     finally:
         video.release()
 

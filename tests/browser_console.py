@@ -58,6 +58,50 @@ def exercise(page, host, key):
     expect(page.locator("#emptyFlow")).to_be_visible()
     expect(page.locator("#zoneRows tr")).to_have_count(3)
     shot("accueil")
+    tab("journey")
+    expect(page.locator("#voice_style")).to_have_value("male")
+    expect(page.locator("#presence_ms")).to_have_value("400")
+    expect(page.locator("#gestures")).to_be_checked()
+    expect(page.locator("#offer_comfort")).not_to_be_checked()
+    page.locator("#comfort").uncheck()
+    expect(page.locator("#offer_comfort")).to_be_disabled()
+    page.locator("#comfort").check()
+    page.locator("#offer_comfort").check()
+    page.locator("#gestures").uncheck()
+    page.locator("#voice_style").select_option("original")
+    page.locator("#orientationB01").select_option("90")
+    page.locator("#orientationB02").select_option("270")
+    expect(page.locator("#previewB01")).to_contain_text("À gauche")
+    expect(page.locator("#previewB02")).to_contain_text("À droite")
+    expect(page.locator("#journey a")).to_have_attribute("href", "/v2/merchant")
+    requested = dict(
+        voice_rate=90, presence_ms=660, zellige=3, arrow_seconds=4, arrow_size=115,
+        priority_minutes=13, coffee_minutes=31, shopping_minutes=46, coupon_minutes=12,
+    )
+    for field, value in requested.items():
+        page.locator("#" + field).fill(str(value))
+    shot("parcours")
+    page.locator("#voice_rate").fill("121")
+    tab("policy")
+    page.locator("#apply button").first.click()
+    expect(page.locator("#journey")).to_be_visible()
+    expect(page.locator("#voice_rate")).to_be_focused()
+    assert lab.settings.voice_style == "male"
+    page.locator("#voice_rate").fill("90")
+    apply()
+    assert lab.store.load() == lab.settings
+    for kiosk, orientation in [("B01", 90), ("B02", 270)]:
+        status = page.request.get(host + "/v2/status?kiosk=" + kiosk).json()
+        for name, value in requested.items():
+            assert status[name] == value, name
+        assert status["orientation"] == orientation and status["voice_style"] == "original"
+        assert not status["gestures"] and status["offer_comfort"]
+    tab("policy")
+    page.locator("#vision").uncheck()
+    tab("journey")
+    expect(page.locator("#gestures")).to_be_disabled()
+    page.locator("#revert").click()
+    expect(page.locator("#gestures")).to_be_enabled()
     tab("campaign")
     page.locator("#sampleMatch").click()
     page.locator("#phase").select_option("finished")
@@ -104,6 +148,13 @@ def exercise(page, host, key):
     tab("intelligence")
     expect(page.locator("#agent_commercial")).not_to_be_checked()
     shot("agents")
+    tab("journey")
+    expect(page.locator("#voice_style")).to_have_value("original")
+    expect(page.locator("#orientationB02")).to_have_value("270")
+    expect(page.locator("#offer_comfort")).to_be_checked()
+    expect(page.locator("#couponNote")).to_contain_text("suspendus")
+    for field, value in requested.items():
+        expect(page.locator("#" + field)).to_have_value(str(value))
     tab("policy")
     page.locator("#zoneB02").fill("Comptoirs")
     apply()
@@ -145,10 +196,10 @@ def exercise(page, host, key):
     page.locator("#origin").select_option("live")
     expect(page.locator("#emptyFlow")).to_be_visible()
     page.set_viewport_size({"width": 390, "height": 844})
-    for section in ("activity", "campaign", "policy", "intelligence", "cameras", "operations"):
+    for section in ("activity", "campaign", "policy", "intelligence", "cameras", "operations", "journey"):
         tab(section)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), section
-        if section in ("campaign", "activity"):
+        if section in ("campaign", "activity", "journey"):
             shot(section + "-mobile")
     page.locator("#out").click()
     expect(page.locator("#access")).to_be_visible()
@@ -187,4 +238,4 @@ if __name__ == "__main__":
         finally:
             server.should_exit = True
             thread.join(6)
-    print("RIHLA • Événements, IA, agrégats et filtres vérifiés dans Chromium.")
+    print("RIHLA • Réglages du parcours, événements, IA, agrégats et filtres vérifiés dans Chromium.")

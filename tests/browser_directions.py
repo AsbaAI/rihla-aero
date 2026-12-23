@@ -1,0 +1,172 @@
+"""Guidage en navigateur réel sur un serveur de simulation éphémère."""
+
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import socket
+import sys
+from threading import Thread
+import time
+from unittest.mock import patch
+
+from playwright.sync_api import expect, sync_playwright
+import uvicorn
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
+@contextmanager
+def demo():
+    with patch.dict(os.environ, RIHLA_SETTINGS_PATH=":memory:", RIHLA_USB_KIOSK="",
+                    RIHLA_LLM_URL="", RIHLA_FIDS_URL=""), socket.socket() as sock:
+        from services.main import app
+
+        sock.bind(("127.0.0.1", 0))
+        server = uvicorn.Server(uvicorn.Config(app, log_level="error", access_log=False))
+        runner = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        runner.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(0.05)
+            assert server.started
+            yield f"http://127.0.0.1:{sock.getsockname()[1]}"
+        finally:
+            server.should_exit = True
+            runner.join(6)
+
+
+def check_side(page, side):
+    cue = page.locator("#turnCue")
+    expect(cue).to_be_visible(timeout=7500)
+    expect(cue).to_have_attribute("data-turn", side)
+    expect(cue.locator("#stage")).to_have_attribute("data-pose", side)
+    assert cue.evaluate("""(cue, side) => {
+        const arrow = cue.querySelector('.turnArrow').getBoundingClientRect();
+        const avatar = cue.querySelector('#stage').getBoundingClientRect();
+        return side === 'left' ? arrow.right <= avatar.left : arrow.left >= avatar.right;
+    }""", side)
+
+
+def exercise(page, url):
+    # Une synthèse sans événement de fin simule une longue annonce.
+    page.add_init_script("""
+        window.spoken = [];
+        window.clips = [];
+        const NativeAudio = window.Audio;
+        window.Audio = function (src) {
+            const clip = new NativeAudio(src);
+            clip.addEventListener('playing', () => {
+                clips.push(src);
+                if (src === '/voice/left-fr.mp3') {
+                    document.body.dataset.left = String(clips.filter(value=>value === src).length);
+                }
+            });
+            return clip;
+        };
+        speechSynthesis.speak = item => {
+            window.currentLine = item;
+            spoken.push(item.text);
+        };
+    """)
+    page.goto(url)
+    assert page.evaluate("""async () => {
+        const {orientPlan} = await import('/arrow.js');
+        return [0,90,180,270].map(deg => {
+            const plan = {video:{},steps:[{turn:'straight'},{turn:'right'}]};
+            orientPlan(plan,deg);
+            return [...plan.steps.map(s=>s.turn),!!plan.video];
+        });
+    }""") == [[turn, "right", turn == "straight"]
+              for turn in ("straight", "left", "backTurn", "right")]
+    page.locator("#sound").click()
+    page.evaluate("spoken.length = 0")
+    page.locator("#services").click()
+    page.locator("#content button").filter(has_text="prière").click()
+    cue = page.locator("#turnCue")
+    expect(page.locator("#map.tracing .routeStroke")).to_be_visible()
+    expect(cue).to_be_hidden()
+    expect(page.locator("#firstStep")).to_contain_text("gauche")
+    check_side(page, "left")
+    expect(cue.locator(".turnName")).to_have_text("À gauche")
+    assert page.evaluate("spoken.length") == 1
+    page.evaluate("currentLine.onend()")
+    expect(page.locator("body")).to_have_attribute("data-left", "1", timeout=2500)
+    expect(page.locator("#film video")).to_have_attribute(
+        "src", "/v2/films/b01-prayer-direct.mp4", timeout=8000
+    )
+    expect(cue).to_be_hidden()
+    expect(page.locator("#stageSlot #stage")).to_have_count(1)
+    page.locator("#repeatTurn").click()
+    check_side(page, "left")
+    expect(page.locator("body")).to_have_attribute("data-left", "2")
+    assert page.evaluate("spoken.length") == 1
+    page.keyboard.press("Escape")
+    expect(cue).to_be_hidden()
+    page.locator("#end").click()
+
+    # En arabe, la droite reste la droite. Aucun mouvement automatique si
+    # l'appareil demande la réduction des animations. La reprise reste possible.
+    page.emulate_media(reduced_motion="reduce")
+    page.set_viewport_size({"width": 420, "height": 820})
+    page.locator('[data-lang="ar"]').click()
+    page.locator("#services").click()
+    page.locator("#content button").filter(has_text="المراحيض").click()
+    expect(page.locator("#map:not(.tracing) svg")).to_be_visible()
+    expect(page.locator("#film video")).to_have_count(0)
+    page.locator("#repeatTurn").click()
+    check_side(page, "right")
+    expect(cue.locator(".turnArrow")).to_have_css("animation-name", "none")
+    cue.locator(".turnSkip").click()
+    expect(cue).to_be_hidden()
+    expect(page.locator("#map svg")).to_be_visible()
+    page.locator("#end").click()
+
+    # Une annulation pendant le tracé ne peut pas réveiller l'ancien trajet.
+    page.emulate_media(reduced_motion="no-preference")
+    page.locator('[data-lang="fr"]').click()
+    page.locator("#services").click()
+    page.locator("#content button").filter(has_text="Toilettes").click()
+    expect(page.locator("#map.tracing .routeStroke")).to_be_visible()
+    page.locator("#end").click()
+    page.wait_for_timeout(3400)
+    expect(cue).to_be_hidden()
+    expect(page.locator("#stageSlot #stage")).to_be_visible()
+    expect(page.locator("#film video")).to_have_count(0)
+
+    # Même destination, première direction différente sur chaque borne.
+    # Aucun film à panneau fixe ne doit contredire l'orientation corrigée.
+    from services.terminal.runtime import lab
+    from services.terminal.schemas import Settings
+
+    lab.configure(Settings(orientation={"B01": 90, "B02": 180}, arrow_seconds=0, arrow_size=125))
+    for kiosk, turn in (("B01", "left"), ("B02", "backTurn")):
+        page.goto(url + "/?kiosk=" + kiosk)
+        page.locator("#services").click()
+        page.locator("#content button").filter(has_text="Information").click()
+        expect(page.locator("#firstTurn")).to_have_attribute("data-turn", turn)
+        expect(page.locator("#filmTab")).to_be_hidden()
+        expect(page.locator("#map:not(.tracing) svg")).to_be_visible()
+        if turn == "backTurn":
+            expect(page.locator("#tourTab")).to_be_hidden()
+        page.locator("#repeatTurn").click()
+        expect(cue).to_be_visible()
+        expect(cue).to_have_attribute("data-turn", turn)
+        expect(cue).to_have_css("--arrow-scale", "1.25")
+        page.keyboard.press("Escape")
+        page.locator("#end").click()
+
+
+if __name__ == "__main__":
+    with demo() as host, sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.getenv("RIHLA_BROWSER"))
+        try:
+            page = browser.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(error))
+            exercise(page, host)
+            assert not errors, errors
+            print("RIHLA • Orientation, départ, vidéo, réécoute, arabe et arrêt vérifiés.")
+        finally:
+            browser.close()

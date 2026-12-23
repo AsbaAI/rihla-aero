@@ -1,0 +1,35 @@
+# Rihla V2 · Essayer la borne et sa console
+
+La démo fonctionne sur un poste avec Python 3.12 et Chromium. Lancer `python3.12 demarrer.py --demo` ou `py -3.12 demarrer.py --demo` sous Windows. Le premier lancement installe les dépendances. Ouvrir [B01](http://127.0.0.1:8765/) et [la supervision](http://127.0.0.1:8765/admin/) dans deux onglets. La clé d’administration est imprimée dans le terminal privé.
+
+## Parcours à reproduire
+
+| Essai | Action | Résultat attendu |
+| --- | --- | --- |
+| Arrivée | Utiliser **… → Simuler une arrivée** ou la source vidéo 01 associée à B01 | Rihla salue en grand et dit bonjour. L’écran d’accueil accepte la première interaction immédiatement. |
+| Confort | **… → Simuler une arrivée avec aide** puis attendre la fin du salut | La borne propose une aide. Accepter active une voix plus lente, un texte plus grand, des commandes plus basses, le contraste et le trajet sans marches. Chacun se règle séparément dans Accessibilité. |
+| Direction | Choisir **Services → Salle de prière** ou demander « Où est la salle de prière ? » | Le trajet se dessine. La flèche pulse à gauche et l’avatar pointe à gauche. Le bouton de répétition rejoue le départ. |
+| Vol | Dire « Je veux scanner mon billet » ou saisir RX101 | Le lecteur demande confirmation du billet scanné. Le numéro saisi directement suffit au calcul du trajet. |
+| En avance | RX101, puis **Gestes** ou « Pas de café », puis « Oui » | Une visite de la boutique est proposée si le temps le permet. La carte du bon s’affiche après recalcul. Le QR s’agrandit au toucher. |
+| Refus | Répondre « Non merci » ou sélectionner **Sans offre** | Les sollicitations cessent pour la session. On peut toujours continuer vers la porte. |
+| Départ prioritaire | RX102 | L’alerte de risque de retard a priorité. Il n’y a ni offre ni détour commercial. |
+| Match | Publier un exemple dans **Événements**, activer le maillot, demander « Je veux scanner mon ticket de match » | La borne demande le ticket. Le ticket de démonstration ouvre le match. Après accord, le maillot peut déclencher une réaction directement. Le résultat est corrigeable. |
+| Départ du passager | **Terminer** ou quitter la zone du capteur | Retour à l’accueil, effacement des choix de la session. Un bon déjà délivré reste valide jusqu’à utilisation ou expiration. |
+
+Pour simuler un lecteur USB, ouvrir [B01 en mode lecteur](http://127.0.0.1:8765/?reader=usb), puis saisir `RX101` ou `RIHLA:MATCH:MATCH01` dans le champ du lecteur et appuyer sur Entrée. La rencontre active doit avoir le même identifiant.
+
+## Paramètres opérateur
+
+L’onglet **Parcours passager** règle le délai de présence, les aides, la voix, le débit, l’opacité du zellige, la durée et la taille de la flèche, les deux orientations, les seuils de temps disponible et la durée des bons. Les cinq langues de l’interface sont le français, l’anglais, l’arabe, l’espagnol et la darija. Sélectionner explicitement la darija pour conserver ce registre. Les voix variables et la reconnaissance de la parole dépendent du navigateur. Le micro exige un accord et peut solliciter un fournisseur externe. Vérifier les autorisations de lecture sonore automatique avant un accueil sans contact.
+
+La console locale contrôle la simulation. Le [Control Center multisectoriel](../control-center/README.md) reste une démo indépendante hors ligne. Ses commandes ne pilotent pas la borne.
+
+## Avant toute installation en aéroport
+
+- Calibrer la zone d’approche, l’orientation du passager et le son sur le matériel prévu. Lancer avec `--yolo --accueil` pour préparer les modèles facultatifs de présence et de frontalité. Ces modèles ne mesurent ni distance ni âge.
+- Le scénario senior est joué par un personnage fictif. Une proposition de confort est accessible à tous. L’option `RIHLA_MOBILITY_ONNX` requiert un modèle d’équipements dédié, fourni et évalué par l’exploitant. Les tests sur graphes synthétiques valident le branchement. Ils ne permettent pas d’annoncer une précision en conditions réelles.
+- Valider les trajets et les alternatives sans marches, connecter le flux de vols et le service d’assistance du site. Les films, vols, horaires et chemins par défaut sont fictifs.
+- Vérifier éclairage, maillots ambigus, mouvements involontaires et autorisations de caméra. Le geste mesure le mouvement dans deux zones. Le maillot donne une indication de couleur corrigible. Aucun de ces indices ne permet d’identifier une personne.
+- Le bon famille n’est utilisable que dans la caisse de démonstration. Pour un pilote, prévoir un accord partenaire, une authentification par poste et un registre transactionnel persistant. Valider les règles d’information et de confidentialité du site.
+
+[Accueil et appareils](borne-immersive.md) · [Vision et modèle optionnel](vision.md) · [Guidage](guidage-v2.md) · [Maillots et gestes](gestes-et-maillots.md) · [QR et caisse](commerce.md) · [Console](console.md)

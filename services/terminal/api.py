@@ -11,7 +11,7 @@ from shutil import which
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
-from starlette.responses import FileResponse
+from starlette.responses import FileResponse, HTMLResponse
 
 from preparer_visage import verify as verify_face
 from services.agents import FeedError, answer, display_flights, load_dataset
@@ -19,6 +19,7 @@ from services.agents.llm import policy
 from services.agents.router import probe_llm
 from services.core.app import DEMO
 
+from . import commerce
 from .guidance import BY_NAME, inventory, media, select_film
 from .navigation import EDGES, POIS, ZONE_ONE, navigate
 from .runtime import lab
@@ -132,10 +133,11 @@ def face_available():
 
 
 @router.get("/status")
-def status(kiosk: Kiosk = "B01"):
+def status(request: Request, kiosk: Kiosk = "B01"):
     source, data = feed() if lab.settings.alert == "off" else ("simulation", DEMO)
     c = lab.settings
-    carrier = lab.background("kiosk")
+    # Même mesure stabilisée que le réveil diffusé par /presence.
+    monitor = getattr(request.app.state, "presence", None)
     flights = display_flights(data)
     advertising = c.ad and (
         not c.ad_flight
@@ -146,15 +148,29 @@ def status(kiosk: Kiosk = "B01"):
         "clock": data["clock"],
         "source": source,
         "kiosk": kiosk,
+        "orientation": getattr(c.orientation, kiosk),
+        "arrow_seconds": c.arrow_seconds,
+        "arrow_size": c.arrow_size,
         "busy": lab.busy(),
         "pois": [ZONE_ONE, *POIS] if kiosk == "B01" else POIS,
         "alert": ALERTS[c.alert],
         "ad": c.ad if advertising and c.alert == "off" else None,
         "match": c.match if c.alert == "off" else None,
-        "present": bool(carrier.get("kiosk") == kiosk and carrier.get("present")),
+        "present": bool(monitor and monitor.read(kiosk) == "present"),
+        "presence_ms": c.presence_ms,
         "vision": c.vision,
         "attention": c.vision and face_available(),
         "voice": c.voice,
+        "voice_style": c.voice_style,
+        "voice_rate": c.voice_rate,
+        "gestures": c.vision and c.gestures,
+        "comfort": c.comfort,
+        "offer_comfort": c.comfort and c.offer_comfort,
+        "zellige": c.zellige,
+        "priority_minutes": c.priority_minutes,
+        "coffee_minutes": c.coffee_minutes,
+        "shopping_minutes": c.shopping_minutes,
+        "coupon_minutes": c.coupon_minutes,
         "scan": c.scan and c.vision,
         "idle_fps": c.idle_fps,
         "active_fps": c.active_fps,
@@ -200,6 +216,9 @@ def route(req: Route):
                 shop=req.shop,
                 stay=req.stay,
                 demo_offer=source == "simulation" and lab.settings.agents.commercial,
+                priority_minutes=lab.settings.priority_minutes,
+                coffee_minutes=lab.settings.coffee_minutes,
+                shopping_minutes=lab.settings.shopping_minutes,
             )
             if req.flight_code and result["decision"] == "GUIDE":
                 # Un numéro peut être réutilisé pour un départ ultérieur. Une
@@ -214,6 +233,7 @@ def route(req: Route):
                         decision="BLOCK", payload={"reason": "STATUS_UNCERTAIN"}
                     )
         result.update(session_id=req.session_id, source=source, simulation=True)
+        commerce.remember_route(lab, s, result, source == "simulation")
         s.accessible = req.accessible
         s.poi = None
         if result["decision"] == "GUIDE":
@@ -296,6 +316,7 @@ def ask(req: Ask):
             )
         ):
             s.flight_code = s.flight_id = s.poi = None
+            s.route_memo = None
         lab.count("questions")
         lab.count("agent_" + result["agent"])
         lab.count("tokens", result["tokens"])
@@ -503,6 +524,42 @@ def ticket(code: str):
 
 
 ops = APIRouter(prefix="/admin", dependencies=[Depends(admin)])
+
+
+@router.post("/route-qr")
+def route_qr(req: commerce.Memo):
+    with lab.lock:
+        running()
+        text = commerce.itinerary(lab, req)
+    return {"image": commerce.png(text)}
+
+
+@router.post("/coupon")
+def coupon(req: commerce.Issue):
+    with lab.lock:
+        running()
+        receipt = commerce.issue(lab, req)
+    return commerce.encode(receipt)
+
+
+@router.get("/merchant", response_class=HTMLResponse)
+def merchant():
+    return commerce.MERCHANT_PAGE
+
+
+@router.post("/merchant/coupon/{operation}")
+def merchant_coupon(operation: str, req: commerce.Present, authorization: str | None = Header(None)):
+    commerce.merchant_auth(authorization)
+    return check_coupon(operation, req)
+
+
+@ops.post("/coupon/{operation}")
+def check_coupon(operation: str, req: commerce.Present):
+    if operation not in ("verify", "redeem"):
+        raise HTTPException(404, "UNKNOWN_OPERATION")
+    with lab.lock:
+        running()
+        return commerce.inspect(lab, req.code, redeem=operation == "redeem")
 
 
 @ops.get("/films")

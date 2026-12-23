@@ -1,0 +1,76 @@
+.motionPanel,
+.motionControls {
+  display: grid;
+  gap: 0.65rem;
+}
+.motionControls {
+  /* Les positions suivent l’aperçu miroir, indépendamment de la langue. */
+  direction: ltr;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.motionStatus:empty {
+  display: none;
+}
+.motionStatus {
+  font-weight: 750;
+  line-height: 1.4;
+}
+.motionView .mirror {
+  object-fit: cover;
+}
+.motionTarget {
+  position: absolute;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem;
+  text-align: center;
+  top: 10%;
+  height: 80%;
+  left: 4%;
+  width: 31%;
+  background: #0b3c36a8;
+  border-radius: 0.8rem;
+  border: 2px solid white;
+  color: white;
+  font-size: clamp(0.75rem, 2vw, 1rem);
+  line-height: 1.2;
+  font-weight: 700;
+  text-shadow: 0 1px 3px #000;
+  overflow-wrap: anywhere;
+}
+.motionTarget + .motionTarget {
+  left: 65%;
+}
+.motionControls button {
+  white-space: normal;
+  padding-inline: 0.55rem;
+  overflow-wrap: anywhere;
+}
+.motionMeter {
+  width: 100%;
+  height: 0.8rem;
+  accent-color: #ffd683;
+}
+.jerseyPreview .jerseyMeter {
+  width: 100%;
+  height: 0.8rem;
+  accent-color: var(--primary);
+}
+.matchManual {
+  text-align: center;
+  font-size: 0.93rem;
+  color: var(--muted);
+  font-weight: 700;
+}
+#modal .jerseyPrompt .major {
+  width: 100%;
+  padding-inline: 0.7rem;
+}
+@media (max-width: 480px) {
+  #modal:has(.matchPanel) #stage {
+    width: min(37vw, 19svh);
+  }
+}

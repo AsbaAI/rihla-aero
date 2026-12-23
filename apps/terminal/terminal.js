@@ -1,3 +1,6 @@
+import { createGuideCue, orientPlan } from "./arrow.js";
+import { commerce } from "./commerce.js";
+import { openGestures } from "./gestures.js";
 import { languages, label } from "./labels.js";
 import { icon } from "./icons.js";
 import { api } from "./network.js";
@@ -11,7 +14,8 @@ import { watchFace } from "./welcome.js";
 const $ = (id) => document.getElementById(id);
 const kiosk = new URLSearchParams(location.search).get("kiosk") === "B02" ? "B02" : "B01";
 const t = (key) => label(key, lang);
-const locale = () => ({ fr: "fr-FR", en: "en-US", ar: "ar-MA" })[lang];
+const locale = (language = lang) =>
+  ({ fr: "fr-FR", en: "en-US", ar: "ar-MA", ma: "ar-MA", es: "es-ES" })[language];
 const time = (value) => {
   if (!value) return "—";
   if (state?.source === "simulation") return value.slice(11, 16);
@@ -60,10 +64,50 @@ let stopWelcome,
   savedCode = "",
   expires;
 const robot = scene($("stage"));
+const cue = createGuideCue({
+  robot,
+  t,
+  say: (text) => say(text, plan?.steps[0]?.turn),
+  view,
+  canSpeak: () => !playback && !utterance && !listening,
+});
+let interaction = 0;
+let gesturePanel,
+  slowVoice = false,
+  invitations = 0,
+  comfortTimer,
+  suggestedShop = false,
+  comfortEligible = false;
 let voiceAccepted = false,
   soundSuppressed = false;
 let welcomeTimeout, scanTimeout, listenTimeout, playback, utterance;
+const originalLines = {
+  greet: ["fr", "en", "ar"],
+  scan: ["fr", "en", "ar"],
+  early: ["fr", "en"],
+  tight: ["fr", "en"],
+};
 const fixedLines = {
+  matchScan: ["fr"],
+  matchIntro: ["fr"],
+  late: ["fr"],
+  preferences: ["fr"],
+  qrVoice: ["fr"],
+  routeAccess: ["fr"],
+  service: ["fr"],
+  atlas: ["fr"],
+  coupon: ["fr"],
+  comfort: ["fr"],
+  left: ["fr"],
+  right: ["fr"],
+  straight: ["fr"],
+  backTurn: ["fr"],
+  shopping: ["fr"],
+  goodbye: ["fr"],
+  cheer: ["fr"],
+  win: ["fr"],
+  loss: ["fr"],
+  coffee: ["fr"],
   greet: languages,
   scan: languages,
   early: ["fr", "en"],
@@ -94,27 +138,55 @@ function cancelVoice() {
   window.speechSynthesis?.cancel();
   robot.speak(false);
 }
-function say(text, line, directions = "") {
+function say(text, line, directions = "", fallback, language = lang) {
   cancelVoice();
-  if (!audio || !state?.voice || !text || listening) return;
+  if ((!audio && line !== "goodbye") || !state?.voice || !text || listening) return;
+  const original = state.voice_style === "original";
+  const useSystem = state.voice_style === "system";
+  const rate = ((state.voice_rate ?? 100) / 100) * (slowVoice ? 0.82 : 1);
   function synthesize(message = text) {
-    if (!window.speechSynthesis) return;
+    const onFailure = () => {
+      if (fallback && fixedLines[fallback]?.includes(language) && !original && !useSystem)
+        say(message, fallback, "", undefined, language);
+    };
+    if (!window.speechSynthesis) return onFailure();
     const item = new SpeechSynthesisUtterance(message);
     utterance = item;
-    item.lang = locale();
+    item.lang = locale(language);
+    item.rate = rate;
+    if (!original && !useSystem) {
+      const male = speechSynthesis
+        .getVoices?.()
+        .find(
+          (voice) =>
+            voice.lang.toLowerCase().startsWith(item.lang.slice(0, 2)) &&
+            /\b(male|homme|thomas|henri|daniel|aaron|jorge|pablo|majed|tarik|hassan|david|paul|guy)\b/i.test(
+              voice.name,
+            ),
+        );
+      if (male) item.voice = male;
+      else item.pitch = 0.88;
+    }
     item.onstart = () => {
       if (utterance === item) robot.speak(true);
     };
-    item.onend = item.onerror = () => {
+    item.onend = () => {
       if (utterance !== item) return;
       robot.speak(false);
       utterance = null;
     };
+    item.onerror = () => {
+      if (utterance !== item) return;
+      item.onend();
+      onFailure();
+    };
     speechSynthesis.speak(item);
   }
-  const key = line + "-" + lang;
-  if (!fixedLines[line]?.includes(lang)) return synthesize();
-  const sound = new Audio("/voice/" + key + ".mp3");
+  const key = line + "-" + language;
+  if (useSystem || !(original ? originalLines : fixedLines)[line]?.includes(language))
+    return synthesize();
+  const sound = new Audio((original ? "/voice/original/" : "/voice/") + key + ".mp3");
+  sound.playbackRate = rate;
   playback = sound;
   sound.onplaying = () => {
     if (playback === sound) robot.speak(true);
@@ -123,7 +195,10 @@ function say(text, line, directions = "") {
     if (playback === sound) {
       playback = null;
       robot.speak(false);
-      if (directions) synthesize(directions);
+      if (directions) {
+        fallback = plan?.steps[0]?.turn;
+        synthesize(directions);
+      }
     }
   };
   sound.onerror = () => {
@@ -171,6 +246,11 @@ function action(text, run, style = "rowLink") {
   return el;
 }
 function dismiss() {
+  endSalute();
+  cue.stop();
+  commerce.dismiss();
+  gesturePanel?.close();
+  gesturePanel = null;
   stopSpeech();
   clearTimeout(scanTimeout);
   if (modal.classList.contains("scanMode")) {
@@ -238,6 +318,8 @@ function releaseFilm() {
   $("film").hidden = $("replay").hidden = true;
 }
 function clearPlan() {
+  cue.stop();
+  commerce.clear();
   releaseFilm();
   clearTimeout(refresh);
   tourVersion++;
@@ -251,6 +333,14 @@ function clearPlan() {
     $(id).replaceChildren();
 }
 function reset() {
+  comfortEligible = false;
+  endSalute();
+  commerce.reset();
+  clearTimeout(comfortTimer);
+  invitations = 0;
+  suggestedShop = slowVoice = false;
+  document.documentElement.classList.remove("contrast", "seated");
+  $("comfortOffer").hidden = true;
   finishWelcome();
   clearTimeout(expires);
   savedCode = "";
@@ -287,10 +377,13 @@ function problem(e, fallback = "offline") {
     show("error", t("expired"), true);
   } else show(modal.open ? "modalNotice" : "error", t(fallback), true);
 }
+function assistanceEnabled() {
+  return accessible || slowVoice || document.documentElement.matches(".contrast,.large,.seated");
+}
 function translate(next) {
   lang = languages.includes(next) ? next : "fr";
-  document.documentElement.lang = lang;
-  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  document.documentElement.lang = lang === "ma" ? "ary" : lang;
+  document.documentElement.dir = ["ar", "ma"].includes(lang) ? "rtl" : "ltr";
   document
     .querySelectorAll("[data-lang]")
     .forEach((el) => el.setAttribute("aria-pressed", el.dataset.lang === lang));
@@ -315,15 +408,17 @@ function translate(next) {
   $("other").textContent = kiosk + " → " + t("kiosk") + " " + other;
   $("other").href = "/?kiosk=" + other;
   $("question").placeholder = t("question");
-  $("access").setAttribute(
-    "aria-pressed",
-    accessible || document.documentElement.classList.contains("large"),
-  );
+  $("access").setAttribute("aria-pressed", assistanceEnabled());
   lastVersion = "";
   if (state) renderStatus();
   if (plan) renderGuide(currentView);
 }
 function renderStatus() {
+  document.documentElement.style.setProperty("--zellige", (state.zellige ?? 5) / 100);
+  $("gestures").hidden = !(state.vision && state.gestures);
+  $("tryComfort").hidden = !state.comfort;
+  $("tryComfort").disabled = !!state.alert;
+  if (!state.comfort) $("comfortOffer").hidden = true;
   // Le premier état fixe la disposition de B02 avant toute saisie de reprise.
   $("resume").hidden = kiosk !== "B02";
   $("source").textContent = t(state.source === "simulation" ? "source" : state.source);
@@ -384,13 +479,16 @@ async function update() {
     $("alert").hidden = !next.alert;
     $("alertText").textContent = next.alert || "";
     if (next.alert) return;
-    if (!next.voice && (audio || listening)) {
+    if (playback && prev?.voice_rate !== next.voice_rate)
+      playback.playbackRate = (next.voice_rate / 100) * (slowVoice ? 0.82 : 1);
+    if (!next.voice && (audio || listening || playback || utterance)) {
       stopSpeech();
       setAudio(false);
     }
+    if (gesturePanel && (!next.vision || !next.gestures)) dismiss();
     if (supporter && !supporter.update(next)) dismiss();
     if (
-      (stopCamera || modal.classList.contains("scanMode")) &&
+      (stopCamera || (!supporter && modal.classList.contains("scanMode"))) &&
       (!next.vision || (prev?.scan && !next.scan))
     )
       dismiss();
@@ -420,6 +518,7 @@ async function update() {
 }
 
 async function view(mode) {
+  cue.stop();
   if (!plan) return;
   const film = plan.video;
   if (mode === "film" && !film) mode = "map";
@@ -470,15 +569,24 @@ function selection(p = plan) {
 
 function recommendation(p) {
   if (p.timing === "LATE") return t("LATE");
-  if (p.can_wait) return t(p.advice === "PAUSE_OPTION" ? "EARLY" : "earlyWait");
+  if (p.can_wait)
+    return t(
+      p.advice === "PAUSE_OPTION" && !commerce.declined() && invitations < 2
+        ? "EARLY"
+        : "earlyWait",
+    );
   if (p.leave_by) return t("STAY_SELECTED").replace("{time}", time(p.leave_by));
   return t(p.advice);
 }
 
 function speakGuide() {
   const p = plan;
-  const invite = p.offer && !selection() ? " " + t("invite") : "";
+  if (p.advice === "SERVICE" && $("map").classList.contains("tracing"))
+    return say(recommendation(p), null, "", "service");
+  const canInvite = !selection() && !commerce.declined() && invitations < 2;
+  const invite = p.offer && canInvite ? " " + t("invite") : "";
   const message = recommendation(p) + invite;
+  if (canInvite && (invite || p.advice === "PAUSE_OPTION") && audio && state?.voice) invitations++;
   const directions = [
     $("destination").textContent,
     mins(p.duration_min),
@@ -486,8 +594,16 @@ function speakGuide() {
   ].join(". ");
   // Les annonces enregistrées sont réservées aux scénarios qu'elles décrivent.
   const line =
-    p.timing === "TIGHT" ? "tight" : invite && p.advice === "PAUSE_OPTION" ? "early" : null;
-  say(message + " " + directions, line, directions);
+    p.timing === "LATE"
+      ? "late"
+      : p.timing === "TIGHT"
+        ? "tight"
+        : invite && p.advice === "PAUSE_OPTION"
+          ? "early"
+          : p.advice === "PAUSE_OPTION" && !p.offer && canInvite
+            ? "coffee"
+            : null;
+  say(message + " " + directions, line, directions, p.steps[0]?.turn);
 }
 
 function renderOptions(p) {
@@ -507,10 +623,13 @@ function renderOptions(p) {
   $("stay").querySelector("span").textContent = t(selected === "stay" ? "changeMind" : "stay");
   $("shop").hidden = !p.offer;
   $("discount").textContent = p.offer ? "−" + p.offer.discount_percent + " %" : "";
+  if (p.discovery && p.offer && !selected && !commerce.declined())
+    advice.append(element("small", t("discovery")));
+  commerce.options(p);
   $("shopAction").textContent = t(selected === "shop" ? "removeShop" : "visitShop");
 }
 
-function renderGuide(preferred) {
+function renderGuide(preferred, announceCoupon = false) {
   const p = plan,
     f = byCode(choice.flight_code);
   $("home").hidden = true;
@@ -568,11 +687,44 @@ function renderGuide(preferred) {
   $("mobility").hidden = !accessible;
   $("filmTab").hidden = !p.video;
   $("seconds").textContent = p.video ? p.video.duration_s + " s" : "";
-  view(
-    preferred ||
-      (shop && "map") ||
-      (p.video && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "film" : "map"),
-  );
+  $("tourTab").hidden = first.turn === "backTurn";
+  const started = performance.now();
+  const currentInput = interaction;
+  commerce.render({
+    p,
+    lang,
+    request,
+    say,
+    announceCoupon: () =>
+      announceCoupon &&
+      !listening &&
+      !commerce.declined() &&
+      plan === p &&
+      interaction === currentInput &&
+      performance.now() - started < 2200,
+    onCoupon: (message) =>
+      message
+        ? say(
+            message,
+            "coupon",
+            [$("destination").textContent, mins(p.duration_min), $("firstStep").textContent].join(
+              ". ",
+            ),
+          )
+        : speakGuide(),
+    dialog,
+    dismiss,
+    content,
+    element,
+  });
+  cue.start({
+    plan: p,
+    preferred,
+    atShop,
+    shop,
+    seconds: p.coupon ? 0 : state.arrow_seconds,
+    size: state.arrow_size,
+  });
 }
 async function navigate(target, activity, automatic = false) {
   const ticket = ++turn;
@@ -587,6 +739,8 @@ async function navigate(target, activity, automatic = false) {
   show("error");
   show("reply");
   if (!automatic) dismiss();
+  $("comfortOffer").hidden = true;
+  suggestedShop = false;
   $("send").disabled = false;
   try {
     if (!state || state.alert) throw Error("status");
@@ -634,11 +788,15 @@ async function navigate(target, activity, automatic = false) {
     ) {
       throw Error("invalid guidance");
     }
+    orientPlan(p, state.orientation || 0);
     plan = p;
     choice = target;
     // À trajet inchangé, ne pas relancer la vidéo à chaque actualisation périodique.
     const samePath = automatic && priorGate === p.gate_id && priorVideo === p.video?.url;
-    renderGuide(samePath ? (priorView === "film" ? "map" : priorView) : undefined);
+    renderGuide(
+      samePath ? (priorView === "film" ? "map" : priorView) : undefined,
+      !automatic && !!p.coupon,
+    );
     const gateChanged = priorGate && priorGate !== p.gate_id;
     const urgent = p.timing === "TIGHT" || p.timing === "LATE";
     const withdrawn = activity && activity !== selection();
@@ -647,7 +805,7 @@ async function navigate(target, activity, automatic = false) {
     if (!automatic) {
       $("destination").focus({ preventScroll: true });
       window.scrollTo(0, 0);
-      speakGuide();
+      if (!p.coupon) speakGuide();
     } else if (gateChanged) {
       say(
         [
@@ -692,6 +850,45 @@ function assist(kind, message) {
 }
 async function ask(text) {
   if (!text) return;
+  $("comfortOffer").hidden = true;
+  if (plan && choice?.flight_code) {
+    const words = text
+      .trim()
+      .toLocaleLowerCase()
+      .replace(/[!.,?؟]+$/u, "");
+    const noCoffee =
+      /^(pas de caf[ée]|non au caf[ée]|no coffee|sin caf[eé]|ما بغيتش قهوة|لا قهوة)$/u.test(words);
+    const noThanks = /^(non( merci)?|no( thanks| gracias)?|لا( شكرا)?|باراكا)$/u.test(words);
+    if (
+      noCoffee &&
+      plan.offer &&
+      !selection() &&
+      !commerce.declined() &&
+      !suggestedShop &&
+      invitations < 2
+    ) {
+      $("question").value = "";
+      invitations++;
+      suggestedShop = true;
+      robot.act("present");
+      show("reply", t("shopping"));
+      say(t("shopping"), "shopping");
+      return;
+    }
+    if (noCoffee || noThanks) {
+      $("question").value = "";
+      if (!plan.can_wait && !selection()) {
+        speakGuide();
+        return;
+      }
+      commerce.decline();
+      return navigate(choice, selection() ? undefined : "stay");
+    }
+    if (suggestedShop && plan.offer && /^(oui|yes|si|sí|نعم|واخا)$/u.test(words)) {
+      $("question").value = "";
+      return navigate(choice, "shop");
+    }
+  }
   const ticket = ++turn;
   stopSpeech();
   robot.act("think");
@@ -711,7 +908,7 @@ async function ask(text) {
     }
     if (answer.intent === "scan_ticket") {
       show("reply");
-      return inviteScan();
+      return inviteScan(!!state.match && /ticket|match|partido|entrada|ماتش|مباراة/iu.test(text));
     }
     if (answer.intent === "match" && state?.match) {
       show("reply");
@@ -730,6 +927,7 @@ async function ask(text) {
     }
     if (answer.flight_code || answer.poi) {
       const activity = ["coffee", "shop", "stay"].find((option) => answer[option]);
+      if (answer.stay && /non merci|no thanks|no gracias|لا شكرا/iu.test(text)) commerce.decline();
       const keepStop = answer.intent === "timing" && choice?.flight_code === answer.flight_code;
       const pending = navigate(
         answer.poi ? { poi: answer.poi } : { flight_code: answer.flight_code },
@@ -819,7 +1017,21 @@ function listen(confirmFlight = null) {
         .toLowerCase()
         .replace(/[.!،؟?]+$/u, "")
         .trim();
-      if (["oui", "yes", "نعم", "أجل", "إيه", "ايه", "confirm", "confirmer"].includes(response))
+      if (
+        [
+          "oui",
+          "sí",
+          "si",
+          "واخا",
+          "yes",
+          "نعم",
+          "أجل",
+          "إيه",
+          "ايه",
+          "confirm",
+          "confirmer",
+        ].includes(response)
+      )
         confirmFlight();
       else if (["non", "no", "لا", "annuler", "cancel"].includes(response)) dismiss();
       else show(feedback, t("repeatConfirm"));
@@ -850,12 +1062,82 @@ $("sound").onclick = () => {
   }
 };
 $("help").onclick = () => assist();
+$("gestures").onclick = () => {
+  if (!state?.gestures || !state.vision) return;
+  const buttons = plan ? ["coffee", "shop", "stay", "back"] : ["scan", "services"];
+  const options = buttons
+    .filter((id) => !$(id).hidden && !$(id).disabled)
+    .slice(0, 2)
+    .map((id) => ({
+      id,
+      label: id === "shop" ? $("shopAction").textContent : $(id).textContent.trim(),
+    }));
+  if (!options.length) return;
+  dialog("gestures");
+  gesturePanel = openGestures({
+    content,
+    lang,
+    say,
+    options,
+    onSelect: (id) => {
+      dismiss();
+      if (!$(id).hidden && !$(id).disabled) $(id).click();
+    },
+  });
+};
+$("comfortYes").onclick = () => {
+  $("comfortOffer").hidden = true;
+  stopSpeech();
+  accessible = slowVoice = true;
+  document.documentElement.classList.add("large", "contrast", "seated");
+  $("access").setAttribute("aria-pressed", "true");
+  renderStatus();
+  show("reply", t("accessible"));
+  say(t("accessible"), "routeAccess");
+};
+$("comfortNo").onclick = () => {
+  $("comfortOffer").hidden = true;
+  stopSpeech();
+};
+function suggestComfort() {
+  if (
+    !state?.comfort ||
+    sid ||
+    plan ||
+    assistanceEnabled() ||
+    modal.open ||
+    state.alert ||
+    document.hidden ||
+    listening ||
+    $("question").value
+  )
+    return;
+  if (playback) {
+    comfortTimer = setTimeout(suggestComfort, 250);
+    return;
+  }
+  comfortEligible = false;
+  $("comfortOffer").hidden = false;
+  robot.act("present");
+  say(t("comfortText"), "comfort");
+}
+$("tryComfort").onclick = () => {
+  const previous = lang;
+  reset();
+  translate(previous);
+  welcome();
+  clearTimeout(comfortTimer);
+  comfortTimer = setTimeout(suggestComfort, 5150);
+};
 $("access").onclick = () => {
   dialog("access");
   const large = document.documentElement.classList.contains("large");
   const options = {};
   for (const [key, value] of [
     ["large", large],
+    ["contrast", document.documentElement.classList.contains("contrast")],
+    ["slowVoice", slowVoice],
+    ["sit", document.documentElement.classList.contains("seated")],
     ["accessible", accessible],
   ]) {
     const wrap = element("label");
@@ -871,8 +1153,12 @@ $("access").onclick = () => {
     () => {
       dismiss();
       accessible = options.accessible.checked;
+      slowVoice = options.slowVoice.checked;
+      $("comfortOffer").hidden = true;
+      document.documentElement.classList.toggle("contrast", options.contrast.checked);
+      document.documentElement.classList.toggle("seated", options.sit.checked);
       document.documentElement.classList.toggle("large", options.large.checked);
-      $("access").setAttribute("aria-pressed", accessible || options.large.checked);
+      $("access").setAttribute("aria-pressed", assistanceEnabled());
       if (state) renderStatus();
       if (plan) navigate(choice, selection());
     },
@@ -887,7 +1173,18 @@ function showMatch(scanned = false) {
   if (!state?.match || state.alert) return;
   dialog("sport");
   if (!soundSuppressed) setAudio(true);
-  supporter = openMatch({ state, scanned, t, element, content, say });
+  modal.classList.add("scanMode");
+  modal.prepend($("stage"));
+  robot.act("present");
+  supporter = openMatch({
+    state,
+    scanned,
+    t,
+    element,
+    content,
+    say,
+    act: (pose) => robot.act(pose),
+  });
 }
 $("sport").onclick = () => showMatch();
 function matchTicket(id) {
@@ -953,7 +1250,7 @@ $("welcomeCam").onclick = () => {
           interact();
           hasOutfit = outfit;
           setAudio(speak?.checked);
-          robot.act("wave");
+          salute();
           $("resume").classList.toggle("suggest", hint);
           show("reply", t(hint ? "suggest" : "greet"));
           say(t(hint ? "suggest" : "greet"), hint ? null : "greet");
@@ -1029,7 +1326,7 @@ $("move").onclick = () => {
       } catch (err) {
         if (version === dialogVersion) {
           confirm.disabled = false;
-          problem(err, err.status === 429 ? "full" : "blocked");
+          problem(err, err.status === 429 ? "memoryFull" : "blocked");
         }
       }
     },
@@ -1174,8 +1471,15 @@ function usbScan() {
   line.focus();
   startScanTimeout();
 }
-async function inviteScan() {
+function promptForTicket(isMatch) {
+  const specific = isMatch === true && !!state?.match;
+  const key = specific ? "matchScan" : "scanning";
+  $("title").textContent = t(key);
+  say(t(key), specific ? "matchScan" : "scan");
+}
+async function inviteScan(isMatch = false) {
   if (!state?.vision || !state.scan || state.alert) return;
+  isMatch = isMatch === true;
   scanner();
   if (!soundSuppressed) setAudio(true);
   const version = dialogVersion;
@@ -1190,28 +1494,28 @@ async function inviteScan() {
     element("p", t(usb ? (state.match ? "bothUsb" : "usbPrivacy") : "cameraPrivacy")),
   );
   if (usb) {
-    say(t("scanning"), "scan");
+    promptForTicket(isMatch);
     usbScan();
     manualEntry();
     return;
   }
-  action(t("start"), () => video(null), "major");
+  action(t("start"), () => video(null, isMatch), "major");
   manualEntry();
   passLink();
   // Une borne dont la caméra est déjà autorisée évite l'écran de confirmation.
   try {
     const permission = await navigator.permissions.query({ name: "camera" });
-    if (permission.state === "granted" && version === dialogVersion) return video(null);
+    if (permission.state === "granted" && version === dialogVersion) return video(null, isMatch);
   } catch {
     /* Le bouton d’activation explicite reste disponible. */
   }
-  if (version === dialogVersion) say(t("scanning"), "scan");
+  if (version === dialogVersion) promptForTicket(isMatch);
 }
-async function video(clip) {
+async function video(clip, isMatch = false) {
   if (clip) dialog(clip);
   else {
     scanner();
-    say(t("scanning"), "scan");
+    promptForTicket(isMatch);
     startScanTimeout();
   }
   const version = dialogVersion;
@@ -1267,7 +1571,16 @@ $("clips").onclick = () => {
   }
   passLink();
 };
-$("end").onclick = reset;
+$("end").onclick = () => {
+  const goodbye = t("goodbye");
+  const language = lang;
+  const spoken = audio && !soundSuppressed;
+  reset();
+  if (spoken) {
+    robot.act("wave");
+    say(goodbye, "goodbye", "", undefined, language);
+  }
+};
 $("back").onclick = () => {
   const previous = lang;
   reset();
@@ -1294,6 +1607,10 @@ document.addEventListener("visibilitychange", () => {
 });
 // Le tactile et le clavier gardent la priorité sur un accueil en attente.
 function manual(e) {
+  interaction++;
+  comfortEligible = false;
+  endSalute();
+  clearTimeout(comfortTimer);
   if (
     e.target.closest?.("footer") &&
     !sid &&
@@ -1312,6 +1629,29 @@ document.addEventListener("keydown", manual);
 $("clips").disabled = $("scan").disabled = $("services").disabled = true;
 setAudio(false);
 translate(lang);
+let saluteTimer;
+function endSalute() {
+  clearTimeout(saluteTimer);
+  delete document.body.dataset.arrival;
+  $("salute").hidden = true;
+}
+function salute() {
+  robot.act("wave");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  endSalute();
+  document.body.dataset.arrival = "";
+  $("salute").hidden = false;
+  saluteTimer = setTimeout(endSalute, 3700);
+}
+document.addEventListener("pointerdown", endSalute, true);
+function proposeComfort() {
+  if (!comfortEligible || !state?.comfort || !$("comfortOffer").hidden) return;
+  clearTimeout(comfortTimer);
+  comfortTimer = setTimeout(
+    suggestComfort,
+    document.body.hasAttribute("data-arrival") ? 4600 : 100,
+  );
+}
 function welcome() {
   if (
     !state ||
@@ -1326,9 +1666,11 @@ function welcome() {
   )
     return;
   interact();
-  robot.act("wave");
+  salute();
+  comfortEligible = true;
   if (!soundSuppressed) setAudio(true);
   say(t("greet"), "greet");
+  if (state.offer_comfort) proposeComfort();
 }
 $("tryWelcome").onclick = () => {
   const previous = lang;
@@ -1351,5 +1693,5 @@ document.addEventListener("fullscreenchange", () => {
   $("full").setAttribute("aria-label", title);
   $("full").title = title;
 });
-update().then(() => watchPresence(kiosk, welcome, reset));
+update().then(() => watchPresence(kiosk, welcome, reset, proposeComfort));
 robot.act("wave");

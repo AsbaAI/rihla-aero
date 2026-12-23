@@ -1,15 +1,17 @@
 // La caméra navigateur reste réservée aux commandes explicites. Le réveil
 // ne reçoit que l'état stabilisé de la source choisie par l'exploitant.
-export function watchPresence(kiosk, arrive, depart) {
+export function watchPresence(kiosk, arrive, depart, onComfort) {
   if (!window.EventSource) return;
   let stream,
     leaving,
+    hinted = false,
     occupied = false;
   function close() {
     clearTimeout(leaving);
     leaving = null;
     stream?.close();
     stream = null;
+    hinted = false;
     occupied = false;
   }
   function connect() {
@@ -23,6 +25,7 @@ export function watchPresence(kiosk, arrive, depart) {
         leaving ??= setTimeout(() => {
           leaving = null;
           occupied = false;
+          hinted = false;
           depart();
         }, 2600);
       } else if (signal.state === "present") {
@@ -31,6 +34,10 @@ export function watchPresence(kiosk, arrive, depart) {
         if (!occupied) {
           occupied = true;
           arrive();
+        }
+        if (signal.comfort_hint === true && !hinted) {
+          hinted = true;
+          onComfort?.();
         }
       }
     };
@@ -48,13 +55,15 @@ export function scene(stage) {
   let avatar,
     pose = "idle",
     speaking = false,
-    waveEnd;
-  function act(next) {
-    clearTimeout(waveEnd);
+    gestureEnd;
+  function act(next, holdMs = 3000) {
+    clearTimeout(gestureEnd);
     pose = next;
     stage.dataset.pose = next;
     avatar?.setState(next);
-    if (next === "wave") waveEnd = setTimeout(() => act("idle"), 2250);
+    if (next === "wave" || ["left", "right", "cheer", "clap", "present", "heart"].includes(next)) {
+      gestureEnd = setTimeout(() => act("idle"), next === "wave" ? 2250 : holdMs);
+    }
   }
   function speak(value) {
     speaking = value;

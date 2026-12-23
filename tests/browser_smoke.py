@@ -170,7 +170,10 @@ def exercise_films(page):
     page.locator("#send").click()
     expect(page.locator("#destination")).to_have_text("Zone 1 · Formalités")
     movie = page.locator("#film video")
-    expect(movie).to_have_attribute("src", "/v2/films/b01-zone1-direct.mp4")
+    # Le plan se dessine avant la flèche temporaire et la vidéo.
+    expect(page.locator("#map svg")).to_be_visible()
+    expect(page.locator("#map .routeStroke")).to_have_count(1)
+    expect(movie).to_have_attribute("src", "/v2/films/b01-zone1-direct.mp4", timeout=13000)
     expect(movie).to_have_js_property("readyState", 4)
     expect(movie).to_have_js_property("paused", False)
     assert movie.evaluate("v => v.muted && v.duration === 8")
@@ -187,7 +190,7 @@ def exercise_films(page):
     page.locator("#access").click()
     page.locator("#content input").last.check()
     page.locator("#content .major").click()
-    expect(movie).to_have_attribute("src", "/v2/films/b01-zone1-east.mp4")
+    expect(movie).to_have_attribute("src", "/v2/films/b01-zone1-east.mp4", timeout=13000)
     expect(page.locator("#stats dd").first).to_have_text("14 min")
     page.locator("#end").click()
     expect(movie).to_have_count(0)
@@ -195,7 +198,7 @@ def exercise_films(page):
     try:
         page.locator('[data-flight="RX101"]').click()
         expect(page.locator("#map svg")).to_be_visible()
-        expect(page.locator("#error")).to_contain_text("Vidéo indisponible")
+        expect(page.locator("#error")).to_contain_text("Vidéo indisponible", timeout=14000)
         expect(movie).to_have_count(0)
         page.locator("#end").click()
     finally:

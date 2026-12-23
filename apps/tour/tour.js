@@ -1,29 +1,32 @@
+const tourLanguages = ["fr", "en", "ar", "es", "ary-MA"];
+
 // Maquette fictive. Projection perspective de surfaces 3D sur une toile 1120 × 490.
-function renderLeg(canvas, leg, lang) {
+function renderLeg(canvas, leg, locale, rtl) {
   const gate = leg.to.slice(5),
     departure = leg.to.startsWith("gate.");
   const left = leg.turn === "left",
     straight = leg.turn === "straight",
     flip = left ? -1 : 1;
-  const locale = Math.max(0, ["fr", "en", "ar"].indexOf(lang)),
-    rtl = locale === 2;
   const tr = (...strings) => strings[locale];
   const num = rtl ? "\u2066" + gate + "\u2069" : gate;
-  const label = departure ? tr("Porte ", "Gate ", "بوابة ") + num : namesById[leg.to][locale];
+  const label = departure
+    ? tr("Porte ", "Gate ", "بوابة ", "Puerta ", "البوابة ") + num
+    : namesById[leg.to][locale];
   const caption = [
-    tr("Suivez le balisage", "Follow the signs", "اتبع الإشارات"),
+    tr("Suivez le balisage", "Follow the signs", "اتبع الإشارات", "Sigue las señales", "تبع العلامات"),
     straight
-      ? tr("Tout droit", "Straight ahead", "إلى الأمام")
+      ? tr("Tout droit", "Straight ahead", "إلى الأمام", "Todo recto", "نيشان")
       : left
-        ? tr("Tournez à gauche", "Turn left", "انعطف يسارًا")
-        : tr("Tournez à droite", "Turn right", "انعطف يمينًا"),
-    tr("Continuez tout droit", "Continue straight ahead", "تابع السير إلى الأمام"),
+        ? tr("Tournez à gauche", "Turn left", "انعطف يسارًا", "Gira a la izquierda", "دور على اليسر")
+        : tr("Tournez à droite", "Turn right", "انعطف يمينًا", "Gira a la derecha", "دور على اليمين"),
+    tr("Continuez tout droit", "Continue straight ahead", "تابع السير إلى الأمام",
+      "Sigue todo recto", "كمّل نيشان"),
     label,
   ];
-  const demo = tr("SIMULATION", "SIMULATION", "محاكاة");
+  const demo = tr("SIMULATION", "SIMULATION", "محاكاة", "SIMULACIÓN", "تجربة");
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", [demo, label, ...caption].join(" · "));
-  canvas.lang = lang === "ary" ? "ary-MA" : ["fr", "en", "ar"][locale];
+  canvas.lang = tourLanguages[locale];
   const ctx = canvas.getContext("2d"),
     W = 1120,
     H = 490,
@@ -149,7 +152,14 @@ function renderLeg(canvas, leg, lang) {
       ],
       "#fbfff6",
     );
-  const names = ["PARFUMS", "CAFÉ", "PHARMACIE", "SOUVENIRS", "LIBRAIRIE", "CHANGE"];
+  const names = [
+    tr("PARFUMS", "PERFUMES", "العطور", "PERFUMES", "العطور"),
+    tr("CAFÉ", "CAFÉ", "المقهى", "CAFETERÍA", "القهوة"),
+    tr("PHARMACIE", "PHARMACY", "الصيدلية", "FARMACIA", "الفارماسيان"),
+    tr("SOUVENIRS", "SOUVENIRS", "تذكارات", "RECUERDOS", "التذكارات"),
+    tr("LIBRAIRIE", "BOOKS", "المكتبة", "LIBRERÍA", "المكتبة"),
+    tr("CHANGE", "EXCHANGE", "صرف العملات", "CAMBIO", "الصرف"),
+  ];
   function facade(x, z, dx, dz, nx, nz, w, style, index) {
     const q = batch(walls, x + (w * dx) / 2, z + (w * dz) / 2);
     const pt = (u, y, d = 0) => [x + dx * u + nx * d, y, z + dz * u + nz * d];
@@ -307,7 +317,7 @@ function renderLeg(canvas, leg, lang) {
         t.font = "bold 515px Arial,sans-serif";
         t.fillText(gate, 540, 482, 1030);
       } else if (o.shop) {
-        if (o.exit && departure) t.direction = rtl ? "rtl" : "ltr";
+        t.direction = rtl ? "rtl" : "ltr";
         t.font = "bold 95px Arial, sans-serif";
         t.fillStyle = "#fff9e4";
         t.textAlign = "center";
@@ -469,22 +479,24 @@ function renderLeg(canvas, leg, lang) {
 }
 
 const namesById = {
-  "node.central": ["Passage central", "Central passage", "الممر الأوسط"],
-  "node.checkin": ["Formalités", "Check-in", "التسجيل"],
-  "node.east": ["Passage Est", "East passage", "الممر الشرقي"],
-  "node.hallA": ["Galerie A", "Hall A", "قاعة A"],
-  "node.hallB": ["Galerie B", "Hall B", "قاعة B"],
-  "poi.cafe": ["Café", "Café", "المقهى"],
-  "poi.help": ["Information", "Information", "الاستقبال"],
-  "poi.prayer": ["Salle de prière", "Prayer room", "قاعة الصلاة"],
-  "poi.train": ["Gare", "Train station", "المحطة"],
-  "poi.wc": ["Toilettes", "Restrooms", "المراحيض"],
+  "node.central": ["Passage central", "Central passage", "الممر الأوسط", "Centro", "الوسط"],
+  "node.checkin": ["Formalités", "Check-in", "التسجيل", "Facturación", "التسجيل"],
+  "node.east": ["Passage Est", "East passage", "الممر الشرقي", "Este", "الشرق"],
+  "node.hallA": ["Galerie A", "Hall A", "قاعة A", "Sala A", "القاعة A"],
+  "node.hallB": ["Galerie B", "Hall B", "قاعة B", "Sala B", "القاعة B"],
+  "poi.cafe": ["Café", "Café", "المقهى", "Cafetería", "القهوة"],
+  "poi.help": ["Information", "Information", "الاستقبال", "Información", "الاستعلامات"],
+  "poi.prayer": ["Salle de prière", "Prayer room", "قاعة الصلاة", "Sala de oración", "المصلّى"],
+  "poi.train": ["Gare", "Train station", "المحطة", "Estación de tren", "محطة التران"],
+  "poi.wc": ["Toilettes", "Restrooms", "المراحيض", "Aseos", "الطواليط"],
 };
 
 // Chaque tronçon est une scène pédagogique indépendante. La maquette ne décrit
 // ni les distances réelles ni le plan d'un aéroport existant.
 export function mountTour(container, payload, lang = "fr") {
-  const i = Math.max(0, ["fr", "en", "ar"].indexOf(lang));
+  const code = lang === "ma" || lang === "ary" ? "ary-MA" : lang;
+  const i = Math.max(0, tourLanguages.indexOf(code));
+  const rtl = code === "ar" || code === "ary-MA";
   const tr = (...labels) => labels[i];
   const steps = payload.steps;
   if (
@@ -498,11 +510,14 @@ export function mountTour(container, payload, lang = "fr") {
         ["straight", "left", "right"].includes(s.turn),
     )
   ) {
-    container.textContent = tr("Aperçu indisponible", "Preview unavailable", "العرض غير متاح");
+    container.textContent = tr("Aperçu indisponible", "Preview unavailable", "العرض غير متاح",
+      "Vista no disponible", "هاد العرض ما متوفرش");
     return () => {};
   }
   const canvas = document.createElement("canvas"),
     controls = document.createElement("div");
+  controls.lang = tourLanguages[i];
+  controls.dir = rtl ? "rtl" : "ltr";
   controls.style.cssText = "display:flex;align-items:center;gap:8px;padding-block:7px;flex-wrap:wrap";
   canvas.style.cssText = "width:100%;height:auto;display:block;border-radius:14px";
   container.replaceChildren(canvas, controls);
@@ -523,7 +538,7 @@ export function mountTour(container, payload, lang = "fr") {
     controls.append(b);
     return b;
   }
-  const prev = button(tr("Précédent", "Back", "السابق"), () => show(index - 1));
+  const prev = button(tr("Précédent", "Back", "السابق", "Anterior", "اللي فات"), () => show(index - 1));
   const play = button("", () => {
     if (t === 1 && index === steps.length - 1) {
       playing = true;
@@ -534,17 +549,17 @@ export function mountTour(container, payload, lang = "fr") {
       sync();
     }
   });
-  const next = button(tr("Suivant", "Next", "التالي"), () => show(index + 1));
+  const next = button(tr("Suivant", "Next", "التالي", "Siguiente", "اللي جاي"), () => show(index + 1));
   const readout = document.createElement("strong");
   readout.style.cssText = "margin-inline-start:auto;font-size:14px";
   controls.append(readout);
   function sync() {
     cancelAnimationFrame(frame);
     play.textContent = playing
-      ? tr("Pause", "Pause", "توقف")
+      ? tr("Pause", "Pause", "توقف", "Pausa", "وقّف")
       : t === 1 && index === steps.length - 1
-        ? tr("Revoir", "Replay", "إعادة")
-        : tr("Lecture", "Play", "تشغيل");
+        ? tr("Revoir", "Replay", "إعادة", "Volver a ver", "عاود شوف")
+        : tr("Lecture", "Play", "تشغيل", "Reproducir", "شغّل");
     prev.disabled = index === 0;
     next.disabled = index === steps.length - 1;
     if (playing) frame = requestAnimationFrame(tick);
@@ -555,7 +570,7 @@ export function mountTour(container, payload, lang = "fr") {
     const leg = steps[index],
       name = namesById[leg.to]?.[i] || leg.to.slice(5);
     readout.textContent = index + 1 + " / " + steps.length + " · " + name;
-    paint = renderLeg(canvas, leg, lang);
+    paint = renderLeg(canvas, leg, i, rtl);
     paint(0);
     sync();
   }

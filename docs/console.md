@@ -2,13 +2,33 @@
 
 Lancer `python3.12 demarrer.py --demo` (Windows `py -3.12 demarrer.py --demo`). Ouvrir la [console](http://127.0.0.1:8765/admin/) sur le poste d’administration et la [borne B01](http://127.0.0.1:8765/) dans un second onglet. Saisir dans la console la clé affichée dans le terminal privé. La démo emploie les vols fictifs et ignore le fournisseur de modèle externe.
 
+## Régler le parcours passager
+
+Dans **Parcours passager**, les réglages concernent les deux bornes, sauf l’orientation qui se mesure séparément. Les aperçus du motif et des directions montrent le brouillon. **Appliquer les réglages** publie les modifications de tous les onglets. **Annuler les modifications** recharge le profil en vigueur. Ces réglages n’imposent aucun redémarrage des capteurs.
+
+### Accueil et confort
+
+- **Présence continue avant le salut** règle le délai de 200 à 2 000 ms (400 ms par défaut). La borne attend plusieurs images distinctes de la caméra de présence configurée dans **Caméras**. Une absence doit durer 800 ms. Une cadence faible ou une reconnexion peuvent allonger ces délais. Ce réglage est indépendant de l’essai volontaire avec cadrage de visage.
+- **Choisir par geste** requiert l’analyse vidéo dans **Paramètres** puis l’accord du passager à chaque utilisation. Le navigateur détecte un mouvement maintenu dans une zone de l’aperçu. Une commande tactile reste possible. Voir les [conditions d’essai](gestes-et-maillots.md).
+- **Activer la proposition de confort** permet de simuler une arrivée avec une proposition de texte agrandi, de voix ralentie et de trajet sans marches. Cocher **La proposer à tous après le salut** pour la présenter sans ciblage individuel. Le passager doit accepter. Aucune estimation de son âge ou de son handicap n’est nécessaire. Les options manuelles d’accessibilité restent disponibles. Faire confirmer les cheminements réels par le personnel.
+
+### Voix et décor
+
+La voix masculine est sélectionnée par défaut. La voix originale reste disponible uniquement pour les annonces d’origine. Le mode **Voix du système** utilise les voix disponibles sur le poste. Tester chaque langue sur la borne, en particulier les phrases contenant un nom d’équipe ou une direction. La vitesse se règle de 75 à 120 % (100 % par défaut). L’opacité du zellige va de 0 à 6 % (5 % par défaut). Choisir 0 pour retirer le motif.
+
+### Départ, pauses et bons
+
+1. Dans **Flèche de départ**, sélectionner l’angle du passager face à chaque écran. Vérifier sur place les indications de l’aperçu pour un départ droit. Un angle différent de 0° exclut les films dont les panneaux ne correspondent plus. La durée par défaut est de 3 secondes. Régler à 0 pour supprimer la flèche automatique, ou choisir jusqu’à 6 secondes. La taille varie entre 60 et 125 %. Consulter la [fiche de guidage](guidage-v2.md).
+2. Dans **Pauses et bons famille**, fixer les seuils de marge nette en minutes. Le calcul déduit déjà le trajet et la réserve. Par défaut, sous 15 minutes, la porte est prioritaire. À partir de 30 minutes, une pause café est envisageable et à partir de 45 minutes, une visite en boutique. Le calcul vérifie aussi la marge après le détour et la pause.
+3. Activer les offres commerciales dans **IA & agents** pour les bons de démonstration de 10 %. Leur validité maximale se règle entre 1 et 60 minutes (15 par défaut), dans la limite de la marge restante. Le lien **Ouvrir la caisse de démonstration** mène au poste marchand. Utiliser une clé de caisse distincte et la [procédure de vérification](commerce.md).
+
 ## Accueillir les supporters
 
 1. Dans **Événements**, choisir **Exemple de match** ou **Nouveau match**. Saisir les deux équipes, les couleurs de référence, le stade, la ville et l’horaire local. Utiliser un code de 2 à 16 lettres majuscules ou chiffres différent pour chaque rencontre. Ne jamais réutiliser le code d’un ancien ticket diffusé.
 2. Cocher **Publier sur les bornes** puis **Appliquer les réglages**. Le catalogue accepte douze rencontres au total. Une seule est diffusée à la fois. Les autres restent dans la console. L’opérateur change la phase et le score manuellement, indépendamment du texte de l’horaire.
 3. Choisir **Télécharger le QR**. Présenter le code au scanner de la borne, ou saisir `RIHLA:MATCH:MATCH01` avec le lecteur clavier si le code publié est `MATCH01`. Seul le QR Rihla du match actif déclenche ce scénario. Il n’authentifie aucun droit d’entrée. Une billetterie partenaire devra fournir ses formats ou une API de validation avant un usage réel.
-4. La personne peut choisir une équipe ou soutenir les deux. Si **Proposer de montrer son maillot** et la vision sont actifs, elle peut autoriser la caméra et cadrer le tissu. La comparaison de couleurs se fait dans le navigateur et attend une confirmation. La suggestion est abandonnée si les couleurs sont ambiguës. Aucun portrait, nom ou choix de supporter n’est enregistré par cette fonction.
-5. Essayer les phases avant match, en cours et terminé. Le résultat final exige les deux scores. Un score de 2 à 1 donne des félicitations pour la première équipe et un encouragement pour la seconde. Le nul possède son propre message. Le texte est disponible en français, anglais et arabe. L’annonce du match dépend de la synthèse vocale du poste.
+4. Rihla accueille les supporters sans demander leur équipe. Si **Proposer de montrer son maillot** et l’analyse vidéo sont actifs, le passager peut autoriser la caméra et cadrer le tissu. Choisir des couleurs nettement distinctes. Le navigateur les compare localement et Rihla salue directement l’équipe reconnue. Le passager peut corriger ou retirer ce choix. En cas de doute, le message reste neutre. Aucune image ni préférence n’est conservée par cette fonction après fermeture.
+5. Essayer les phases avant match, en cours et terminé. Le résultat final exige les deux scores. Un score de 2 à 1 donne des félicitations pour la première équipe et un encouragement pour la seconde. Le nul possède son propre message. Le texte est disponible en français, anglais, arabe, espagnol et darija. L’annonce du match dépend de la synthèse vocale du poste.
 
 Le profil de la console sert aussi à publier une annonce de veille et à masquer le match en décochant la publication. Pour changer d’opérateur, utiliser **Verrouiller**.
 

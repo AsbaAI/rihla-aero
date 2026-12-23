@@ -1,5 +1,65 @@
+import { extraLabel } from "./languages-extra.js";
 // FR, EN, AR. Le texte provenant des services reste distinct de ces libellés.
 const words = {
+  backTurn: ["Demi-tour", "Turn around", "استدر", "Media vuelta", "دور ورجع"],
+  tryComfort: [
+    "Simuler une arrivée avec aide",
+    "Simulate assisted arrival",
+    "محاكاة الوصول مع مساعدة",
+    "Simular llegada asistida",
+    "جرّب الوصول بالمساعدة",
+  ],
+  comfortText: [
+    "Prenez votre temps. Souhaitez-vous un parcours sans escaliers, avec un affichage plus lisible ?",
+    "Would you like a step-free route with a clearer display?",
+    "هل تريد مساراً دون درج مع عرض أوضح؟",
+    "¿Quieres una ruta sin escaleras y texto más legible?",
+    "بغيتي طريق بلا دروج وخط كبير؟",
+  ],
+  acceptComfort: [
+    "Oui, activez l’aide",
+    "Yes, enable assistance",
+    "نعم، تفعيل المساعدة",
+    "Sí, activar la ayuda",
+    "نعم، فعّل المساعدة",
+  ],
+  slowVoice: [
+    "Parler plus lentement",
+    "Speak slowly",
+    "تحدث ببطء",
+    "Hablar más despacio",
+    "هضر بشويّة",
+  ],
+  contrast: ["Contraste élevé", "High contrast", "تباين عالٍ", "Alto contraste", "تباين قوي"],
+  sit: [
+    "Commandes à hauteur réduite",
+    "Lower controls",
+    "أزرار منخفضة",
+    "Controles más bajos",
+    "هبّط الأزرار",
+  ],
+  shopping: [
+    "Vous préférez faire un peu de shopping ? La boutique Atlas propose des sacs et de l’artisanat marocain. Ça vous tente ?",
+    "How about bags and Moroccan crafts at Atlas?",
+    "هل ترغب في زيارة متجر أطلس للحقائب والصناعة التقليدية؟",
+    "¿Te interesan los bolsos y la artesanía de Atlas?",
+    "بغيتي تشوف الصاكات والصناعة التقليدية فمحل أطلس؟",
+  ],
+  discovery: [
+    "Vous avez aussi le temps de découvrir l’artisanat marocain chez Atlas.",
+    "You also have time to explore local crafts at Atlas.",
+    "لديك وقت لاكتشاف الصناعات التقليدية في أطلس.",
+    "Tienes tiempo para descubrir la artesanía de Atlas.",
+    "عندك الوقت تشوف الصناعة التقليدية فأطلس.",
+  ],
+  goodbye: [
+    "Bon voyage et à très bientôt au Maroc. Bslama !",
+    "Have a great trip!",
+    "رحلة موفقة!",
+    "¡Buen viaje!",
+    "بالسلامة ورحلة موفقة!",
+  ],
+
   access: ["Accessibilité", "Accessibility", "إتاحة"],
   help: ["Assistance", "Get help", "مساعدة"],
   welcome: ["Casablanca · Simulation", "Casablanca · Demo", "الدار البيضاء · محاكاة"],
@@ -11,7 +71,18 @@ const words = {
   tryWelcome: ["Simuler une arrivée", "Simulate arrival", "محاكاة وصول مسافر"],
   full: ["Plein écran", "Full screen", "ملء الشاشة"],
   exitFull: ["Quitter le plein écran", "Exit full screen", "مغادرة ملء الشاشة"],
-  scanning: ["Scannez votre billet ici.", "Scan your boarding pass here.", "امسح تذكرتك هنا."],
+  matchScan: [
+    "Présentez votre ticket ici, s’il vous plaît.",
+    "Show me your ticket here, please.",
+    "أرني تذكرتك هنا من فضلك.",
+    "Muéstrame tu entrada aquí, por favor.",
+    "ورّيني التذكرة هنا عافاك.",
+  ],
+  scanning: [
+    "Montrez-moi votre billet ou votre ticket, juste ici.",
+    "Show me your boarding pass or ticket, right here.",
+    "أرني بطاقة الصعود أو التذكرة هنا، من فضلك.",
+  ],
   manual: ["Saisir mon vol", "Type flight number", "أدخل رقم الرحلة"],
   waiting: ["Je vérifie…", "Let me check…", "أتحقق الآن…"],
   retry: ["Réessayer", "Retry", "إعادة المحاولة"],
@@ -38,7 +109,8 @@ const words = {
     "هذا الخيار غير متاح لهذا المسار.",
   ],
   flightHint: ["Indiquez votre numéro de vol", "Type your flight number", "اكتب رقم رحلتك"],
-  scan: ["Scanner mon billet", "Scan my pass", "امسح تذكرتي"],
+  scan: ["Scanner un billet ou ticket", "Scan pass or ticket", "مسح البطاقة أو التذكرة"],
+  gestures: ["Gestes", "Gestures", "إشارات اليد"],
   depart: ["Départs", "Departures", "المغادرة"],
   pick: ["Heure d’embarquement", "Boarding time", "وقت الصعود"],
   services: ["Services", "Services", "خدمات المطار"],
@@ -221,7 +293,7 @@ const words = {
     "ضع رمز التذكرة في الإطار وانتظر ظهور رقم الرحلة.",
   ],
   bothTickets: [
-    "Présentez le code de votre billet d’avion ou de match.",
+    "Présentez le code de votre billet d’avion ou de votre ticket de match.",
     "Show the code on your boarding pass or match ticket.",
     "اعرض رمز بطاقة الصعود أو تذكرة المباراة.",
   ],
@@ -249,6 +321,7 @@ const words = {
   ],
   confirm: ["Est-ce votre vol ?", "Is this your flight?", "هل هذه رحلتك؟"],
   yes: ["Confirmer", "Confirm", "تأكيد"],
+  noComfort: ["Non merci", "No thanks", "لا شكراً", "No, gracias", "لا شكرا"],
   no: ["Annuler", "Cancel", "إلغاء"],
   present: ["Bonjour ! Je peux vous guider.", "Hello! I can guide you.", "مرحباً! يمكنني إرشادك."],
   wait: ["Analyse en cours…", "Analysing…", "جار التحليل…"],
@@ -271,13 +344,9 @@ const words = {
     "No emergency service has been contacted.",
     "لم يتم الاتصال بأي خدمة طوارئ فعلية.",
   ],
-  large: [
-    "Texte agrandi et contraste renforcé",
-    "Larger text and high contrast",
-    "خط أكبر وتباين أعلى",
-  ],
+  large: ["Texte agrandi", "Larger text", "خط أكبر"],
   accessible: ["Trajet sans marches", "Step-free route", "مسار دون درج"],
-  full: [
+  memoryFull: [
     "Mémoire de reprise pleine. Essayez le code court ou réessayez plus tard.",
     "Transfer memory is full. Try the short code or try again later.",
     "ذاكرة الاستئناف ممتلئة. جرّب الرمز القصير أو أعد المحاولة لاحقاً.",
@@ -317,7 +386,7 @@ const words = {
   ],
   faceHold: ["Restez de face", "Hold still", "ابقَ ثابتاً"],
   greet: [
-    "Bonjour, comment puis-je vous aider ?",
+    "Bonjour et bienvenue. Je suis Rihla. Comment puis-je vous aider ?",
     "Hello, how can I help you?",
     "مرحباً، كيف يمكنني مساعدتك؟",
   ],
@@ -371,20 +440,26 @@ const words = {
   listening: ["Je vous écoute…", "Listening…", "أستمع إليك…"],
   match: ["Bon match aux deux équipes !", "Good luck to both teams!", "بالتوفيق للفريقين!"],
   matchUnavailable: [
-    "Ce billet de match ne correspond pas à la rencontre affichée sur la borne.",
+    "Ce ticket ne correspond pas au match affiché sur la borne.",
     "This ticket does not match the game listed on this kiosk.",
     "هذه التذكرة لا تخص المباراة المعروضة على هذه المحطة.",
   ],
   demoMatch: ["Match simulé", "Simulated match", "مباراة تجريبية"],
   demoTicket: [
-    "Billet de démonstration. Ce code ne valide pas l’entrée au stade.",
+    "Ticket de démonstration. Ce code ne valide pas l’entrée au stade.",
     "Demo ticket. This code cannot grant entry to the stadium.",
     "تذكرة تجريبية. هذا الرمز لا يخولك دخول الملعب.",
   ],
   upcoming: ["À venir", "Upcoming", "قريباً"],
   live: ["En cours", "In progress", "جارية الآن"],
   finished: ["Score final", "Final score", "النتيجة النهائية"],
-  support: ["Qui soutenez-vous ?", "Who are you cheering for?", "من تشجّع؟"],
+  support: [
+    "Bienvenue aux supporters ! Je vous souhaite un excellent match.",
+    "Welcome, fans! Enjoy the match.",
+    "أهلاً بالمشجعين! أتمنى لكم مباراة ممتعة.",
+  ],
+  correctTeam: ["Changer d’équipe", "Change team", "تغيير الفريق"],
+  manualTeam: ["Choix à l’écran", "Choose on screen", "الاختيار على الشاشة"],
   neutral: ["Sans préférence", "No preference", "لا أفضّل فريقاً معيناً"],
   cheer: [
     "Allez {team} ! Bonne chance à votre équipe et bon match à vous !",
@@ -417,9 +492,9 @@ const words = {
     "تحية للفريقين ولجماهيرهما!",
   ],
   jerseyPrivacy: [
-    "Vous portez un maillot ? La borne peut comparer sa couleur ici, sans vous identifier ni envoyer ou enregistrer d’image.",
-    "Wearing a jersey? This kiosk can compare its colour without identifying you, sending or saving images.",
-    "ترتدي قميص فريقك؟ يمكن مقارنة لونه على هذه المحطة دون تحديد هويتك أو إرسال الصور أو حفظها.",
+    "Avec votre accord, je compare automatiquement les couleurs du maillot sur cette borne. Aucune image envoyée ni enregistrée.",
+    "With your permission, I’ll compare jersey colours on this kiosk. No images are sent or saved.",
+    "بموافقتك، أقارن ألوان القميص تلقائياً على هذه المحطة دون إرسال الصور أو حفظها.",
   ],
   jerseyAllow: [
     "Autoriser la caméra pour mon maillot",
@@ -427,34 +502,32 @@ const words = {
     "السماح بتشغيل الكاميرا لفحص لون قميصي",
   ],
   jerseyInvite: [
-    "Choisissez à l’écran ou, si vous le souhaitez, montrez votre maillot.",
-    "Choose on screen or, if you like, show your jersey.",
-    "اختر على الشاشة أو اعرض قميصك إذا رغبت في ذلك.",
+    "Si vous le souhaitez, montrez-moi votre maillot.",
+    "If you like, show me your jersey.",
+    "يمكنك عرض قميصك إذا رغبت في ذلك.",
   ],
   jerseyFrame: [
-    "Placez votre maillot dans le cadre, puis comparez sa couleur.",
-    "Place your jersey in the frame, then compare its colour.",
-    "ضع قميصك داخل الإطار ثم قارن لونه.",
+    "Placez votre maillot dans le cadre un instant.",
+    "Hold your jersey in the frame for a moment.",
+    "ضع قميصك وسط الإطار للحظة.",
   ],
-  jerseyCompare: ["Comparer la couleur", "Compare colour", "مقارنة اللون"],
   jerseyCancel: ["Arrêter la caméra", "Stop camera", "إيقاف الكاميرا"],
   jerseyHint: [
-    "Cette couleur évoque {team}. Confirmez en touchant le nom de votre équipe.",
-    "This colour looks like {team}. Tap your team’s name to confirm.",
-    "يبدو اللون قريباً من لون {team}. اضغط على اسم فريقك للتأكيد.",
+    "Je reconnais les couleurs de l’équipe {team} !",
+    "I recognise the colours of {team}!",
+    "أرى ألوان فريق {team}!",
   ],
   jerseyUnclear: [
-    "Couleur incertaine. Choisissez votre équipe à l’écran.",
-    "The colour is unclear. Choose your team on screen.",
-    "اللون غير واضح. اختر فريقك على الشاشة.",
+    "Couleur incertaine.",
+    "I couldn’t tell the colours apart.",
+    "لم أتمكن من تمييز الألوان.",
   ],
-  jerseyError: [
-    "Caméra indisponible. Choisissez votre équipe à l’écran.",
-    "Camera unavailable. Choose your team on screen.",
-    "الكاميرا غير متاحة. اختر فريقك على الشاشة.",
-  ],
+  jerseyError: ["Caméra indisponible.", "Camera unavailable.", "الكاميرا غير متاحة."],
 };
-export const languages = ["fr", "en", "ar"];
+export const languages = ["fr", "en", "ar", "es", "ma"];
 export function label(key, lang) {
-  return Object.hasOwn(words, key) ? words[key][languages.indexOf(lang)] : key;
+  return (
+    extraLabel(key, lang) ??
+    (Object.hasOwn(words, key) ? (words[key][languages.indexOf(lang)] ?? words[key][0]) : key)
+  );
 }

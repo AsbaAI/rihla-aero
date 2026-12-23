@@ -35,6 +35,17 @@ class Motion:
         return centers[:64], count
 
 
+def square_blob(frame):
+    """RGB normalisé, avec marges. Les deux réseaux ont des sorties distinctes."""
+    h, w = frame.shape[:2]
+    scale = min(640 / w, 640 / h)
+    nw, nh = max(1, round(w * scale)), max(1, round(h * scale))
+    dx, dy = (640 - nw) // 2, (640 - nh) // 2
+    square = np.full((640, 640, 3), 114, np.uint8)
+    square[dy:dy + nh, dx:dx + nw] = cv.resize(frame, (nw, nh))
+    return cv.dnn.blobFromImage(square, 1 / 255, swapRB=True), scale, dx, dy
+
+
 class Yolo:
     """Export ONNX YOLO brut, entrée carrée et classe 0 = personne."""
 
@@ -76,12 +87,8 @@ class Yolo:
 
     def detect(self, frame):
         h, w = frame.shape[:2]
-        scale = min(640 / w, 640 / h)
-        nw, nh = max(1, round(w * scale)), max(1, round(h * scale))
-        dx, dy = (640 - nw) // 2, (640 - nh) // 2
-        square = np.full((640, 640, 3), 114, np.uint8)
-        square[dy:dy + nh, dx:dx + nw] = cv.resize(frame, (nw, nh))
-        self.net.setInput(cv.dnn.blobFromImage(square, 1 / 255, swapRB=True))
+        blob, scale, dx, dy = square_blob(frame)
+        self.net.setInput(blob)
         centers = self.centers(self.net.forward(), w, h, scale, dx, dy)
         return centers, len(centers)
 

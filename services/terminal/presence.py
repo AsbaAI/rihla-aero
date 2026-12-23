@@ -68,10 +68,22 @@ class Presence:
             if candidate != self.candidate:
                 self.candidate = candidate
                 self.since = sample["at"]
-            hold = 0.4 if candidate == "present" else 0.8
-            if sample["at"] - self.since >= hold:
+            hold = lab.settings.presence_ms / 1000 if candidate == "present" else 0.8
+            if sample["at"] >= self.since + hold:
                 self.state = candidate
             return self.state
+
+
+def presence_event(monitor: Presence, kiosk: Kiosk):
+    with lab.lock:
+        state = monitor.read(kiosk)
+        event = {"kiosk": kiosk, "state": state}
+        if state == "present" and lab.settings.comfort:
+            sensor, source = lab.captures["kiosk"]
+            if (source.kiosk == kiosk and source.source in ("usb", "rtsp")
+                    and getattr(sensor, "comfort_hint", False) is True):
+                event["comfort_hint"] = True
+        return event
 
 
 @router.get("/presence", response_class=EventSourceResponse)
@@ -80,10 +92,10 @@ async def presence(request: Request, kiosk: Kiosk = "B01"):
     previous = None
     heartbeat = 0.0
     while True:
-        state = request.app.state.presence.read(kiosk)
+        event = presence_event(request.app.state.presence, kiosk)
         now = time.monotonic()
-        if state != previous or now >= heartbeat:
-            yield {"kiosk": kiosk, "state": state}
-            previous = state
+        if event != previous or now >= heartbeat:
+            yield event
+            previous = event
             heartbeat = now + 5
         await asyncio.sleep(0.1)

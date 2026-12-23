@@ -11,8 +11,13 @@ export function renderMap(container, payload, name, kiosk) {
     svg.append(el);
   }
   const nodes = payload.node_ids;
+  const turn = payload.steps[0].turn;
+  const departure = { left: -165, right: 165, straight: 0, backTurn: 0 };
   const points = nodes.map((id, i) => {
     const offset = {
+      "poi.wc": 165,
+      "poi.prayer": -165,
+      "poi.train": 165,
       "node.east": 160,
       "node.hallB": 114,
       "node.hallA": -114,
@@ -21,7 +26,9 @@ export function renderMap(container, payload, name, kiosk) {
       "gate.A03": -70,
       "gate.B04": 180,
     };
-    return [300 + (offset[id] || 0), 275 - (i * 246) / (nodes.length - 1)];
+    const dx = i === 0 ? 0 : i === 1 ? departure[turn] : offset[id];
+    const progress = (i * 246) / (nodes.length - 1);
+    return [300 + (dx || 0), turn === "backTurn" ? 29 + progress : 275 - progress];
   });
   for (const [stroke, width] of [
     ["#d7ede6", 32],
@@ -29,6 +36,8 @@ export function renderMap(container, payload, name, kiosk) {
   ]) {
     add("polyline", {
       points: points.join(" "),
+      pathLength: 1,
+      class: width === 6 ? "routeStroke" : "routeTrack",
       fill: "none",
       stroke,
       "stroke-width": width,
@@ -42,6 +51,7 @@ export function renderMap(container, payload, name, kiosk) {
     const text = i === 0 ? kiosk : name(id);
     const width = Math.max(88, Math.min(172, text.length * 11 + 22));
     add("rect", {
+      class: last ? "routeDestination" : "routeStop",
       x: x - width / 2,
       y: y - 18,
       width,

@@ -332,6 +332,17 @@ aside small {
   text-decoration: none;
   padding: 4px;
 }
+.links a::after,
+#journey a::after {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin: 0 0 0.04em 0.35em;
+  border-top: 1.5px solid;
+  border-right: 1.5px solid;
+  background: linear-gradient(135deg, transparent 43%, currentColor 43% 57%, transparent 57%);
+}
 .links a:hover {
   text-decoration: underline;
 }
@@ -918,4 +929,57 @@ code {
   select {
     font-size: 16px;
   }
+}
+
+#journey label[for="presence_ms"] {
+  margin-bottom: 6px;
+}
+#journey input,
+#journey select {
+  scroll-margin-bottom: 170px;
+}
+.tilePreview,
+.directionSample {
+  background: var(--mint);
+  border-radius: 12px;
+  padding: 14px;
+}
+.tilePreview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  gap: 9px;
+  font-size: 1.4rem;
+  font-weight: 800;
+  background: #fffcf5;
+  border: 1px solid #efe7d5;
+}
+.tilePreview::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(/zellige.svg) center/130px;
+  opacity: var(--tile-opacity);
+}
+.tilePreview [lang="ar"] {
+  font-family: Kufi, sans-serif;
+  color: var(--red);
+}
+.directionSample {
+  margin-top: 9px;
+  font-size: 0.84rem;
+  color: var(--green);
+}
+.directionSample output {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.directionSample output span {
+  display: inline-block;
+  scale: var(--arrow-scale);
+  font: bold 1.6rem/1 sans-serif;
 }

@@ -1,0 +1,191 @@
+/* Les côtés correspondent au voyageur face à l'écran, même en arabe. */
+#firstTurn[data-turn="backTurn"] i {
+  transform: rotate(180deg);
+}
+#firstTurn .turnRepeat {
+  flex: 0 0 auto;
+  width: 2.9rem;
+  height: 2.9rem;
+  margin-inline-start: auto;
+  padding: 0.45rem;
+  border-radius: 50%;
+  color: white;
+  background: #ffffff1a;
+}
+.turnRepeat svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+#firstTurn .turnRepeat:hover {
+  background: #ffffff35;
+}
+#firstTurn .turnRepeat:focus-visible {
+  outline-color: white;
+}
+
+.turnCue {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  place-items: center;
+  align-content: center;
+  gap: 2vmin;
+  padding: 4vmin;
+  color: #fff;
+  --light: 76%;
+  background: radial-gradient(ellipse 62% 92% at var(--light) 46%, #156652, #022f28 92%);
+  --side: -1;
+  --angle: -90deg;
+}
+.turnCue::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url(zellige.svg) center/9rem;
+  opacity: var(--zellige, .05);
+  mask-image: linear-gradient(90deg, black, transparent 33%, transparent 67%, black);
+}
+.turnCue[data-turn="right"] {
+  --side: 1;
+  --angle: 90deg;
+  --light: 24%;
+}
+.turnCue[data-turn="straight"] {
+  --side: 0;
+  --angle: 0deg;
+}
+.turnCue[data-turn="backTurn"] {
+  --side: 0;
+  --angle: 180deg;
+}
+.turnCue #stage {
+  width: min(100%, 61svh);
+  grid-area: 1 / 2;
+}
+.turnCue[data-turn="right"] #stage {
+  grid-column: 1;
+}
+.turnCue .niche {
+  opacity: 0.18;
+}
+.turnSign {
+  grid-area: 1 / 1;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  gap: 2.3vmin;
+  text-align: center;
+}
+.turnCue[data-turn="right"] .turnSign {
+  grid-column: 2;
+}
+.turnArrow {
+  width: min(41vw, calc(41vmin * var(--arrow-scale)));
+  aspect-ratio: 1;
+  position: relative;
+  filter: drop-shadow(0 0.4rem 0.9rem #001b1180);
+  animation: pulseTurn 1.05s ease-in-out infinite;
+}
+.turnArrow::before,
+.turnArrow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  clip-path: polygon(3% 46%, 50% 1%, 97% 46%, 82% 61%, 63% 43%, 63% 98%, 37% 98%, 37% 43%, 18% 61%);
+  transform: rotate(var(--angle));
+}
+.turnArrow::after {
+  background: #13dc9d;
+  inset: 4%;
+  clip-path: polygon(5% 46%, 50% 1%, 95% 46%, 85% 56%, 61% 33%, 61% 98%, 39% 98%, 39% 33%, 15% 56%);
+}
+.turnName {
+  font-size: clamp(2rem, 7.2vmin, 6rem);
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+  text-wrap: balance;
+}
+.turnDetail {
+  color: #ffe5ad;
+  font-weight: 700;
+  font-size: clamp(1.12rem, 3.2vmin, 3rem);
+}
+.turnSkip {
+  position: absolute;
+  top: 2vmin;
+  left: calc(50% - 1.5rem);
+  border: 1px solid #ffffffb8;
+  border-radius: 50%;
+  background: #113b32;
+  width: 3rem;
+  height: 3rem;
+  color: white;
+  font-size: 1.7rem;
+  line-height: 1;
+}
+@keyframes pulseTurn {
+  0%,
+  100% {
+    transform: translateX(calc(var(--side) * -1.1vmin)) scale(0.91);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translateX(calc(var(--side) * 1.1vmin));
+    opacity: 1;
+  }
+}
+#map.tracing .routeStroke {
+  stroke-dasharray: 1;
+  animation: tracePlan var(--travel-time) cubic-bezier(0.42, 0, 0.58, 1) both;
+}
+#map.tracing .routeDestination {
+  animation: revealGate 0.5s ease-in-out calc(var(--travel-time) - 0.3s) both;
+}
+@keyframes tracePlan {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes revealGate {
+  from {
+    fill: white;
+  }
+  to {
+    fill: #ffca77;
+  }
+}
+@media (orientation: portrait) {
+  .turnCue {
+    gap: 1.4vmin;
+    padding: 1.8vmin;
+  }
+  .turnName {
+    font-size: clamp(1.28rem, 7vmin, 4rem);
+  }
+  .turnDetail {
+    font-size: clamp(1rem, 3.8vmin, 2rem);
+  }
+  .turnArrow {
+    width: min(43vw, calc(38vmin * var(--arrow-scale)));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #map.tracing .routeDestination,
+  #map.tracing .routeStroke,
+  .turnArrow {
+    animation: none;
+  }
+}

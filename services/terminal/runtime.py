@@ -43,6 +43,8 @@ class Journey:
     frame_lock: threading.Lock = field(default_factory=threading.Lock)
     epoch: int = 0
     assist: dict = field(default_factory=dict)
+    route_memo: tuple | None = None
+    coupon_refs: dict = field(default_factory=dict)
 
     def reset(self, clear_outfit=False):
         if clear_outfit:
@@ -59,6 +61,7 @@ class Lab:
         self.store = None
         self.sessions = {}
         self.passes = {}
+        self.coupons = {}
         self.errors = deque(maxlen=8)
         self.requests = {}
         self.captures = {}
@@ -75,6 +78,9 @@ class Lab:
     def clean(self):
         now = time.monotonic()
         with self.lock:
+            for ref, coupon in list(self.coupons.items()):
+                if coupon.expired():
+                    del self.coupons[ref]
             for key, s in list(self.sessions.items()):
                 if now - s.last > 120:
                     del self.sessions[key]

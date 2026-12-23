@@ -52,8 +52,13 @@ def exercise(page, url):
             await image.decode();
             ctx.drawImage(image, 160, 20, 320, 320);
           }
-          const stream = canvas.captureStream(5);
-          window.track = stream.getVideoTracks()[0];
+          const stream = canvas.captureStream(8);
+          const track = window.track = stream.getVideoTracks()[0];
+          const pixels = ctx.getImageData(0,0,640,360);
+          const repaint = setInterval(() => {
+            if (track.readyState === "ended") return clearInterval(repaint);
+            ctx.putImageData(pixels,0,0);
+          },120);
           return stream;
         };
     """)
@@ -61,7 +66,7 @@ def exercise(page, url):
     dialog = page.locator("#modal")
     close = page.locator("#close")
     prompt = page.locator(".jerseyPrompt button")
-    capture = page.locator(".jerseyPreview .major")
+    capture = page.locator(".jerseyPreview video")
     message = page.locator(".matchMessage")
     team = page.locator('[data-side="team"]')
     opponent = page.locator('[data-side="opponent"]')
@@ -77,15 +82,22 @@ def exercise(page, url):
         lang, text = page.evaluate("spoken.at(-1)")
         assert lang == locale and part in text, (lang, text)
 
+    page.locator("#question").fill("Je veux scanner mon ticket de match")
+    page.locator("#send").click()
+    expect(page.locator("#title")).to_contain_text("Présentez votre ticket")
+    close.click()
     usb("RIHLA:MATCH:MATCH01")
     expect(dialog).to_contain_text("Ce code ne valide pas")
     expect(page.locator("#guide")).to_be_hidden()
     assert not page.evaluate("calls")
-    readout("fr-FR", "Qui soutenez-vous")
+    readout("fr-FR", "Bienvenue aux supporters")
+    expect(dialog).not_to_contain_text("Qui soutenez-vous")
+    assert not page.evaluate('spoken.some(([,text]) => text.includes("Qui soutenez-vous"))')
     prompt.click()
-    capture.click()
-    expect(message).to_contain_text("évoque Atlas")
-    expect(page.locator('[data-side][aria-pressed="true"]')).to_have_count(0)
+    expect(message).to_contain_text("couleurs de l’équipe Atlas", timeout=8500)
+    expect(message).to_contain_text("Bonne chance à votre équipe")
+    readout("fr-FR", "couleurs de l’équipe Atlas")
+    expect(team).to_have_attribute("aria-pressed", "true")
     assert page.evaluate("calls.length === 1 && !calls[0].audio && track.readyState === 'ended'")
     # La suggestion n'impose rien et n'empêche pas de choisir l'autre équipe.
     opponent.click()
@@ -104,7 +116,7 @@ def exercise(page, url):
     expect(message).to_contain_text("aux deux équipes")
     close.click()
     usb("RIHLA:MATCH:RX101")
-    expect(page.locator("#modalNotice")).to_contain_text("billet de match")
+    expect(page.locator("#modalNotice")).to_contain_text("Ce ticket")
     close.click()
     usb("RX101")
     expect(page.locator("#content h2")).to_contain_text("RX101")
@@ -115,8 +127,9 @@ def exercise(page, url):
     expect(page.locator('[data-side][aria-pressed="true"]')).to_have_count(0)
     page.evaluate("fabric = '#888888'")
     prompt.click()
-    capture.click()
-    expect(message).to_contain_text("incertaine")
+    expect(message).to_contain_text("incertaine", timeout=10500)
+    expect(page.locator('[data-side][aria-pressed="true"]')).to_have_count(0)
+    assert page.evaluate("track.readyState === 'ended'")
     page.evaluate("fabric = 'deny'")
     prompt.click()
     expect(message).to_contain_text("Caméra indisponible")
@@ -130,7 +143,10 @@ def exercise(page, url):
     page.set_viewport_size({"width": 390, "height": 844})
     page.locator('[data-lang="en"]').click()
     sport.click()
-    opponent.click()
+    page.evaluate("fabric = '#1559b7'")
+    prompt.click()
+    expect(message).to_contain_text("colours of Rif", timeout=8500)
+    expect(opponent).to_have_attribute("aria-pressed", "true")
     expect(message).to_contain_text("tough loss")
     readout("en-US", "tough loss")
     configure(phase="finished", team_score=1, opponent_score=1)
@@ -143,10 +159,10 @@ def exercise(page, url):
     readout("ar-MA", "بالتعادل")
     assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth")
     close.click()
-    page.evaluate("fabric = '#1559b7'")
+    page.evaluate("fabric = '#888888'")
     sport.click()
     prompt.click()
-    expect(capture).to_be_enabled()
+    expect(capture).to_be_visible()
     configure(jersey=False, phase="finished", team_score=1, opponent_score=1)
     expect(prompt).to_be_hidden(timeout=8000)
     expect(capture).to_have_count(0, timeout=8000)
@@ -166,9 +182,9 @@ def exercise(page, url):
     expect(dialog).to_contain_text("Ce code ne valide pas", timeout=8000)
     assert frames and page.evaluate("track.readyState === 'ended'")
     count = len(frames)
-    page.evaluate("window.qr = null")
+    page.evaluate("window.qr = null; fabric = '#888888'")
     prompt.click()
-    expect(capture).to_be_enabled()
+    expect(capture).to_be_visible()
     configure(event_id="NEXT01", alert="staff")
     expect(page.locator("#alert")).to_be_visible(timeout=8000)
     expect(dialog).to_be_hidden()

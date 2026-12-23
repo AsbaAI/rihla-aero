@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from services.core.app import DEMO
 from services.main import app
@@ -33,6 +34,7 @@ class Timing(unittest.TestCase):
 
     def test_timing_thresholds(self):
         # B01 -> A03 prend 30 min, la réserve vaut 20 min.
+        lab.configure(Settings(priority_minutes=0, shopping_minutes=30))
         boarding = datetime.fromisoformat("2030-06-17T16:45:00Z")
         for seconds, timing in (
             (-1, "LATE"), (0, "LATE"), (1, "TIGHT"), (20 * 60, "TIGHT"),
@@ -67,6 +69,7 @@ class Timing(unittest.TestCase):
         self.assertEqual(self.route(shop=False), direct)
 
     def test_visit_at_threshold_recomputes_timing(self):
+        lab.configure(Settings(priority_minutes=0, shopping_minutes=30))
         with patch.dict(DEMO, clock="2030-06-17T15:25:00Z"):
             self.assertEqual(self.route()["timing"], "EARLY")
             p = self.route(shop=True)
@@ -99,7 +102,7 @@ class Timing(unittest.TestCase):
                 self.assertEqual(stay["steps"], direct["steps"])
 
     def test_pause_is_never_added_on_insufficient_margin(self):
-        for code, timing in (("RX102", "TIGHT"), ("RX103", "NORMAL")):
+        for code, timing in (("RX102", "TIGHT"), ("RX103", "TIGHT")):
             for choice in ({}, {"shop": True}, {"stay": True}):
                 with self.subTest(code=code, choice=choice):
                     p = self.route(code, **choice)
@@ -107,6 +110,60 @@ class Timing(unittest.TestCase):
                     self.assertFalse(p.get("offer"))
                     self.assertNotIn(p["advice"], ("SHOP_SELECTED", "STAY_SELECTED"))
                     self.assertEqual(p["pause_min"], 0)
+
+    def margin(self, minutes, **choices):
+        # Le vol direct RX101 à B01 laisse 55 minutes nettes à 15 h.
+        now = datetime.fromisoformat("2030-06-17T15:00:00Z") + timedelta(minutes=55 - minutes)
+        with patch.dict(DEMO, clock=now.isoformat()):
+            return self.route(**choices)
+
+    def test_default_priority_and_discovery(self):
+        for left, timing, coffee, shop in (
+            (14, "TIGHT", False, False), (15, "NORMAL", False, False),
+            (29, "NORMAL", False, False), (30, "EARLY", False, False),
+            (32, "EARLY", False, False), (33, "EARLY", True, False),
+            (44, "EARLY", True, False), (45, "EARLY", True, True),
+            (119, "EARLY", True, True), (120, "EARLY", True, True),
+        ):
+            with self.subTest(margin=left):
+                direct = self.margin(left)
+                self.assertEqual(direct["timing"], timing)
+                self.assertEqual(direct["discovery"], left >= 120)
+                self.assertEqual(direct["advice"] == "PAUSE_OPTION", coffee)
+                self.assertEqual(bool(direct.get("offer")), shop)
+                self.assertEqual(self.margin(left, coffee=True)["pause_min"], 10 if coffee else 0)
+                self.assertEqual(self.margin(left, shop=True)["pause_min"], 10 if shop else 0)
+        self.assertFalse(self.margin(120, shop=True)["discovery"])
+        self.assertFalse(self.margin(150, busy=True)["discovery"])
+
+    def test_urgent_passengers_always_follow_the_direct_route(self):
+        for left in (-20, -1, 0, 9, 14):
+            direct = self.margin(left)
+            self.assertEqual(direct["timing"], "LATE" if left == -20 else "TIGHT")
+            self.assertEqual(direct["advice"], "TIGHT")
+            for activity in ("coffee", "shop", "stay"):
+                with self.subTest(margin=left, activity=activity):
+                    self.assertEqual(self.margin(left, **{activity: True}), direct)
+                    for key in ("can_wait", "offer", "coupon", "leave_by"):
+                        self.assertNotIn(key, direct)
+
+    def test_independent_config_and_post_visit_margin(self):
+        lab.configure(Settings(priority_minutes=20, shopping_minutes=30, coffee_minutes=50))
+        self.assertEqual(self.margin(19)["timing"], "TIGHT")
+        self.assertEqual(self.margin(20)["timing"], "NORMAL")
+        self.assertEqual(self.margin(30, shop=True)["margin_min"], 20)
+        self.assertEqual(self.margin(49, coffee=True)["pause_min"], 0)
+        self.assertEqual(self.margin(50, coffee=True)["margin_min"], 32)
+        lab.configure(Settings(priority_minutes=20, shopping_minutes=120, coffee_minutes=25))
+        self.assertEqual(self.margin(37, coffee=True)["pause_min"], 0)
+        self.assertEqual(self.margin(38, coffee=True)["margin_min"], 20)
+        self.assertFalse(self.margin(119, shop=True).get("offer"))
+        self.assertEqual(self.margin(120, shop=True)["pause_min"], 10)
+        for name, invalid in (("priority_minutes", (-1, 21)), ("coffee_minutes", (24, 91)),
+                              ("shopping_minutes", (29, 121))):
+            for value in (*invalid, True):
+                with self.subTest(name=name, value=value), self.assertRaises(ValidationError):
+                    Settings(**{name: value})
 
     def test_recheck_when_congestion_or_boarding_changes(self):
         self.assertEqual(self.route(shop=True)["advice"], "SHOP_SELECTED")

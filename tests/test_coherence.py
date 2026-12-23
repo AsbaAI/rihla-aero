@@ -93,7 +93,7 @@ class Coherence(unittest.TestCase):
             self.assertEqual(p["flight_id"], flight["id"])
             left = datetime.fromisoformat(flight["boarding_at"]) - arrival
             self.assertEqual(p["margin_min"], left.total_seconds() // 60 - 20)
-            self.assertEqual(p["advice"] == "TIGHT", p["margin_min"] <= 0)
+            self.assertEqual(p["advice"] == "TIGHT", p["margin_min"] < 15)
         else:
             self.assertNotIn("margin_min", p)
             self.assertEqual(p["advice"], "SERVICE")

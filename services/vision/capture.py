@@ -31,7 +31,7 @@ def configured_device(source):
     raise ValueError("Périphérique non configuré")
 
 
-def sample_stream(video, engine, publish, idle, active, stop, *, playback=False):
+def sample_stream(video, engine, publish, idle, active, stop, *, playback=False, mobility=None):
     """Lit à la cadence de la source et soumet seulement les images utiles."""
     if not video.isOpened():
         raise OSError("Source indisponible")
@@ -59,6 +59,15 @@ def sample_stream(video, engine, publish, idle, active, stop, *, playback=False)
         if not ok:
             raise OSError("Image indisponible")
         result = engine.process(frame, scan=False)
+        if mobility is not None and not playback and engine.role == "kiosk":
+            before = monotonic()
+            hint = mobility.observe(frame, result["present"], t)
+            after = monotonic()
+            # Un réseau trop lent ne doit pas ralentir toutes les mesures suivantes.
+            if after - before >= 1:
+                mobility = None
+            elif hint and after - start - t < 1:
+                result["comfort_hint"] = True
         del frame
         if stop.is_set():
             return
@@ -81,6 +90,7 @@ class Capture:
         self._state = "idle"
         self._model = engine.model
         self._frames = self._retries = 0
+        self._comfort_until = 0.0
 
     def status(self):
         with self._lock:
@@ -106,10 +116,21 @@ class Capture:
         if thread and thread is not current_thread():
             thread.join(timeout=2)
 
+    @property
+    def comfort_hint(self):
+        with self._lock:
+            return self._state == "running" and monotonic() < self._comfort_until
+
     def _send(self, result):
+        # Retirer le signal avant publication des compteurs. Il ne rejoint
+        # ni le tableau de supervision, ni les sessions, ni les historiques.
+        hint = result.pop("comfort_hint", False)
         with self._lock:
             if self._stop.is_set():
                 return
+            usable = (hint is True and self.engine.role == "kiosk" and
+                      self.source in ("usb", "rtsp") and result.get("present") is True)
+            self._comfort_until = monotonic() + 1 if usable else 0.0
             self._frames += 1
             self._model = result["model"]
             self._state = "running"
@@ -124,6 +145,8 @@ class Capture:
         env = {k: v for k, v in os.environ.items()
                if not k.startswith("RIHLA_") or k in
                {"RIHLA_USB_INDEX", "RIHLA_RTSP_URL", "RIHLA_YOLO_ONNX"}}
+        if self.engine.role == "kiosk" and os.getenv("RIHLA_MOBILITY_ONNX"):
+            env["RIHLA_MOBILITY_ONNX"] = os.environ["RIHLA_MOBILITY_ONNX"]
         if env.get("PYTHONPATH"):
             # Les chemins relatifs pointent vers le répertoire du processus appelant.
             env["PYTHONPATH"] = os.pathsep.join(

@@ -4,6 +4,8 @@ Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa
 
 **Ce laboratoire utilise un terminal fictif.** Les vols, portes, manœuvres et durées servent à la démonstration. Aucun service d’urgence ni système d’exploitation aéroportuaire réel n’est relié par défaut. Ne pas utiliser ces indications pour un déplacement sur site.
 
+[Essayer Rihla V2](docs/rihla-v2.md) · [Flèche de départ](docs/guidage-v2.md) · [Maillots et gestes](docs/gestes-et-maillots.md) · [Bons et caisse](docs/commerce.md)
+
 ## Essayer le nouvel accueil
 
 Lancer `python3.12 demarrer.py --demo` ou `py -3.12 demarrer.py --demo` sous Windows. Ouvrir [la borne B01](http://127.0.0.1:8765/). Dans le menu **…** en bas de l’écran, choisir **Simuler une arrivée** pour entendre Rihla et voir le salut. La touche d’agrandissement voisine ouvre le plein écran. Une source de présence configurée peut déclencher automatiquement le même accueil.

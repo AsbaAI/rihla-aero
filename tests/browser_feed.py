@@ -83,7 +83,7 @@ def exercise_feed(page):
                 )
                 if os.getenv("RIHLA_TEST_CLIPS") == "1":
                     expect(page.locator("#film video")).to_have_attribute(
-                        "src", "/v2/films/b01-b04-direct.mp4"
+                        "src", "/v2/films/b01-b04-direct.mp4", timeout=13000
                     )
                 expect(page.locator("#reply")).to_contain_text("porte a changé")
                 change(state="CANCELLED")

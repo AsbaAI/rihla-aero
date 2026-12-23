@@ -237,6 +237,35 @@ function initSettings() {
     }
   };
 }
+const kiosks = ["B01", "B02"];
+function previewJourney() {
+  $("gestures").disabled = !$("vision").checked;
+  $("gestureNote").textContent = $("gestures").disabled
+    ? "Activation suspendue. Autorisez l’analyse vidéo dans Paramètres."
+    : "Avec accord, un mouvement maintenu dans une zone valide le choix.";
+  $("offer_comfort").disabled = !$("comfort").checked;
+  $("couponNote").textContent = $("agent_commercial").checked
+    ? "Le bon de 10 % expire au plus tard à la fin de la marge disponible. Les bons sont réservés aux vols fictifs."
+    : "Bons et boutique suspendus. Activez les offres commerciales dans IA & agents.";
+  const tile = $("zellige");
+  const size = $("arrow_size");
+  $("journey").style.setProperty(
+    "--tile-opacity",
+    tile.validity.valid ? tile.valueAsNumber / 100 : 0,
+  );
+  $("journey").style.setProperty(
+    "--arrow-scale",
+    size.validity.valid ? size.valueAsNumber / 100 : 1,
+  );
+  const directions = ["Tout droit", "À gauche", "Demi-tour", "À droite"];
+  for (const kiosk of kiosks) {
+    const angle = Number($("orientation" + kiosk).value);
+    const icon = make("span", "↑");
+    icon.setAttribute("aria-hidden", "true");
+    icon.style.rotate = -angle + "deg";
+    $("preview" + kiosk).replaceChildren(icon, kiosk + " · " + directions[angle / 90]);
+  }
+}
 function loadSettings() {
   const c = data.settings,
     policy = data.llm;
@@ -246,6 +275,8 @@ function loadSettings() {
   editFixture(fixtures[0]);
   for (const k of flowZones) $("zone" + k).value = c.zone_labels[k];
   for (const k of services) $("agent_" + k).checked = c.agents[k];
+  for (const k of kiosks) $("orientation" + k).value = c.orientation[k];
+  previewJourney();
   $("llm_model").replaceChildren(
     new Option(
       policy.models.length ? "Par défaut · " + policy.models[0] : "Aucun modèle configuré",
@@ -301,6 +332,7 @@ function readSettings(cfg) {
   cfg.match = activeFixture;
   cfg.events = fixtures.filter((m) => m !== activeFixture);
   cfg.zone_labels = Object.fromEntries(flowZones.map((k) => [k, $("zone" + k).value.trim()]));
+  cfg.orientation = Object.fromEntries(kiosks.map((k) => [k, Number($("orientation" + k).value)]));
   cfg.agents = Object.fromEntries(services.map((k) => [k, $("agent_" + k).checked]));
   cfg.llm_model = $("llm_model").value || null;
   cfg.llm_calls_per_min = Number($("llm_calls_per_min").value) || null;

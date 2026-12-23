@@ -1,0 +1,145 @@
+#guide #routeQr {
+  border: 1px solid var(--line);
+  margin-inline-start: auto;
+  color: var(--primary);
+}
+.passCoupon {
+  position: relative;
+  margin-top: 0.6rem;
+  padding: 0.45rem;
+  background: #fff9ea;
+  color: #644715;
+  border: 1px solid #e8cb91;
+  border-radius: 1.1rem;
+}
+#guide .passCoupon .passZoom {
+  width: 100%;
+  text-align: start;
+  display: grid;
+  grid-template-columns: minmax(7rem, 36%) 1fr;
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0;
+  color: inherit;
+}
+.passZoom > span {
+  display: grid;
+  gap: 0.2rem;
+}
+.passZoom strong {
+  color: var(--primary);
+  font-size: 1.01rem;
+}
+.passZoom small {
+  font-size: 0.79rem;
+}
+#guide .passCoupon button.plain {
+  color: var(--primary);
+  min-height: 2rem;
+  width: 100%;
+  padding: 0.35rem;
+}
+.passQR {
+  text-align: center;
+  display: grid;
+  gap: 0.6rem;
+  justify-items: center;
+}
+.passZoom img,
+.passQR img {
+  aspect-ratio: 1;
+  width: 100%;
+  image-rendering: pixelated;
+  border-radius: 0.55rem;
+}
+.passQR img {
+  width: min(100%, 22rem, 52svh);
+}
+.couponCode {
+  font: 600 clamp(0.72rem, 2.7vw, 1.02rem) monospace;
+  overflow-wrap: anywhere;
+}
+.passQR p {
+  margin: 0;
+}
+@font-face {
+  font-family: Desk;
+  src: url("/fonts/manrope.woff2");
+}
+#couponDesk {
+  margin: 0;
+  padding: 5svh 3vw;
+  font:
+    550 1rem/1.5 Desk,
+    system-ui,
+    sans-serif;
+  background: #f5f5ee;
+  color: #133d31;
+}
+#couponDesk main {
+  max-width: 30rem;
+  margin: auto;
+  padding: clamp(1rem, 5vw, 2rem);
+  border-radius: 1.4rem;
+  background: white;
+  border: 1px solid #d4e4de;
+}
+#couponDesk h1 {
+  font-size: 1.6rem;
+  margin: 0.4rem 0;
+}
+#couponDesk small {
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #9d1540;
+}
+#couponDesk label {
+  display: block;
+  margin: 1rem 0;
+  font-weight: 740;
+}
+#couponDesk input,
+#couponDesk button {
+  font: inherit;
+  border-radius: 0.65rem;
+  padding: 0.8rem;
+  border: 1px solid #ccdeda;
+}
+#couponDesk input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0.5rem;
+}
+#couponDesk button {
+  cursor: pointer;
+  color: white;
+  background: #00664b;
+  border-color: transparent;
+  margin: 0.2rem 0.2rem 0.2rem 0;
+  font-weight: 740;
+}
+#couponDesk button[type="button"],
+#couponDesk #deskClear {
+  background: #ecf4f0;
+  color: #164339;
+}
+#couponDesk #deskRedeem {
+  background: #a32539;
+}
+#deskStatus {
+  font-weight: 750;
+}
+#deskVideo {
+  width: 100%;
+  max-height: 40svh;
+  border-radius: 0.6rem;
+}
+@media (max-width: 400px) {
+  #guide .passCoupon .passZoom {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .passZoom img {
+    max-width: 11rem;
+  }
+}

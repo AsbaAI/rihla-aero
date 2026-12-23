@@ -282,8 +282,12 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     intent, code = identify(norm, data, flight_code)
     if intent:
         return reply("flight", intent, code=code)
-    if has(norm, "bonjour|bonsoir|salut|hello|hi|welcome|salam|مرحبا|السلام|سلام|اهلا"):
+    # /ask teste les salutations avant de charger le programme. Une formule de
+    # politesse suivie d'une ville doit laisser la seconde passe traiter la ville.
+    if re.fullmatch(r"(?:bonjour|bonsoir|salut|hello|hi|welcome|salam|مرحبا|السلام|سلام|اهلا)"
+                    r"(?: rihla| there| 3likom| عليكم| بكم)?", norm):
         return reply("welcome", "welcome")
-    if has(norm, "merci|thank you|thanks|شكرا|بارك الله فيك|chokran"):
+    if re.fullmatch(r"(?:merci|thank you|thanks|شكرا|بارك الله فيك|chokran)"
+                    r"(?: beaucoup| very much| a lot| جزيلا)?", norm):
         return reply("welcome", "thanks")
     return reply("guardrails", "blocked")

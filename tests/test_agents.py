@@ -82,6 +82,10 @@ class DialogTests(unittest.TestCase):
             self.assertEqual(answer(text, "fr", data)["intent"], "ambiguous", text)
         for text in ("RX 115 pour Paris", "باريس RX١١٥"):
             self.assertEqual(answer(text, "fr", data)["flight_code"], "RX115", text)
+        for text in ("Bonjour Paris", "Hello Paris", "مرحبا باريس"):
+            probe = answer(text, "fr", dict(DEMO, flights=[]))
+            self.assertNotIn(probe["agent"], {"welcome", "assistance"})
+            self.assertEqual(answer(text, "fr", DEMO)["flight_code"], "RX102", text)
 
     def test_gate_numbers_do_not_select_a_flight(self):
         for text, target in (("Porte A03 s’il vous plaît", "gate.A03"),

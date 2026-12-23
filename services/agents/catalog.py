@@ -65,6 +65,12 @@ COPY = {
         "ما رقم الرحلة أو مدينة الوصول؟",
         "¿Cuál es tu número de vuelo o tu ciudad de destino?",
         "شنو هو رقم الرحلة ديالك ولا المدينة اللي غادي ليها؟"),
+    "boarding_only": (
+        "Je n’ai pas l’heure de décollage. Seuls les horaires d’embarquement sont disponibles.",
+        "Take-off times are unavailable. I only have boarding times.",
+        "لا تتوفر لديّ مواعيد الإقلاع. أستطيع فقط عرض مواعيد الصعود إلى الطائرة.",
+        "No dispongo de la hora de despegue. Solo tengo los horarios de embarque.",
+        "ما عنديش وقت الإقلاع. عندي غير الوقت ديال الطلوع للطيارة."),
     "next_flight": (
         "Le prochain embarquement confirmé est celui du vol {number} pour {city}, à {time}. Choisissez votre vol pour afficher le trajet.",
         "The next confirmed boarding is flight {number} to {city} at {time}. Select your flight for directions.",

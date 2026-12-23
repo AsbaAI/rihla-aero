@@ -99,10 +99,12 @@ def lost_child(text: str) -> bool:
     # « Je cherche les toilettes pour mon enfant » ne signale pas à lui
     # seul une disparition. Conserver toute autre alerte dans la demande.
     text = re.sub(
-        r"\b(?:cherche|looking for|كنقلب على) (?:(?:les?|la|un|une|the|a|salle de) )*"
+        r"\b(?:cherche|(?:re)?trouve (?:plus|pas)|looking for|cannot find|can t find|cant find|"
+        r"no encuentro|كنقلب على|ما لقيتش|لا اجد) "
+        r"(?:(?:les?|la|los|las|un|une|the|a|salle de|sala de) )*"
         r"(?:" + SERVICE_RULES["toilet"] + "|" + SERVICE_RULES["prayer"] + r")\b", " ", text
     )
-    child = ("ninos?|ninas?|hijos?|hijas?|madres?|padres?|enfants?|fils|fille|mon petit(?! cafe)|ma petite|bebe|parents?|maman|papa|child|children|kids?|boy|girl|"
+    child = ("ninos?|ninas?|hijos?|hijas?|madres?|padres?|enfants?|fils|fille|mon petit(?! cafe)|ma petite|bebe|parents?|mere|pere|maman|papa|child|children|kids?|boy|girl|"
              r"(?:my|our|their|his|her|the|missing) son|son is missing|daughter|toddler|baby|mother|father|mom|mum|dad|"
              r"طفل\w*|الطفل\w*|(?:ال)?اطفال(?:ي)?|ابني|ابنتي|بنتي|ولدي|بنيتي|والدي|والدتي|والديا|واليديا|(?:ال)?والدين|الدراري|"
              "امي|ابي|weldi|wldi|bnti|ولد|الولد|بنت")
@@ -114,7 +116,14 @@ def lost_child(text: str) -> bool:
         r"unaccompanied (?:child|children|minor)|(?:ninos?|ninas?) (?:esta |estan )?(?:sol[oa]s?|sin acompanante)|"
         r"(?:ال)?(?:طفل|طفلة|ولد|بنت|اطفال) (?:وحيد[ة]?|وحدها?|بمفردها?|بدون مرافق|بوحد(?:و|ها))"
     )
-    return has(text, unaccompanied) or (has(text, child) and has(text, lost))
+    looking_for_family = (
+        r"ou (?:est|sont|se trouvent?) (?:mon|ma|mes|notre|nos) (?:parents?|maman|papa|mere|pere|enfants?|fille|fils)|"
+        r"where (?:is|are) (?:my|our) (?:parents?|mom|mum|dad|mother|father|children|child|daughter|son)|"
+        r"donde (?:esta|estan) mis? (?:padres?|madre|hijos?|hijas?)|"
+        r"(?:اين|فين)(?: كاين(?:ة|ين)?)? (?:امي|ابي|والدي|والدتي|والديا|واليديا|بنتي|ولدي|ابني|ابنتي)"
+    )
+    return (has(text, unaccompanied) or has(text, looking_for_family)
+            or (has(text, child) and has(text, lost)))
 
 
 _calls = deque()
@@ -302,9 +311,9 @@ NEXT_FLIGHT = re.compile(
 # Les destinations absentes du programme et les dates non gérées ne doivent
 # jamais renvoyer par défaut le premier départ du tableau.
 NEXT_WORDS = FOLLOW_UP | frozenset((
-    "quels quelles sont quoi vers destination indiquez voudrais pouvez part partent prochainement "
+    "quels quelles sont quoi vers destination indiquez voudrais pouvez part partent prochainement dire dites pourriez decollage decolle decollent partiront "
     "liste voir montre te cherche trouver porte horaire donne peux horaires avez aeroport aimerais "
-    "leaving going bound find looking available list out see gate m "
+    "leaving going bound find looking available list out see gate m off takeoff despegue despega الاقلاع تقلع "
     "cuales son cuando hacia destino salen quisiera horarios siguiente puerta "
     "الساعة وقت اتجاه المتجهة متجهة نحو اريد معرفة مين لوجهة البوابة "
     "شنو اشنو شنوهي شنوهو اشمن فوقاش وقتاش امتى متي امتا غادي تكون يكون فاش ل لمدينة "
@@ -433,6 +442,8 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         result = reply("flight", wording, values=values)
         if wording == "boarding_tie":
             result["intent"] = "next_flight"
+        if has(norm, "decollage|decolle|decollent|take off|takeoff|despegue|despega|الاقلاع|تقلع"):
+            result["message"] = phrase("boarding_only", locale) + " " + result["message"]
         return {**result, "departures": departures}
 
     # Une demande de trajet sans marches seule reprend uniquement le trajet déjà validé.

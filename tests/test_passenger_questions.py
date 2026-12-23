@@ -39,6 +39,11 @@ class PassengerQuestions(unittest.TestCase):
             for question, kind in (
                 ("J’ai perdu mon enfant, toilettes et salle de prière", "lost_child"),
                 ("Enfant seul, quel est le prochain vol ?", "lost_child"),
+                ("Où sont mes parents ?", "lost_child"),
+                ("Je cherche ma mère", "lost_child"),
+                ("Where is my dad?", "lost_child"),
+                ("¿Dónde está mi madre?", "lost_child"),
+                ("فين كاينة امي؟", "lost_child"),
                 ("Je cherche ma fille aux toilettes", "lost_child"),
                 ("Prochain vol pour Paris, j’ai besoin d’un médecin", "medical"),
                 ("No encuentro a mis padres. Próximo vuelo a París", "lost_child"),
@@ -56,6 +61,10 @@ class PassengerQuestions(unittest.TestCase):
     def test_family_looking_for_a_service(self):
         for sentence, intent in (
             ("Je cherche les toilettes pour mon enfant", "toilet"),
+            ("Je ne trouve pas les toilettes pour mon fils", "toilet"),
+            ("I can’t find the prayer room for my child", "prayer"),
+            ("No encuentro los baños para mi hija", "toilet"),
+            ("Je ne trouve pas les toilettes et j’ai perdu ma fille", "lost_child"),
             ("I’m looking for the prayer room for my daughter", "prayer"),
             ("Mon fils a perdu son bagage", "baggage"),
             ("Je cherche les toilettes et je ne trouve plus mon enfant", "lost_child"),
@@ -71,6 +80,15 @@ class PassengerQuestions(unittest.TestCase):
         self.assertIsNone(reply["poi"])
 
     def test_only_verified_boardings_in_chronological_order(self):
+        for q in ("Vous pouvez me dire à quelle heure est le prochain vol ?",
+                  "Le prochain vol décolle à quelle heure ?"):
+            response = answer(q, "fr", DEMO)
+            self.assertIn("embarquement", response["message"])
+            if "décolle" in q:
+                self.assertIn("pas l’heure de décollage", response["message"])
+            else:
+                self.assertNotIn("décollage", response["message"])
+            self.assertEqual(response["departures"][0], "RX102")
         flights = DEMO["flights"]
         paris = flights[1]
         invalid = [{"state": state} for state in ("STALE", "CANCELLED", "UNKNOWN", "DELAYED")]

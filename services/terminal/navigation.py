@@ -29,9 +29,47 @@ EXTRA = [
 EXTRA.append(dict(id="checkin_cafe", origin="node.checkin", destination="poi.cafe",
                   minutes=4, turn="left", step_free=True))
 EDGES = {e["id"] for e in DEMO["edges"] + EXTRA}
+EARLY_MARGIN_MIN = 30
+ATLAS = dict(shop="Atlas", discount_percent=10, family=True, simulation=True,
+             stop="node.checkin", visit_min=10)
 
 
-def navigate(data, kiosk, flight_code, poi, busy, coffee, accessible, closed):
+def timing(p):
+    # La marge nette déduit déjà la réserve. Une marge négative seule ne
+    # signifie donc pas que le voyageur arrivera après l'embarquement.
+    if datetime.fromisoformat(p["arrival_at"]) >= datetime.fromisoformat(p["boarding_at"]):
+        return "LATE"
+    if p["margin_min"] <= 0:
+        return "TIGHT"
+    return "EARLY" if p["margin_min"] >= EARLY_MARGIN_MIN else "NORMAL"
+
+
+def advise(p, clock, busy, shop, stay, demo_offer):
+    p["timing"] = timing(p)
+    if p["timing"] != "EARLY" or busy or p["advice"] == "PAUSE_SELECTED":
+        return
+    now = datetime.fromisoformat(clock)
+    if stay:
+        p.update(advice="STAY_SELECTED", leave_by=instant(now + timedelta(minutes=p["margin_min"])))
+        return
+    # Atlas est aux formalités, sur le trajet. Aucun raccourci ni détour
+    # inventé si la zone n'est pas sur le parcours retenu.
+    visit = ATLAS["visit_min"]
+    if demo_offer and ATLAS["stop"] in p["node_ids"] and p["margin_min"] > visit:
+        p["offer"] = ATLAS.copy()
+    if shop and "offer" in p:
+        p["advice"] = "SHOP_SELECTED"
+        p["duration_min"] += visit
+        p["pause_min"] = visit
+        p["arrival_at"] = instant(now + timedelta(minutes=p["duration_min"]))
+        p["margin_min"] -= visit
+        p["timing"] = timing(p)
+    else:
+        p["can_wait"] = True
+
+
+def navigate(data, kiosk, flight_code, poi, busy, coffee, accessible, closed, *,
+             shop=False, stay=False, demo_offer=False):
     d = deepcopy(data)
     d["graph_version"] = "terminal-demo-v2"
     d["origin"] = ORIGINS[kiosk]
@@ -83,4 +121,6 @@ def navigate(data, kiosk, flight_code, poi, busy, coffee, accessible, closed):
                                "step_free": edge["step_free"]})
         p["accessible"] = accessible
         p["pause_min"] = d["pause_min"] if p["advice"] == "PAUSE_SELECTED" else 0
+        if flight_code:
+            advise(p, d["clock"], busy, shop, stay, demo_offer and not d.get("feed_as_of"))
     return result

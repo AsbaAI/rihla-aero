@@ -38,10 +38,16 @@ class Route(Session):
     poi: str | None = None
     busy: bool = False
     coffee: bool = False
+    shop: bool = False
+    stay: bool = False
     accessible: bool = False
 
     @model_validator(mode="after")
     def check_route(self):
+        if sum((self.coffee, self.shop, self.stay)) > 1:
+            raise ValueError("Choisir une seule activité")
+        if (self.shop or self.stay) and not self.flight_code:
+            raise ValueError("Un vol est nécessaire pour calculer le temps disponible")
         if self.flight_id is not None and not self.flight_code:
             raise ValueError("Identifiant sans numéro de vol")
         if bool(self.flight_code) == bool(self.poi) or (

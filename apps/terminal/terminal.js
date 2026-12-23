@@ -39,7 +39,6 @@ let state = null,
   turn = 0;
 let choice,
   plan,
-  coffee = false,
   detour = false,
   accessible = false;
 let timeout,
@@ -62,7 +61,12 @@ const robot = scene($("stage"));
 let voiceAccepted = false,
   soundSuppressed = false;
 let welcomeTimeout, scanTimeout, listenTimeout, playback, utterance;
-const fixedLines = new Set(["greet", "scan"]);
+const fixedLines = {
+  greet: languages,
+  scan: languages,
+  early: ["fr", "en"],
+  tight: ["fr", "en"],
+};
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 function element(tag, text, style) {
@@ -88,12 +92,12 @@ function cancelVoice() {
   window.speechSynthesis?.cancel();
   robot.speak(false);
 }
-function say(text, line) {
+function say(text, line, directions = "") {
   cancelVoice();
   if (!audio || !state?.voice || !text || listening) return;
-  function synthesize() {
+  function synthesize(message = text) {
     if (!window.speechSynthesis) return;
-    const item = new SpeechSynthesisUtterance(text);
+    const item = new SpeechSynthesisUtterance(message);
     utterance = item;
     item.lang = locale();
     item.onstart = () => {
@@ -107,7 +111,7 @@ function say(text, line) {
     speechSynthesis.speak(item);
   }
   const key = line + "-" + lang;
-  if (!fixedLines.has(line)) return synthesize();
+  if (!fixedLines[line]?.includes(lang)) return synthesize();
   const sound = new Audio("/voice/" + key + ".mp3");
   playback = sound;
   sound.onplaying = () => {
@@ -117,6 +121,7 @@ function say(text, line) {
     if (playback === sound) {
       playback = null;
       robot.speak(false);
+      if (directions) synthesize(directions);
     }
   };
   sound.onerror = () => {
@@ -236,6 +241,7 @@ function clearPlan() {
   stopTour = null;
   plan = null;
   $("guide").hidden = true;
+  $("move").hidden = true;
   $("home").hidden = false;
   for (const id of ["tour", "map", "steps", "stats", "code", "destination", "advice", "firstStep"])
     $(id).replaceChildren();
@@ -258,7 +264,7 @@ function reset() {
   sid = "";
   creating = null;
   choice = null;
-  accessible = detour = coffee = voiceAccepted = soundSuppressed = false;
+  accessible = detour = voiceAccepted = soundSuppressed = false;
   robot.act("idle");
   setAudio(false);
   $("tools").hidePopover?.();
@@ -392,7 +398,7 @@ async function update() {
         next.source !== prev.source ||
         JSON.stringify(next.flights) !== JSON.stringify(prev.flights));
     renderStatus();
-    if (plan && changed) navigate(choice, coffee, true);
+    if (plan && changed) navigate(choice, selection(), true);
   } catch {
     if (state) {
       state = null;
@@ -451,6 +457,52 @@ async function view(mode) {
     }
   }
 }
+function selection(p = plan) {
+  return { PAUSE_SELECTED: "coffee", SHOP_SELECTED: "shop", STAY_SELECTED: "stay" }[p?.advice];
+}
+
+function recommendation(p) {
+  if (p.timing === "LATE") return t("LATE");
+  if (p.can_wait) return t(p.advice === "PAUSE_OPTION" ? "EARLY" : "earlyWait");
+  if (p.leave_by) return t("STAY_SELECTED").replace("{time}", time(p.leave_by));
+  return t(p.advice);
+}
+
+function speakGuide() {
+  const p = plan;
+  const invite = p.offer && !selection() ? " " + t("invite") : "";
+  const message = recommendation(p) + invite;
+  const directions = [
+    $("destination").textContent,
+    mins(p.duration_min),
+    $("firstStep").textContent,
+  ].join(". ");
+  // Les annonces enregistrées sont réservées aux scénarios qu'elles décrivent.
+  const line =
+    p.timing === "TIGHT" ? "tight" : invite && p.advice === "PAUSE_OPTION" ? "early" : null;
+  say(message + " " + directions, line, directions);
+}
+
+function renderOptions(p) {
+  const selected = selection();
+  const warning = p.timing === "TIGHT" || p.timing === "LATE";
+  const advice = $("advice");
+  advice.dataset.timing = p.timing || "";
+  show("advice", recommendation(p), warning);
+  if (p.reserve_min) {
+    advice.append(element("small", t("reserve") + " · " + mins(p.reserve_min)));
+  }
+  $("coffee").hidden = !["PAUSE_OPTION", "PAUSE_SELECTED"].includes(p.advice);
+  $("coffee").querySelector("span").textContent = t(
+    selected === "coffee" ? "removeCoffee" : "addCoffee",
+  );
+  $("stay").hidden = !p.can_wait && selected !== "stay";
+  $("stay").querySelector("span").textContent = t(selected === "stay" ? "changeMind" : "stay");
+  $("shop").hidden = !p.offer;
+  $("discount").textContent = p.offer ? "−" + p.offer.discount_percent + " %" : "";
+  $("shopAction").textContent = t(selected === "shop" ? "removeShop" : "visitShop");
+}
+
 function renderGuide(preferred) {
   const p = plan,
     f = byCode(choice.flight_code);
@@ -464,7 +516,7 @@ function renderGuide(preferred) {
       : service(p.gate_id);
   const fields = [
     ["duration", mins(p.duration_min)],
-    ["arrival", time(p.arrival_at)],
+    [p.leave_by ? "arrivalNow" : "arrival", time(p.arrival_at)],
   ];
   if (f)
     fields.push(
@@ -482,37 +534,45 @@ function renderGuide(preferred) {
       return line;
     }),
   );
-  show(
-    "advice",
-    t(p.advice) + (f ? " " + t("reserve") + " · " + mins(p.reserve_min) : ""),
-    p.advice === "TIGHT",
-  );
+  renderOptions(p);
   $("move").hidden = kiosk === "B02" || (!f && (!choice.poi || choice.poi === "node.checkin"));
-  $("coffee").hidden = !["PAUSE_OPTION", "PAUSE_SELECTED"].includes(p.advice);
-  $("coffee").querySelector("span").textContent = t(coffee ? "removeCoffee" : "addCoffee");
-  renderMap($("map"), p, station, kiosk);
-  $("steps").replaceChildren(
-    ...p.steps.map((s) =>
-      element("li", t(s.turn) + " · " + station(s.to) + " · " + mins(s.minutes)),
-    ),
+  const shop = selection() === "shop" && p.offer?.stop;
+  const stop = shop || (selection() === "coffee" && "poi.cafe");
+  const stopLabel = shop ? t("shopStop") : t("poi.cafe");
+  const atShop = shop && p.node_ids[0] === shop;
+  renderMap(
+    $("map"),
+    p,
+    (node) => (node === shop ? stopLabel : station(node)),
+    atShop ? kiosk + " · " + p.offer.shop : kiosk,
   );
+  const steps = [];
+  for (const s of p.steps) {
+    if (s.from === stop) steps.push(element("li", stopLabel + " · " + mins(p.pause_min), "pause"));
+    steps.push(element("li", t(s.turn) + " · " + station(s.to) + " · " + mins(s.minutes)));
+  }
+  $("steps").replaceChildren(...steps);
   const first = p.steps[0];
   $("firstTurn").dataset.turn = first.turn;
-  $("firstStep").textContent =
-    t(first.turn) + " · " + station(first.to) + " · " + mins(first.minutes);
+  $("firstStep").textContent = atShop
+    ? steps[0].textContent
+    : t(first.turn) + " · " + station(first.to) + " · " + mins(first.minutes);
+  $("firstTurn").querySelector("i").hidden = !!atShop;
   $("mobility").hidden = !accessible;
   $("filmTab").hidden = !p.video;
   $("seconds").textContent = p.video ? p.video.duration_s + " s" : "";
   view(
     preferred ||
+      (shop && "map") ||
       (p.video && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "film" : "map"),
   );
 }
-async function navigate(target, pause = false, automatic = false) {
+async function navigate(target, activity, automatic = false) {
   const ticket = ++turn;
   stopSpeech();
   robot.act("idle");
   const priorGate = automatic && plan?.gate_id;
+  const priorTiming = automatic && plan?.timing;
   const priorVideo = automatic && plan?.video?.url;
   const priorView = currentView;
   const started = performance.now();
@@ -531,7 +591,9 @@ async function navigate(target, pause = false, automatic = false) {
     const data = await request("route", {
       ...target,
       busy: detour || state.busy,
-      coffee: pause,
+      coffee: activity === "coffee",
+      shop: activity === "shop",
+      stay: activity === "stay",
       accessible,
     });
     if (ticket !== turn) return;
@@ -567,24 +629,31 @@ async function navigate(target, pause = false, automatic = false) {
     }
     plan = p;
     choice = target;
-    coffee = p.advice === "PAUSE_SELECTED";
     // À trajet inchangé, ne pas relancer la vidéo à chaque actualisation périodique.
     const samePath = automatic && priorGate === p.gate_id && priorVideo === p.video?.url;
     renderGuide(samePath ? (priorView === "film" ? "map" : priorView) : undefined);
-    if (priorGate && priorGate !== p.gate_id) respond(t("gateChanged"));
+    const gateChanged = priorGate && priorGate !== p.gate_id;
+    const urgent = p.timing === "TIGHT" || p.timing === "LATE";
+    const withdrawn = activity && activity !== selection();
+    if (gateChanged) show("reply", t("gateChanged"));
+    else if (withdrawn) show("reply", t("skipBreak"));
     if (!automatic) {
       $("destination").focus({ preventScroll: true });
       window.scrollTo(0, 0);
+      speakGuide();
+    } else if (gateChanged) {
       say(
         [
+          t("gateChanged"),
           $("destination").textContent,
-          mins(p.duration_min),
-          t(p.advice),
-          $("steps").firstChild.textContent,
+          recommendation(p),
+          $("firstStep").textContent,
         ].join(". "),
       );
+    } else if (withdrawn || (urgent && priorTiming !== p.timing)) {
+      speakGuide();
     }
-    refresh = setTimeout(() => navigate(choice, coffee, true), refreshIn);
+    refresh = setTimeout(() => navigate(choice, selection(), true), refreshIn);
   } catch (e) {
     if (ticket !== turn) return;
     clearPlan();
@@ -637,23 +706,29 @@ async function ask(text) {
       show("reply");
       return inviteScan();
     }
-    if (answer.intent === "step_free" && plan) return navigate(choice, coffee);
+    if (answer.intent === "leisure_choice" && plan?.advice === "TIGHT") {
+      show("reply");
+      speakGuide();
+      return;
+    }
+    if (answer.intent === "step_free" && plan) return navigate(choice, selection());
     if (answer.assist) {
       clearPlan();
       assist(answer.assist, answer.message);
       return;
     }
     if (answer.flight_code || answer.poi) {
+      const activity = ["coffee", "shop", "stay"].find((option) => answer[option]);
+      const keepStop = answer.intent === "timing" && choice?.flight_code === answer.flight_code;
       const pending = navigate(
         answer.poi ? { poi: answer.poi } : { flight_code: answer.flight_code },
-        !!answer.coffee,
+        keepStop ? selection() : activity,
       );
       const current = turn;
       await pending;
       if (turn !== current || !plan) return;
-      if (answer.intent === "coffee_flight") {
-        show("reply", coffee ? t("PAUSE_SELECTED") : t("skipBreak"));
-      } else show("reply", answer.message);
+      if (!activity && !["identified", "timing"].includes(answer.intent))
+        show("reply", answer.message);
     } else {
       if (answer.agent === "flight" || answer.intent === "already_here") {
         clearPlan();
@@ -756,12 +831,7 @@ $("sound").onclick = () => {
   soundSuppressed = audio;
   setAudio(!audio);
   if (!audio) return;
-  if (plan)
-    say(
-      [$("destination").textContent, $("firstStep").textContent, $("advice").textContent].join(
-        ". ",
-      ),
-    );
+  if (plan) speakGuide();
   else if ($("reply").textContent) say($("reply").textContent);
   else {
     robot.act("wave");
@@ -793,7 +863,7 @@ $("access").onclick = () => {
       document.documentElement.classList.toggle("large", options.large.checked);
       $("access").setAttribute("aria-pressed", accessible || options.large.checked);
       if (state) renderStatus();
-      if (plan) navigate(choice, coffee);
+      if (plan) navigate(choice, selection());
     },
     "major",
   );
@@ -1182,7 +1252,9 @@ $("back").onclick = () => {
   reset();
   translate(previous);
 };
-$("coffee").onclick = () => navigate(choice, !coffee);
+for (const activity of ["coffee", "shop", "stay"]) {
+  $(activity).onclick = () => navigate(choice, selection() === activity ? undefined : activity);
+}
 $("planTab").onclick = () => view("map");
 $("tourTab").onclick = () => view("tour");
 $("filmTab").onclick = () => view("film");

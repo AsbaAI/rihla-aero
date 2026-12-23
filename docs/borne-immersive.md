@@ -11,11 +11,23 @@ Ce prototype fonctionne avec le terminal, les billets et les vols fictifs du dé
 5. Tester « RX101 sans escaliers », puis « Puis-je prendre un café avant l’embarquement ? ». La contrainte sans marches reste active jusqu’à sa désactivation manuelle ou à la fin de la session. La pause dépend de la marge du vol. Sur RX102 à B01, le trajet direct vers A01 reste affiché. La porte et la première instruction priment sur la vidéo. Le mode de réduction des animations ouvre le plan.
 6. **Accueil** clôt la session et revient au choix de destination dans la langue actuelle. **Terminer** réinitialise également la langue. Vérifier que « Où est ma porte ? » ne redonne plus le vol précédent.
 
+## Temps disponible et choix du passager
+
+La borne soustrait le temps de trajet et 20 minutes de réserve à la durée avant l’embarquement. Ces seuils de démonstration restent à valider avec l’exploitant. L’horloge fictive de B01 reste fixée à 15 h.
+
+- **Séoul RX101** laisse 55 minutes de marge nette. Dès 30 minutes de marge, Rihla indique que le passager est très en avance et lui propose d’attendre si le passage n’est pas encombré. « Je préfère attendre ici » affiche le départ conseillé au plus tard à 15 h 55. Aucun rappel différé n’est programmé.
+- **Un petit café** ajoute le trajet par le café et dix minutes sur place, uniquement si le moteur de trajet le permet. L’arrivée passe à 15 h 48.
+- **Visiter la boutique Atlas** ajoute dix minutes aux formalités, sur le chemin de la porte. Rihla affiche le plan et l’arrivée estimée à 15 h 40. L’offre de 10 % pour toute la famille est fictive et réservée à la simulation locale. Elle ne délivre aucun bon utilisable en magasin. Elle disparaît avec une source FIDS externe.
+- **Dakar RX103** laisse neuf minutes de marge nette. Le trajet vers B04 s’affiche directement.
+- **Paris RX102** donne une arrivée à 15 h 29 pour un embarquement à 15 h 36. Rihla signale le risque de retard. Si l’arrivée estimée atteint ou dépasse l’heure d’embarquement, elle signale le retard et recommande de prévenir un agent. Les deux alertes excluent les pauses. Un départ passé ou incertain reste soumis au refus de guidage.
+
+La voix, le clavier et les boutons passent par le même calcul de trajet. Chaque actualisation revérifie le choix, les fermetures, le vol et l’accessibilité. « Suis-je en retard ? » conserve la pause déjà choisie pendant cette vérification. La reprise à B02 recalcule le trajet depuis cette borne sans reconduire la pause.
+
 ## Rendu et voix
 
 Le personnage est assemblé dans `apps/terminal/avatar3d.js` à partir de volumes, de matériaux et d’articulations Three.js. L’écran utilise un fond ivoire, des accents rouge, vert et or et des motifs géométriques. Les fontes Manrope, Fraunces et Noto Kufi Arabic sont livrées avec leurs licences. Le [module Three.js](../apps/terminal/vendor/README.md) est local. Un écran sans WebGL 2 conserve les actions, l’illustration SVG et les consignes textuelles. La bouche bouge durant les annonces, sans synchronisation phonème par phonème.
 
-Les six fichiers de `apps/terminal/voice/` sont des annonces synthétiques originales de salut et de scan. Vérifier la diction arabe avec des locuteurs avant un pilote, en particulier « مساعدتك » et « هنا ». Pour l’accueil sans clic, vérifier les autorisations de lecture automatique avec l’administrateur du navigateur. Certains postes interdisent le son avant la première interaction. Les sous-titres et les boutons restent disponibles.
+Les fichiers de `apps/terminal/voice/` comprennent les six annonces de salut et de scan en français, anglais et arabe. Quatre annonces supplémentaires couvrent l’invitation complète et le risque de retard en français et en anglais. Ces deux messages en arabe utilisent la synthèse du navigateur si une voix adaptée est disponible. Vérifier la diction arabe avec des locuteurs avant un pilote, en particulier « مساعدتك » et « هنا ». Pour l’accueil sans clic, vérifier les autorisations de lecture automatique avec l’administrateur du navigateur. Certains postes interdisent le son avant la première interaction. Les sous-titres et les boutons restent disponibles.
 
 Les réponses dynamiques utilisent la synthèse du navigateur. Le micro demande un accord initial par session, écoute une seule phrase et s’arrête au plus tard au bout de 14 secondes. Après accord, la confirmation d’un vol peut aussi se faire via **Répondre à voix haute**, puis « oui » ou « non ». La reconnaissance vocale Web Speech peut envoyer le son au fournisseur du navigateur. Désactiver la voix depuis la console si cette configuration ne convient pas. La borne n’enregistre pas les conversations dans une base.
 

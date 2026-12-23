@@ -49,9 +49,10 @@ def exercise_immersive(page):
         assert page.evaluate("window.prompts") == ["/voice/greet-fr.mp3"]
         page.locator('[data-flight="RX101"]').click()
         expect(page.locator("#destination")).to_contain_text("A03")
+        expect(page.locator("body")).to_have_attribute("data-last-prompt", "/voice/early-fr.mp3")
         expect(page.locator("#end")).to_be_hidden(timeout=13000)
         expect(page.locator("#guide")).to_be_hidden()
-        assert page.evaluate("window.prompts") == ["/voice/greet-fr.mp3"]
+        assert page.evaluate("window.prompts") == ["/voice/greet-fr.mp3", "/voice/early-fr.mp3"]
     finally:
         assert page.request.post(source, headers=auth, data={**params, "source": "off"}).ok
 
@@ -79,6 +80,10 @@ def exercise_immersive(page):
     page.locator("#content button").last.click()
     speak("oui")
     expect(page.locator("#destination")).to_have_text("Porte A01")
+    expect(page.locator("body")).to_have_attribute("data-last-prompt", "/voice/tight-fr.mp3")
+    expect(page.locator("#advice")).to_contain_text("risquez d’être en retard")
+    for option in ("coffee", "stay", "shop"):
+        expect(page.locator("#" + option)).to_be_hidden()
     ask("Puis-je prendre un café avant l’embarquement ?")
     expect(page.locator("#reply")).to_be_visible()
     expect(page.locator("#destination")).to_have_text("Porte A01")
@@ -93,6 +98,16 @@ def exercise_immersive(page):
     expect(page.locator("#map svg")).to_be_visible()
     expect(page.locator("#film video")).to_have_count(0)
     expect(page.locator("#end")).to_be_in_viewport()
+    page.locator("#mic").click()
+    page.locator("#content .major").click()
+    speak("Je veux visiter la boutique Atlas")
+    expect(page.locator("#steps .pause")).to_contain_text("Boutique Atlas")
+    expect(page.locator("#mobility")).to_be_visible()
+    expect(page.locator("#stats dd").last).to_have_text("+39 min")
+    page.locator("#mic").click()
+    speak("Je préfère attendre ici")
+    expect(page.locator("#advice")).to_contain_text("15:49")
+    expect(page.locator("#shop")).to_be_hidden()
     page.locator("#end").click()
     for language in ["en", "ar"]:
         page.locator(f'[data-lang="{language}"]').click()
@@ -102,6 +117,12 @@ def exercise_immersive(page):
         page.locator("#scan").click()
         expect(page.locator("body")).to_have_attribute("data-last-prompt", f"/voice/scan-{language}.mp3")
         page.locator("#close").click()
+        page.locator('[data-flight="RX101"]').click()
+        expect(page.locator("#shop")).to_contain_text("family" if language == "en" else "العائلة")
+        if language == "en":
+            expect(page.locator("body")).to_have_attribute("data-last-prompt", "/voice/early-en.mp3")
+        else:
+            assert "/voice/early-ar.mp3" not in page.evaluate("window.prompts")
         page.locator("#end").click()
     assert not errors, errors
     print("RIHLA • Présence, avatar, audio, scan USB simulé, confirmation et guidage vérifiés.")

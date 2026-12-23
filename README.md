@@ -10,6 +10,8 @@ Lancer `python3.12 demarrer.py --demo` ou `py -3.12 demarrer.py --demo` sous Win
 
 Demander « Je veux scanner mon billet » ou saisir « RX101 sans escaliers ». Le lecteur demande confirmation du vol avant le guidage. [Configuration de la borne immersive, lecteur USB et recette](docs/borne-immersive.md).
 
+Pour essayer les [scénarios d’avance et de retard](docs/borne-immersive.md#temps-disponible-et-choix-du-passager), choisir **RX101** et dire « Un petit café », « Je préfère attendre ici » ou « Visiter la boutique Atlas ». La remise familiale de 10 % est simulée. Choisir **RX102** pour entendre l’alerte et voir le trajet direct.
+
 ## Démo avec OpenCV et YOLO11n
 
 Avec Python 3.12, lancer `py -3.12 demarrer.py --demo --yolo --accueil` sous Windows ou `python3.12 demarrer.py --demo --yolo --accueil` sous macOS et Linux. Le premier lancement récupère les dépendances et les deux modèles. Retirer `--yolo` pour utiliser la détection de mouvement. La démo utilise les vols fictifs et ne se connecte à aucun système aéroportuaire.

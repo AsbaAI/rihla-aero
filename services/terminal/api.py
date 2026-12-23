@@ -194,6 +194,9 @@ def route(req: Route):
                 req.coffee,
                 req.accessible,
                 lab.settings.closed,
+                shop=req.shop,
+                stay=req.stay,
+                demo_offer=source == "simulation",
             )
             if req.flight_code and result["decision"] == "GUIDE":
                 # Un numéro peut être réutilisé pour un départ ultérieur. Une

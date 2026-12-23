@@ -26,9 +26,9 @@ def has(text: str, pattern: str) -> bool:
 def detect(text: str, default: str) -> str:
     if re.search("[ء-ي]", text) or has(text, "fin kayn|fin kayna|kifach|bghit|chhal|wach|3afak|salam 3likom|bla droj|bla drouj"):
         return "ar"
-    if has(text, "where|what|when|is my|how|flight|flights|gate|emergency|missing|lost|delayed|would|could|can i|hello|hi|please|my|thanks|thank|i need|the|boarding|help|doctor|wheelchair|departure|check in|on time|stairs|step free|scan ticket"):
+    if has(text, "where|what|when|is my|how|flight|flights|gate|emergency|missing|lost|delayed|would|could|can i|hello|hi|please|my|thanks|thank|i need|the|boarding|help|doctor|wheelchair|departure|check in|on time|stairs|step free|scan ticket|coffee|wait here|stay here|family|atlas shop|am i|early|late"):
         return "en"
-    if has(text, "bonjour|bonsoir|salut|merci|ou est|ou sont|comment|mon|ma|je|svp|quel|quelle|vol|porte|embarquement|mes|urgence|secours|perdu|aidez moi|combien|retard|escalier[s]?|sans marches?|billet"):
+    if has(text, "bonjour|bonsoir|salut|merci|ou est|ou sont|comment|mon|ma|je|svp|quel|quelle|vol|porte|embarquement|mes|urgence|secours|perdu|aidez moi|combien|retard|escalier[s]?|sans marches?|billet|petit cafe|le cafe|la boutique|le shop|en famille|rester ici|attendre ici"):
         return "fr"
     return default if default in LANGUAGES else "fr"
 
@@ -154,21 +154,43 @@ FOLLOW_UP = frozenset((
     "اين فين كاين كاينة كاينين في هي هو ما متى كم هل من فضلك عفاك واش ديال عندي شحال لي الوقت "
     "رقم موعد بقي الى على كاينه تاخيرات كيف اصل لرحلتي"
 ).split())
-COFFEE_FOLLOW_UP = FOLLOW_UP | frozenset((
-    "ai assez le du une petite pause cafe prendre boire manger ajouter veux souhaiterais souhaite "
-    "coffee grab stop break add drink eat some for get want like cup "
-    "قهوة القهوة استراحة للمقهى المقهى بغيت ناخد نشرب نقدر يمكنني عندي وقت قبل الصعود"
+LEISURE_FOLLOW_UP = FOLLOW_UP | frozenset((
+    "oui non volontiers bien sur assez petit petite pause cafe prendre prendrai prendrais boire manger ajouter "
+    "voudrais souhaiterais souhaite prefere aimerais cherche rester ici attendre attends plutot peux beaucoup "
+    "visiter visite passer par boutique boutiques magasin shop shopping atlas profiter reduction "
+    "offre remise famille familiale dix pour cent avec faire achats toute "
+    "yes no thank sure coffee grab stop break add drink eat some want like cup little small quick "
+    "visit shops store family discount offer ten percent off enjoy use here wait stay prefer ll rather with whole "
+    "نعم لا شكرا لك جزيلا قهوة القهوة صغيرة استراحة المقهى بغيت ناخد اشرب نشرب شرب نقدر يمكنني وقت قبل "
+    "اريد اود ان افضل الذهاب زيارة ازور متجر المتجر محل المحل اطلس التسوق اتسوق استفيد الاستفادة الحصول خصم الخصم "
+    "عايلي العايلة العايلات العايلي الاسرة مع عايلتي لعايلتي اسرتي لاسرتي بنسبة عشرة المية الماية "
+    "البقاء ابقى سابقى الانتظار انتظر سانتظر هنا "
+    "نبقى نبقا نتسنى غادي نمشي نشوف"
 ).split())
+SHOP = r"boutiques?|magasin|shops?|shopping|store|(?:ال)?(?:متجر|محل|تسوق)|اتسوق"
+FAMILY = r"famille|familiale|family|عايلي|العايلي|العايلة|العايلات|الاسرة|ل?عايلتي|ل?اسرتي"
+STAY = (r"(?:reste|rester|attends|attendre) ici|(?:wait|stay) here|"
+        r"(?:البقاء|ابقى|سابقى|الانتظار|انتظر|سانتظر|نبقى|نبقا|نتسنى) هنا")
+DECLINE = r"non merci|no thanks|no thank you|لا شكرا(?: لك| جزيلا)?"
+MY_TIMING = re.compile(
+    r"\b(?:(?:je suis|suis je) (?:tres |trop )?en (?:avance|retard)|"
+    r"(?:am i|i am|i m) (?:very |too |running )?(?:early|late|on time)|"
+    r"(?:هل |واش )?انا (?:مبكر|متاخر|متاخره|متاخرة|بكري)(?: جدا)?)\b"
+)
 
 
-def contextual_question(text: str, coffee: bool = False) -> bool:
+def contextual_question(text: str, leisure: bool = False) -> bool:
     """N'autoriser la reprise implicite que pour une question générique reconnue."""
     remainder = re.sub(r"\b(?:" + STATUS + "|" + FLIGHT + r")\b", " ", text)
-    words = COFFEE_FOLLOW_UP if coffee else FOLLOW_UP
+    # La remise familiale peut être dictée en chiffres. Un numéro de vol
+    # incomplet (« vol 10 ») ne doit jamais reprendre le départ précédent.
+    if leisure and has(text, FAMILY) and not has(text, r"(?:" + FLIGHT + r") 10"):
+        remainder = re.sub(r"\b10\b", " ", remainder)
+    words = LEISURE_FOLLOW_UP if leisure else FOLLOW_UP
     return words.issuperset(remainder.split())
 
 
-def identify(text: str, data: dict, selected: str | None, *, coffee: bool = False):
+def identify(text: str, data: dict, selected: str | None, *, leisure: bool = False):
     """Retourne une intention et, uniquement après identification non ambiguë, un code."""
     codes = {f["code"] for f in data["flights"]}
     # Une référence explicite, même absente du programme, prime sur le contexte.
@@ -179,7 +201,7 @@ def identify(text: str, data: dict, selected: str | None, *, coffee: bool = Fals
         refs = {ref for ref in refs if ref in codes or not re.fullmatch(r"[A-Z]\d{2}", ref)}
     spaced = re.findall(r"\b([A-Z]{2,3}|[0-9][A-Z]|[A-Z][0-9]) (\d{1,4})\b", upper)
     refs.update(a + b for a, b in spaced if a + b in codes or a not in {
-        "LE", "LA", "DE", "DU", "EN", "IL", "LES", "VOL", "IN", "ON", "AT", "FOR", "THE"})
+        "LE", "LA", "DE", "DU", "DES", "EN", "IL", "LES", "VOL", "IN", "ON", "AT", "FOR", "THE"})
     aliases = {"seoul": ("سيول",), "paris": ("باريس",), "dakar": ("داكار", "دكار")}
     cities = {}
     for flight in data["flights"]:
@@ -193,14 +215,14 @@ def identify(text: str, data: dict, selected: str | None, *, coffee: bool = Fals
     status = has(text, STATUS)
     if not explicit and has(text, "gate|porte|بوابة|البوابة") and re.search(r"\b[A-Z] ?\d{1,2}\b", upper):
         return "flight", None
-    if not explicit and not (status or has(text, FLIGHT) or (coffee and selected)):
+    if not explicit and not (status or has(text, FLIGHT) or (leisure and selected)):
         return None, None
     if not data["flights"]:
         return "unavailable", None
     if len(explicit) > 1 or len(cities) > 1 or (refs and cities and refs.isdisjoint(matching_codes)):
         return "ambiguous", None
     # Une nouvelle destination inconnue ne doit pas réutiliser le vol précédent.
-    if not explicit and not contextual_question(text, coffee):
+    if not explicit and not contextual_question(text, leisure):
         if has(text, "pour|vers|vol de|flight to|ticket to|gate to|fly to|destination|الى|لوجهة"):
             return "unknown", None
         return "flight", None
@@ -308,21 +330,40 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
             if rule == "baggage" and checkin and checkin.start() <= match.start() < checkin.end():
                 continue
             services.append((match.start(), rule))
+
+    # Une préférence de pause ne fixe ni le temps disponible ni une offre.
+    # La décision revient au calculateur de trajet après validation du départ.
+    coffee = len(services) == 1 and services[0][1] == "coffee"
+    if not services or coffee:
+        if not flight_code and not data.get("lost_flight") and re.fullmatch(DECLINE, norm):
+            return reply("welcome", "thanks")
+        family_offer = has(norm, FAMILY) and has(
+            norm, "10|dix|ten|عشرة|remise|reduction|offre|discount|offer|(?:ال)?خصم"
+        )
+        shop = family_offer or has(norm.replace("coffee shop", "coffee"), SHOP)
+        decline = has(norm, DECLINE)
+        stay = has(norm, STAY) or decline
+        if coffee or shop or stay:
+            intent, code = identify(norm, data, flight_code, leisure=True)
+            if intent and not code:
+                return reply("flight", intent)
+            if not code and data.get("lost_flight"):
+                return reply("flight", "unavailable")
+            negated = not decline and has(norm, "pas|non|no|not|don t|لا")
+            if not code and (shop or stay or negated):
+                return reply("flight", "flight")
+            if code:
+                if negated or sum((coffee, shop, stay)) > 1:
+                    return reply("poi", "leisure_choice")
+                choice = "coffee" if coffee else "shop" if shop else "stay"
+                return {**reply("flight", choice + "_flight", code=code), choice: True}
+
     if services:
         label, count, model = classify([key for _, key in sorted(services)], llm)
         if label == "baggage" and has(
             norm, "recuperer|retrait|livraison|claim|collect|pick up|استلام|استلم|ناخد"
         ) and not has(norm, "perdu[s]?|egare[s]?|manquant[s]?|missing|lost|ضاع|ضاعت|مفقود"):
             return reply("baggage", "baggage_claim")
-        if label == "coffee" and len(services) == 1:
-            # L'autorisation et la durée de la pause appartiennent à /route.
-            intent, code = identify(norm, data, flight_code, coffee=True)
-            if code:
-                return {**reply("flight", "coffee_flight", code=code), "coffee": True}
-            if intent:
-                return reply("flight", intent)
-            if data.get("lost_flight"):
-                return reply("flight", "unavailable")
         agent = {"rail": "transport", "transport": "transport", "match": "event",
                  "baggage": "baggage", "transfer": "connection", "checkin": "checkin"}.get(label, "poi")
         fields = {}
@@ -346,6 +387,12 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
             return reply("poi", "gate_only", poi=gate)
         return reply("flight", "unavailable")
 
+    # « Suis-je en retard ? » porte sur le trajet, « Mon vol est-il en
+    # retard ? » porte sur le statut de l'avion. Conserver toute référence
+    # explicite pour que le contrôle d'identité du vol reste prioritaire.
+    if MY_TIMING.search(norm):
+        intent, code = identify(MY_TIMING.sub("vol", norm), data, flight_code)
+        return reply("flight", "timing" if code else intent, code=code)
     intent, code = identify(norm, data, flight_code)
     if intent:
         return reply("flight", intent, code=code)

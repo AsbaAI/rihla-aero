@@ -63,11 +63,14 @@
             <div id="firstTurn"><i data-i="direction"></i><strong id="firstStep"></strong></div>
             <p id="mobility" data-t="accessible" hidden></p>
             <dl id="stats"></dl>
-            <p id="advice"></p>
-            <div class="row">
-              <button id="coffee" class="minor"><i data-i="cup"></i><span></span></button>
-              <button id="move" class="major">
-                <i data-i="link"></i><span data-t="move"></span>
+            <p id="advice" role="status"></p>
+            <div id="options" class="row">
+              <button id="coffee" class="minor" hidden><i data-i="cup"></i><span></span></button>
+              <button id="stay" class="minor" hidden><i data-i="clock"></i><span></span></button>
+              <button id="shop" hidden>
+                <bdi id="discount" dir="ltr"></bdi>
+                <span><strong id="shopAction"></strong><small data-t="familyOffer"></small></span>
+                <i data-i="go"></i>
               </button>
             </div>
           </div>
@@ -130,6 +133,9 @@
             <button type="submit" id="send"><i data-i="go"></i></button>
           </form>
           <div class="sessionLinks">
+            <button id="move" class="plain" hidden>
+              <i data-i="link"></i><span data-t="move"></span>
+            </button>
             <button id="resume" class="plain">
               <i data-i="link"></i><span data-t="resume"></span>
             </button>

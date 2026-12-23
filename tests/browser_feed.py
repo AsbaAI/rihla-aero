@@ -67,6 +67,16 @@ def exercise_feed(page):
                 row = page.locator('[data-flight="RX101"]')
                 row.click()
                 expect(page.locator("#destination")).to_have_text("Porte A03")
+                expect(page.locator("#shop")).to_be_hidden()
+                page.locator("#stay").click()
+                expect(page.locator("#advice")).to_contain_text("au plus tard")
+                change(boarding_at=(start + timedelta(minutes=24)).isoformat())
+                expect(page.locator("#advice")).to_have_attribute("data-timing", "LATE", timeout=10000)
+                expect(page.locator("#advice")).to_contain_text("vous êtes en retard")
+                expect(page.locator("#stay")).to_be_hidden()
+                expect(page.locator("#coffee")).to_be_hidden()
+                change(boarding_at=(start + timedelta(hours=2)).isoformat())
+                expect(page.locator("#advice")).to_have_attribute("data-timing", "EARLY", timeout=10000)
                 change(gate_id="gate.B04")
                 expect(page.locator("#destination")).to_have_text(
                     "Porte B04", timeout=10000

@@ -43,7 +43,9 @@ La marge nette est le temps jusqu’à l’embarquement, arrondi à la minute in
 
 | Scénario | Calcul de la marge en minutes | Ce qui apparaît |
 | --- | --- | --- |
-| Séoul RX101, B01 | 105 − 30 − 20 = **+55** | A03, pause possible |
+| Séoul RX101, B01 | 105 − 30 − 20 = **+55** | A03, café, attente ou visite d’Atlas |
+| Même vol, attente ici | 105 − 30 − 20 = **+55** | Départ conseillé au plus tard à 15 h 55 |
+| Même vol, boutique Atlas | 105 − 40 − 20 = **+45** | 10 min aux formalités, remise familiale simulée de 10 % |
 | Même vol, café accepté | 105 − 48 − 20 = **+37** | 38 min de marche et formalités, 10 min au café |
 | Même vol, centre chargé | 105 − 36 − 20 = **+49** | Détour par le passage Est |
 | Même vol, sans marches | 105 − 36 − 20 = **+49** | Escalier central exclu, même si le centre est vide |

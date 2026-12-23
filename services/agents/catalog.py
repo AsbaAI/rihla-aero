@@ -63,6 +63,22 @@ COPY = {
         "Vérifiez sur le trajet du vol {code} si la marge permet une pause café.",
         "Check the route for flight {code} to see if there is time for a coffee break.",
         "راجع مسار الرحلة {code} لمعرفة ما إذا كان الوقت يسمح باستراحة قهوة."),
+    "timing": (
+        "Je vérifie votre marge avant l’embarquement du vol {code}.",
+        "I’ll check how much time you have before boarding flight {code}.",
+        "سأتحقق من الوقت المتبقي لك قبل صعود الرحلة {code}."),
+    "shop_flight": (
+        "Je vérifie si vous pouvez passer par la boutique Atlas avant le vol {code}.",
+        "I’ll check whether you can visit the Atlas shop before flight {code}.",
+        "سأتحقق مما إذا كان بإمكانك زيارة متجر أطلس قبل الرحلة {code}."),
+    "stay_flight": (
+        "Je vérifie le temps disponible avant de partir vers la porte du vol {code}.",
+        "I’ll check how much time you have before heading to the gate for flight {code}.",
+        "سأتحقق من الوقت المتاح قبل التوجه إلى بوابة الرحلة {code}."),
+    "leisure_choice": (
+        "Choisissez une seule option parmi celles disponibles pour votre vol.",
+        "Please choose just one of the options available for your flight.",
+        "يرجى اختيار خيار واحد فقط من الخيارات المتاحة لرحلتك."),
     "identified": (
         "Vol {code} sélectionné. Vérifiez le plan et la marge avant embarquement.",
         "Flight {code} selected. Check the route and time left before boarding.",

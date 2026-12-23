@@ -30,7 +30,9 @@
         <button lang="en" data-lang="en">English</button>
         <button lang="ar" data-lang="ar">العربية</button>
       </div>
-      <button id="access" class="minor"><i data-i="access"></i><span data-t="access"></span></button>
+      <button id="access" class="minor">
+        <i data-i="access"></i><span data-t="access"></span>
+      </button>
       <button id="help" class="major"><i data-i="headset"></i><span data-t="help"></span></button>
     </header>
     <main>
@@ -70,7 +72,8 @@
         <section id="guide" class="split" hidden>
           <div class="summary">
             <div class="boardHead">
-              <button class="plain" id="back"><i data-i="back"></i><span data-t="back"></span></button
+              <button class="plain" id="back">
+                <i data-i="back"></i><span data-t="back"></span></button
               ><bdi id="code"></bdi>
             </div>
             <h1 id="destination" tabindex="-1"></h1>
@@ -78,12 +81,16 @@
             <p id="advice"></p>
             <div class="row">
               <button id="coffee" class="minor"><i data-i="cup"></i><span></span></button>
-              <button id="move" class="major"><i data-i="link"></i><span data-t="move"></span></button>
+              <button id="move" class="major">
+                <i data-i="link"></i><span data-t="move"></span>
+              </button>
             </div>
           </div>
           <div class="plan">
             <div class="row">
-              <button id="filmTab" class="tab" hidden><i data-i="play"></i><span data-t="film"></span><bdi id="seconds"></bdi></button>
+              <button id="filmTab" class="tab" hidden>
+                <i data-i="play"></i><span data-t="film"></span><bdi id="seconds"></bdi>
+              </button>
               <button id="planTab" class="tab" data-t="plan"></button
               ><button id="tourTab" class="tab" data-t="tour"></button>
               <button id="replay" class="plain" data-t="replay" hidden></button>
@@ -96,6 +103,10 @@
         </section>
         <div class="dialogue">
           <img src="/tour/avatar.svg" alt="" class="companion" />
+          <div id="attentionPanel" hidden>
+            <span id="attentionState"></span>
+            <progress id="hold" max="4000" value="0" aria-label="4 s"></progress>
+          </div>
           <p id="reply" role="status" aria-live="polite" hidden></p>
           <form id="ask" autocomplete="off">
             <button type="button" id="mic" class="minor">
@@ -113,15 +124,27 @@
           </form>
         </div>
         <div class="tools">
-          <button id="clips" class="plain"><i data-i="play"></i><span data-t="clips"></span></button>
-          <button id="resume" class="plain"><i data-i="link"></i><span data-t="resume"></span></button>
+          <button id="welcomeCam" class="plain" aria-pressed="false" disabled>
+            <i data-i="scan"></i><span data-t="welcomeCam"></span>
+          </button>
+          <button id="forget" class="plain" hidden>
+            <i data-i="close"></i><span data-t="forget"></span>
+          </button>
+          <button id="clips" class="plain">
+            <i data-i="play"></i><span data-t="clips"></span>
+          </button>
+          <button id="resume" class="plain">
+            <i data-i="link"></i><span data-t="resume"></span>
+          </button>
           <button id="sport" class="plain" hidden>
             <i data-i="sport"></i><span data-t="sport"></span>
           </button>
           <button id="sound" class="plain" aria-pressed="false">
             <i data-i="sound"></i><span data-t="sound"></span>
           </button>
-          <button id="end" class="plain" hidden><i data-i="close"></i><span data-t="end"></span></button>
+          <button id="end" class="plain" hidden>
+            <i data-i="close"></i><span data-t="end"></span>
+          </button>
         </div>
         <p id="ad" hidden></p>
       </div>

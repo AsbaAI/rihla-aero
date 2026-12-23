@@ -141,6 +141,8 @@ function render() {
   $("kpis").replaceChildren();
   for (const [k, v] of [
     ["Sessions ouvertes", d.active_sessions],
+    ["Accueils après 4 s", c.greetings || 0],
+    ["Trajets en mémoire · 12 h", d.saved_journeys],
     ["Trajets calculés", c.routes || 0],
     ["Billets proposés", c.ticket_candidates || 0],
     ["Demandes en attente", d.requests.length],

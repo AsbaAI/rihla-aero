@@ -146,7 +146,7 @@ nav button {
   margin: 0 0 18px;
 }
 .kpis {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
 }
 .kpis b {
   display: block;

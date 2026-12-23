@@ -6,9 +6,9 @@ Avec RIHLA_TEST_CAMERA=1, injecte une webcam synthétique FFmpeg dans Chromium.
 """
 
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
@@ -84,6 +84,47 @@ def exercise(page):
             expect(page.locator("#modal")).to_contain_text(result, timeout=15000)
             page.locator("#close").click()
         page.locator("#end").click()
+
+
+def exercise_return(browser):
+    """Deux profils isolés, aucun partage de cookies ou stockage local."""
+    a, b = browser.new_page(), browser.new_page()
+    try:
+        a.goto(URL)
+        b.goto(URL + "/?kiosk=B02")
+        a.locator("#access").click()
+        for check in a.locator("#content input").all():
+            check.check()
+        a.locator("#content .major").click()
+        a.locator("#question").fill("Où se trouve la porte du vol RX101 ?")
+        a.locator("#send").click()
+        expect(a.locator("#destination")).to_have_text("Porte A03")
+        a.locator("#move").click()
+        expect(a.locator("#remember")).not_to_be_checked()
+        a.locator("#remember").check()
+        a.locator("#content .major").click()
+        code = a.locator("#content output").inner_text()
+        assert len(code) == 12 and code.isdigit()
+        a.locator("#content .major").click()
+        for attempt in range(3):
+            b.locator("#resume").click()
+            b.locator("#content input").fill(code)
+            b.locator("#content .major").click()
+            if attempt == 2:
+                expect(b.locator("#modalNotice")).to_contain_text("invalide")
+                expect(b.locator("#guide")).to_be_hidden()
+                break
+            expect(b.locator("#stats dd").first).to_have_text("22 min")
+            expect(b.locator("html")).to_have_class("large")
+            b.locator("#end" if attempt == 0 else "#forget").click()
+            expect(b.locator("#guide")).to_be_hidden()
+            expect(b.locator("#forget")).to_be_hidden()
+        print(
+            "RIHLA • Deux profils, reprise longue, réutilisation et révocation validées."
+        )
+    finally:
+        a.close()
+        b.close()
 
 
 def exercise_films(page):
@@ -234,6 +275,7 @@ if __name__ == "__main__":
             if os.getenv("RIHLA_TEST_CLIPS") == "1":
                 exercise_films(screen)
             exercise(screen)
+            exercise_return(browser)
             assert not errors, errors
             print("RIHLA • Recette navigateur réussie.")
         finally:

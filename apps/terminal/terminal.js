@@ -4,6 +4,7 @@ import { api } from "./network.js";
 import { renderMap } from "./map.js";
 import { playFilm } from "./film.js";
 import { openVideo } from "./scan.js";
+import { watchFace } from "./welcome.js";
 
 const $ = (id) => document.getElementById(id);
 const kiosk = new URLSearchParams(location.search).get("kiosk") === "B02" ? "B02" : "B01";
@@ -52,6 +53,11 @@ let audio = false,
   speech,
   listening = false,
   lastVersion = "";
+let stopWelcome,
+  hasOutfit = false,
+  savedCode = "",
+  expires;
+const bubble = document.querySelector(".dialogue");
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 function element(tag, text, style) {
@@ -71,6 +77,8 @@ function say(text) {
   speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = locale();
+  utterance.onstart = () => bubble.classList.add("speaking");
+  utterance.onend = utterance.onerror = () => bubble.classList.remove("speaking");
   speechSynthesis.speak(utterance);
 }
 function respond(message) {
@@ -86,6 +94,7 @@ function stopSpeech() {
   listening = false;
   $("mic").setAttribute("aria-pressed", "false");
   window.speechSynthesis?.cancel();
+  bubble.classList.remove("speaking");
 }
 function notice(key, warning = false) {
   show("modalNotice", t(key), warning);
@@ -138,6 +147,7 @@ function session() {
         }
         sid = data.session_id;
         $("end").hidden = false;
+        $("welcomeCam").hidden = !stopWelcome;
         return sid;
       })
       .finally(() => {
@@ -168,6 +178,12 @@ function clearPlan() {
     $(id).replaceChildren();
 }
 function reset() {
+  finishWelcome();
+  clearTimeout(expires);
+  savedCode = "";
+  hasOutfit = false;
+  $("forget").hidden = true;
+  $("resume").classList.remove("suggest");
   generation++;
   turn++;
   clearTimeout(timeout);
@@ -226,6 +242,8 @@ function renderStatus() {
   $("time").textContent = time(state.clock);
   show("flow", kiosk === "B01" && !accessible && (state.busy || detour) ? t("busy") : "");
   $("scan").disabled = !state.vision || !state.scan;
+  $("welcomeCam").disabled = !state.vision;
+  $("welcomeCam").hidden = !!sid && !stopWelcome;
   $("clips").disabled = !state.vision;
   $("sport").disabled = false;
   $("sport").hidden = !state.match;
@@ -249,7 +267,9 @@ function renderStatus() {
     const dest = element("span");
     dest.append(element("b", t(f.city)), element("small", f.code));
     btn.disabled = !usable(f) || counts.get(f.code) !== 1;
-    const status = btn.disabled ? t(f.state === "PLANNED" ? "UNKNOWN" : f.state) : f.gate_id.slice(5);
+    const status = btn.disabled
+      ? t(f.state === "PLANNED" ? "UNKNOWN" : f.state)
+      : f.gate_id.slice(5);
     btn.append(
       dest,
       element("bdi", time(f.boarding_at)),
@@ -277,10 +297,8 @@ async function update() {
       $("sound").setAttribute("aria-pressed", "false");
     }
     if (stopCamera && (!next.vision || (prev?.scan && !next.scan))) dismiss();
-    if (!document.hidden && next.present && !prev?.present && !sid && !modal.open) {
-      respond(t("present"));
-      interact();
-    }
+    // La présence brute du compteur de flux ne déclenche jamais la voix.
+    if (stopWelcome && !next.attention) reset();
     if (!prev) show("error");
     const changed =
       prev &&
@@ -295,7 +313,7 @@ async function update() {
       state = null;
       reset();
     }
-    for (const id of ["scan", "clips", "services", "sport"]) $(id).disabled = true;
+    for (const id of ["scan", "clips", "services", "sport", "welcomeCam"]) $(id).disabled = true;
     $("flights").replaceChildren();
     show("error", t("offline"), true);
   } finally {
@@ -321,13 +339,20 @@ async function view(mode) {
   $("filmTab").setAttribute("aria-pressed", mode === "film");
   if (mode === "film") {
     $("film").hidden = $("replay").hidden = false;
-    stopFilm = playFilm($("film"), film, t("film") + " · " + $("destination").textContent, () => {
-      if (stamp !== tourVersion || !plan) return;
-      plan.video = null;
-      $("filmTab").hidden = true;
-      view("map");
-      show("error", t("noFilm"), true);
-    }, $("replay"), t);
+    stopFilm = playFilm(
+      $("film"),
+      film,
+      t("film") + " · " + $("destination").textContent,
+      () => {
+        if (stamp !== tourVersion || !plan) return;
+        plan.video = null;
+        $("filmTab").hidden = true;
+        view("map");
+        show("error", t("noFilm"), true);
+      },
+      $("replay"),
+      t,
+    );
     return;
   }
   if (!open) return;
@@ -377,12 +402,14 @@ function renderGuide(preferred) {
     t(p.advice) + (f ? " " + t("reserve") + " · " + mins(p.reserve_min) : ""),
     p.advice === "TIGHT",
   );
-  $("move").hidden = !f || kiosk === "B02";
+  $("move").hidden = kiosk === "B02" || (!f && (!choice.poi || choice.poi === "node.checkin"));
   $("coffee").hidden = !["PAUSE_OPTION", "PAUSE_SELECTED"].includes(p.advice);
   $("coffee").querySelector("span").textContent = t(coffee ? "removeCoffee" : "addCoffee");
   renderMap($("map"), p, station, kiosk);
   $("steps").replaceChildren(
-    ...p.steps.map((s) => element("li", t(s.turn) + " · " + station(s.to) + " · " + mins(s.minutes))),
+    ...p.steps.map((s) =>
+      element("li", t(s.turn) + " · " + station(s.to) + " · " + mins(s.minutes)),
+    ),
   );
   $("filmTab").hidden = !p.video;
   $("seconds").textContent = p.video ? p.video.duration_s + " s" : "";
@@ -428,15 +455,19 @@ async function navigate(target, pause = false, automatic = false) {
     if (
       data.decision !== "GUIDE" ||
       data.graph_version !== "terminal-demo-v2" ||
-      (target.flight_code && (!usable(flight) || flight.id !== target.flight_id ||
-        p.flight_id !== target.flight_id || Date.parse(flight.boarding_at) !== Date.parse(p.boarding_at))) ||
+      (target.flight_code &&
+        (!usable(flight) ||
+          flight.id !== target.flight_id ||
+          p.flight_id !== target.flight_id ||
+          Date.parse(flight.boarding_at) !== Date.parse(p.boarding_at))) ||
       p.gate_id !== expected ||
       !p.steps?.length ||
       p.node_ids[0] !== from ||
       p.node_ids.at(-1) !== expected ||
       p.steps.length !== p.node_ids.length - 1 ||
       !p.steps.every(
-        (s, i) => s.from === p.node_ids[i] && s.to === p.node_ids[i + 1] && (!accessible || s.step_free),
+        (s, i) =>
+          s.from === p.node_ids[i] && s.to === p.node_ids[i + 1] && (!accessible || s.step_free),
       )
     ) {
       throw Error("invalid guidance");
@@ -505,7 +536,9 @@ async function ask(text) {
       return;
     }
     if (answer.flight_code || answer.poi) {
-      const pending = navigate(answer.poi ? { poi: answer.poi } : { flight_code: answer.flight_code });
+      const pending = navigate(
+        answer.poi ? { poi: answer.poi } : { flight_code: answer.flight_code },
+      );
       const current = turn;
       await pending;
       if (turn !== current || !plan) return;
@@ -628,17 +661,117 @@ $("sport").onclick = () => {
     element("p", t("match")),
   );
 };
+function option(id, key, checked = false) {
+  const wrap = element("label");
+  const input = element("input");
+  input.id = id;
+  input.type = "checkbox";
+  input.checked = checked;
+  wrap.append(input, t(key));
+  content.append(wrap);
+  return input;
+}
+function finishWelcome() {
+  stopWelcome?.();
+  stopWelcome = null;
+  $("welcomeCam").setAttribute("aria-pressed", "false");
+  $("attentionPanel").hidden = true;
+  $("hold").value = 0;
+  $("welcomeCam").hidden = !!sid;
+}
+$("welcomeCam").onclick = () => {
+  if (stopWelcome) return reset();
+  if (sid || !state?.vision) return;
+  dialog("welcomeCam");
+  if (!state.attention) {
+    notice("noModel", true);
+    return;
+  }
+  content.append(element("p", t("privacyCam")));
+  const speak = state.voice && window.speechSynthesis && option("camAudio", "voiceCam", true);
+  const colors = option("camOutfit", "outfit");
+  action(
+    t("startCam"),
+    () => {
+      if (!state?.attention || state.alert) return dismiss();
+      dismiss();
+      clearTimeout(timeout);
+      show("error");
+      show("reply");
+      $("ad").hidden = true;
+      $("welcomeCam").setAttribute("aria-pressed", "true");
+      $("attentionPanel").hidden = false;
+      $("attentionState").textContent = t("faceWait");
+      stopWelcome = watchFace({
+        session,
+        outfit: colors.checked,
+        progress: ({ state: pose, elapsed_ms }) => {
+          $("hold").value = elapsed_ms;
+          $("attentionState").textContent =
+            pose === "waiting"
+              ? t("faceHold") + " · " + Math.floor(elapsed_ms / 1000) + " / 4 s"
+              : t(pose === "multiple" ? "faceMany" : "faceWait");
+        },
+        ready: ({ hint, outfit }) => {
+          finishWelcome();
+          if (!sid || !state?.attention || document.hidden || modal.open || state.alert)
+            return reset();
+          interact();
+          hasOutfit = outfit;
+          audio = !!(speak?.checked && state.voice);
+          $("sound").setAttribute("aria-pressed", audio);
+          $("resume").classList.toggle("suggest", hint);
+          respond(t(hint ? "suggest" : "greet"));
+        },
+        error: (err) => {
+          reset();
+          show("error", t(err?.status === 503 ? "noModel" : "cameraError"), true);
+        },
+      });
+    },
+    "major",
+  );
+};
+async function forget(code) {
+  const epoch = generation;
+  try {
+    await api("forget", { code });
+    if (epoch !== generation) return;
+    reset();
+    show("reply", t("forgotten"));
+    interact();
+  } catch (e) {
+    if (epoch === generation) problem(e);
+  }
+}
+$("forget").onclick = () => forget(savedCode);
 $("move").onclick = () => {
   dialog("move");
-  content.append(element("p", t("code") + " B02"));
-  action(
+  const serviceOnly = !!choice?.poi;
+  if (!serviceOnly) content.append(element("p", t("code")));
+  const remember = option("remember", "remember");
+  const attach = hasOutfit && option("attach", "attach");
+  const syncChoice = () => {
+    if (attach) {
+      attach.disabled = !remember.checked;
+      if (attach.disabled) attach.checked = false;
+    }
+    confirm.disabled = serviceOnly && !remember.checked;
+  };
+  const confirm = action(
     t("yes"),
     async (e) => {
       const epoch = generation;
       const version = dialogVersion;
       e.currentTarget.disabled = true;
       try {
-        const result = await request("transfer", { lang });
+        const result = await request("transfer", {
+          lang,
+          remember: remember.checked,
+          outfit: !!attach?.checked,
+          large: document.documentElement.classList.contains("large"),
+          audio,
+        });
         if (epoch !== generation) return;
         const display = version === dialogVersion;
         const previous = lang;
@@ -650,17 +783,25 @@ $("move").onclick = () => {
         dialog("move");
         const code = element("output", result.code);
         code.dir = "ltr";
-        content.append(element("p", t("code") + " B02 · 3 " + t("min")), code);
+        const reusable = result.expires_in === 43200;
+        if (reusable) code.className = "longCode";
+        content.append(element("p", t(reusable ? "longCode" : "code")), code);
         action(t("end"), reset, "major");
+        if (reusable) action(t("forget"), () => forget(result.code), "minor");
         const link = element("a", t("kiosk") + " B02");
         link.href = "/?kiosk=B02";
         content.append(link);
       } catch (err) {
-        if (version === dialogVersion) problem(err, "blocked");
+        if (version === dialogVersion) {
+          confirm.disabled = false;
+          problem(err, err.status === 429 ? "full" : "blocked");
+        }
       }
     },
     "major",
   );
+  remember.onchange = syncChoice;
+  syncChoice();
 };
 $("resume").onclick = () => {
   dialog("resume");
@@ -668,10 +809,14 @@ $("resume").onclick = () => {
   const form = element("form"),
     field = element("input");
   field.inputMode = "numeric";
-  field.pattern = "[0-9]{6}";
-  field.maxLength = 6;
+  field.type = "password";
+  field.pattern = "[0-9]{6}([0-9]{6})?";
+  field.maxLength = 12;
   field.required = true;
-  field.autocomplete = "off";
+  field.autocomplete = "one-time-code";
+  field.oninput = () => {
+    field.value = field.value.replace(/[٠-٩۰-۹]/g, (d) => String(d.charCodeAt(0) & 15));
+  };
   field.dir = "ltr";
   field.setAttribute("aria-label", t("enter"));
   const submit = element("button", t("yes"), "major");
@@ -683,7 +828,10 @@ $("resume").onclick = () => {
     const version = dialogVersion;
     submit.disabled = true;
     try {
-      const data = await api("resume", { kiosk, code: field.value });
+      const code = field.value;
+      field.value = "";
+      const start = performance.now();
+      const data = await api("resume", { kiosk, code });
       if (version !== dialogVersion) {
         retire(data.session_id);
         return;
@@ -692,9 +840,21 @@ $("resume").onclick = () => {
       interact();
       sid = data.session_id;
       accessible = data.accessible;
+      if (data.remember) {
+        const remaining = data.remaining_ms - (performance.now() - start);
+        if (remaining <= 0) return reset();
+        savedCode = code;
+        $("forget").hidden = false;
+        expires = setTimeout(reset, remaining);
+        audio = !!(state?.voice && data.audio);
+        $("sound").setAttribute("aria-pressed", audio);
+        document.documentElement.classList.toggle("large", data.large);
+      }
       $("end").hidden = false;
       translate(data.lang);
-      navigate({ flight_code: data.flight_code, flight_id: data.flight_id });
+      navigate(
+        data.poi ? { poi: data.poi } : { flight_code: data.flight_code, flight_id: data.flight_id },
+      );
     } catch {
       if (version === dialogVersion) {
         notice("invalid", true);
@@ -791,8 +951,16 @@ window.addEventListener("pagehide", reset);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) reset();
 });
-document.addEventListener("click", interact, true);
-document.addEventListener("keydown", interact);
+// Le tactile et le clavier gardent la priorité sur un accueil en attente.
+function manual(e) {
+  if (stopWelcome && !e.target.closest?.("#welcomeCam")) {
+    finishWelcome();
+    if (sid) api("vision/reset", { session_id: sid }).catch(() => {});
+  }
+  interact();
+}
+document.addEventListener("click", manual, true);
+document.addEventListener("keydown", manual);
 $("clips").disabled = $("scan").disabled = $("services").disabled = true;
 translate(lang);
 update();

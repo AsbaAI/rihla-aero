@@ -860,8 +860,43 @@ figure.scanner::after {
   margin-inline-start: auto;
 }
 @media (max-width: 600px) {
-  .plan .tab, #replay {
+  .plan .tab,
+  #replay {
     padding: 0.45rem;
     font-size: 0.9rem;
+  }
+}
+
+#attentionPanel {
+  min-width: 0;
+  padding: 0 0 0.65rem;
+  font-weight: 650;
+}
+#hold {
+  display: block;
+  height: 0.65rem;
+  width: 100%;
+  margin-top: 0.4rem;
+  accent-color: var(--primary);
+}
+#content output.longCode {
+  font-size: clamp(1.3rem, 6vw, 2.5rem);
+  letter-spacing: 0.1em;
+}
+#content input[type="password"] {
+  font-size: clamp(1rem, 4vw, 1.5rem);
+  letter-spacing: 0.12em;
+}
+#resume.suggest {
+  background-color: var(--primary);
+  color: white;
+}
+.dialogue.speaking .companion {
+  animation: speaking 0.6s ease-in-out alternate infinite;
+}
+@keyframes speaking {
+  to {
+    transform: translateY(-3px);
+    filter: drop-shadow(0 3px 3px #50b49e75);
   }
 }

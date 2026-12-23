@@ -1,0 +1,97 @@
+{
+  "width": 1920,
+  "height": 1080,
+  "engine": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) QtWebEngine/5.15.2 Chrome/83.0.4103.122 Safari/537.36",
+  "samples": [
+    {
+      "name": "hall_27",
+      "result": {
+        "paints": 199,
+        "fps": 22.377150851026723
+      },
+      "run": 1,
+      "samples": 42,
+      "secs": 8.129,
+      "cpu_s": 19.15,
+      "cores": 2.356,
+      "pss_MiB": 241,
+      "peak_pss_MiB": 254,
+      "nproc": 5
+    },
+    {
+      "name": "hall_60",
+      "result": {
+        "paints": 131,
+        "fps": 14.812301956426067
+      },
+      "run": 1,
+      "samples": 44,
+      "secs": 8.245,
+      "cpu_s": 10.52,
+      "cores": 1.276,
+      "pss_MiB": 274,
+      "peak_pss_MiB": 282,
+      "nproc": 5
+    },
+    {
+      "name": "hall_60",
+      "result": {
+        "paints": 131,
+        "fps": 14.805605703636331
+      },
+      "run": 1,
+      "samples": 45,
+      "secs": 8.415,
+      "cpu_s": 10.6,
+      "cores": 1.26,
+      "pss_MiB": 280,
+      "peak_pss_MiB": 283,
+      "nproc": 5
+    },
+    {
+      "name": "hall_27",
+      "result": {
+        "paints": 241,
+        "fps": 27.321165093552736
+      },
+      "run": 1,
+      "samples": 44,
+      "secs": 8.233,
+      "cpu_s": 18.28,
+      "cores": 2.22,
+      "pss_MiB": 273,
+      "peak_pss_MiB": 275,
+      "nproc": 5
+    },
+    {
+      "name": "hall_27",
+      "result": {
+        "paints": 179,
+        "fps": 20.13498342950622
+      },
+      "run": 1,
+      "samples": 42,
+      "secs": 8.173,
+      "cpu_s": 20.6,
+      "cores": 2.521,
+      "pss_MiB": 281,
+      "peak_pss_MiB": 286,
+      "nproc": 5
+    },
+    {
+      "name": "hall_60",
+      "result": {
+        "paints": 124,
+        "fps": 14.011299208550009
+      },
+      "run": 1,
+      "samples": 43,
+      "secs": 8.281,
+      "cpu_s": 14.14,
+      "cores": 1.707,
+      "pss_MiB": 285,
+      "peak_pss_MiB": 288,
+      "nproc": 5
+    }
+  ]
+}

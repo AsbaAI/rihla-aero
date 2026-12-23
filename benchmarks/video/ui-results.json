@@ -1,0 +1,154 @@
+{
+  "width": 1920,
+  "height": 1080,
+  "engine": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) QtWebEngine/5.15.2 Chrome/83.0.4103.122 Safari/537.36",
+  "samples": [
+    {
+      "name": "idle",
+      "result": null,
+      "run": 1,
+      "samples": 28,
+      "secs": 5.077,
+      "cpu_s": 0.05,
+      "cores": 0.01,
+      "pss_MiB": 214,
+      "peak_pss_MiB": 214,
+      "nproc": 5
+    },
+    {
+      "name": "video",
+      "result": [
+        {
+          "passed": true,
+          "frames": 80
+        },
+        {
+          "passed": true,
+          "frames": 80
+        },
+        {
+          "passed": true,
+          "frames": 80
+        }
+      ],
+      "run": 1,
+      "samples": 124,
+      "secs": 23.666,
+      "cpu_s": 29.47,
+      "cores": 1.245,
+      "pss_MiB": 495,
+      "peak_pss_MiB": 758,
+      "nproc": 5
+    },
+    {
+      "name": "hall",
+      "result": null,
+      "run": 1,
+      "samples": 44,
+      "secs": 8.39,
+      "cpu_s": 18.39,
+      "cores": 2.192,
+      "pss_MiB": 739,
+      "peak_pss_MiB": 750,
+      "nproc": 5
+    },
+    {
+      "name": "idle",
+      "result": null,
+      "run": 2,
+      "samples": 26,
+      "secs": 4.821,
+      "cpu_s": 0.18,
+      "cores": 0.037,
+      "pss_MiB": 213,
+      "peak_pss_MiB": 213,
+      "nproc": 5
+    },
+    {
+      "name": "video",
+      "result": [
+        {
+          "passed": true,
+          "frames": 78
+        },
+        {
+          "passed": true,
+          "frames": 80
+        },
+        {
+          "passed": true,
+          "frames": 80
+        }
+      ],
+      "run": 2,
+      "samples": 119,
+      "secs": 23.884,
+      "cpu_s": 38.72,
+      "cores": 1.621,
+      "pss_MiB": 499,
+      "peak_pss_MiB": 729,
+      "nproc": 5
+    },
+    {
+      "name": "hall",
+      "result": null,
+      "run": 2,
+      "samples": 41,
+      "secs": 8.493,
+      "cpu_s": 22.23,
+      "cores": 2.617,
+      "pss_MiB": 756,
+      "peak_pss_MiB": 771,
+      "nproc": 5
+    },
+    {
+      "name": "idle",
+      "result": null,
+      "run": 3,
+      "samples": 27,
+      "secs": 5.045,
+      "cpu_s": 0.14,
+      "cores": 0.028,
+      "pss_MiB": 213,
+      "peak_pss_MiB": 214,
+      "nproc": 5
+    },
+    {
+      "name": "video",
+      "result": [
+        {
+          "passed": true,
+          "frames": 80
+        },
+        {
+          "passed": true,
+          "frames": 81
+        },
+        {
+          "passed": true,
+          "frames": 80
+        }
+      ],
+      "run": 3,
+      "samples": 122,
+      "secs": 24.113,
+      "cpu_s": 36.65,
+      "cores": 1.52,
+      "pss_MiB": 494,
+      "peak_pss_MiB": 755,
+      "nproc": 5
+    },
+    {
+      "name": "hall",
+      "result": null,
+      "run": 3,
+      "samples": 44,
+      "secs": 8.511,
+      "cpu_s": 19.03,
+      "cores": 2.236,
+      "pss_MiB": 746,
+      "peak_pss_MiB": 760,
+      "nproc": 5
+    }
+  ]
+}

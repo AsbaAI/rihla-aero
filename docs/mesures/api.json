@@ -1,0 +1,9 @@
+{
+  "calls": 1000,
+  "warmup": 30,
+  "server_cpu_ms_per_call": 0.45,
+  "latency_ms_p50": 0.497,
+  "latency_ms_p95": 0.835,
+  "avg_response_bytes": 652,
+  "server_rss_end_MiB": 39.9
+}

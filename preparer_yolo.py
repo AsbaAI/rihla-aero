@@ -13,23 +13,25 @@ DEFAULT = Path(__file__).resolve().parent / "local" / "modeles" / "yolo11n.onnx"
 
 
 def prepare(dest=DEFAULT):
+    return prepare_verified(dest, URL, SIZE, DIGEST, "YOLO11n ONNX · Ultralytics AGPL-3.0")
+
+
+def prepare_verified(dest, url, size, digest, label):
+    """Vérifier aussi le cache de compilation, avant toute utilisation du modèle."""
     if dest.exists():
         if (
-            dest.stat().st_size != SIZE
-            or sha256(dest.read_bytes()).hexdigest() != DIGEST
+            dest.stat().st_size != size
+            or sha256(dest.read_bytes()).hexdigest() != digest
         ):
             raise ValueError(
                 "Modèle local différent du modèle de référence. Fichier conservé."
             )
         return dest
-    print(
-        "Téléchargement unique de YOLO11n ONNX · 10,9 Mo · Ultralytics AGPL-3.0",
-        flush=True,
-    )
+    print(f"Téléchargement unique de {label}", flush=True)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with urlopen(URL, timeout=45) as stream:
-        data = stream.read(SIZE + 1)
-    if len(data) != SIZE or sha256(data).hexdigest() != DIGEST:
+    with urlopen(url, timeout=120) as stream:
+        data = stream.read(size + 1)
+    if len(data) != size or sha256(data).hexdigest() != digest:
         raise ValueError("Le fichier reçu ne correspond pas au modèle attendu.")
     with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as tmp:
         name = Path(tmp.name)

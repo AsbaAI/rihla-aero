@@ -1,8 +1,13 @@
-"""Profil public de démonstration, isolé des interfaces du laboratoire."""
+"""Profils de démonstration isolés des interfaces du laboratoire."""
 
+from base64 import b64encode
 import os
 import re
+import secrets
 
+from fastapi.responses import JSONResponse
+
+from .terminal import speech
 from .terminal.guidance import BY_NAME
 from .terminal.schemas import Settings
 
@@ -31,11 +36,38 @@ def allowed(method, path, interactive=False):
     return path in _READ or bool(_ASSET.fullmatch(path))
 
 
-def configure(lab, interactive=False):
+def render_auth(interactive):
+    """Un déploiement privé incomplet doit échouer avant l'ouverture du port."""
+    flag = os.getenv("RIHLA_RENDER_PRIVATE")
+    password = os.getenv("RIHLA_ACCESS_PASSWORD", "")
+    if flag is None and "RIHLA_ACCESS_PASSWORD" not in os.environ:
+        return None
+    if flag != "1" or not interactive or not re.fullmatch(r"[!-~]{24,128}", password):
+        raise RuntimeError("Démo Render privée : profil interactif ou mot de passe invalide")
+    return b64encode(("rihla:" + password).encode("ascii"))
+
+
+def authorize(request, expected):
+    """Render termine TLS. Seule la sonde anonyme est accessible sans identifiants."""
+    if request.method in ("GET", "HEAD") and request.scope["path"] == "/health":
+        return JSONResponse({"status": "ok", "mode": "simulation"},
+                            headers={"Cache-Control": "no-store"})
+    if request.headers.get("x-forwarded-proto", request.url.scheme) != "https":
+        return JSONResponse({"detail": "HTTPS_REQUIRED"}, status_code=403)
+    scheme, _, value = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "basic" or not secrets.compare_digest(value.encode(), expected):
+        return JSONResponse(
+            {"detail": "AUTH_REQUIRED"}, status_code=401,
+            headers={"WWW-Authenticate": 'Basic realm="RIHLA"', "Cache-Control": "no-store"},
+        )
+    return None
+
+
+def configure(lab, interactive=False, *, protected=False):
     host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "")
-    if interactive:
+    if interactive and not protected:
         # Le proxy privé valide son hôte et transmet la requête à localhost.
-        if host:
+        if host or os.getenv("RENDER") == "true":
             raise RuntimeError("Démo interactive réservée au serveur privé")
     elif not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.onrender\.com", host):
         raise RuntimeError("Démo web : nom d’hôte Render absent ou invalide")
@@ -45,6 +77,15 @@ def configure(lab, interactive=False):
     ):
         if os.getenv(key):
             raise RuntimeError(f"Démo web : retirer la variable {key}")
+    if protected:
+        import cv2
+        from preparer_render import WHISPER, YOLO
+
+        cv2.setNumThreads(1)
+        os.environ["RIHLA_YOLO_ONNX"] = str(YOLO)
+        os.environ["RIHLA_WHISPER_MODEL"] = str(WHISPER)
+        if not YOLO.is_file() or not speech.available():
+            raise RuntimeError("Démo Render privée : exécuter le build des modèles")
     lab.store = None
     lab.configure(Settings(
         vision=interactive, scan=interactive, gestures=False, llm=False,

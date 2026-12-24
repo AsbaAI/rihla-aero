@@ -1422,7 +1422,7 @@ function listen(confirmFlight = null) {
     $("mic").setAttribute("aria-pressed", "true");
     micLabel();
     if (!local) progress("listening");
-    listenTimeout = setTimeout(fail, local ? 40000 : 14000);
+    listenTimeout = setTimeout(fail, local ? 65000 : 14000);
     input.start();
   } catch {
     stopSpeech();

@@ -23,7 +23,8 @@ def available():
 def _model(path):
     from pywhispercpp.model import Model
     return Model(
-        path, n_threads=4, no_context=True, print_progress=False,
+        path, n_threads=1 if os.getenv("RIHLA_RENDER_PRIVATE") == "1" else 4,
+        no_context=True, print_progress=False,
         print_timestamps=False, print_realtime=False, redirect_whispercpp_logs_to=None,
     )
 
@@ -39,8 +40,14 @@ def recognize(raw, lang):
         if not available():
             raise HTTPException(503, "VOICE_UNAVAILABLE")
         model = _model(os.environ["RIHLA_WHISPER_MODEL"])
+        # Sur Render Free, éviter de traiter 30 s pour chaque question courte.
+        # Une unité de contexte représente 20 ms. Garder de la marge à la fin.
+        options = {}
+        if os.getenv("RIHLA_RENDER_PRIVATE") == "1":
+            options["audio_ctx"] = 512 if len(samples) <= 8 * 16000 else 800
         parts = model.transcribe(
             samples, language="ar" if lang == "ma" else lang, extract_probability=True,
+            **options,
         )
         text = " ".join(part.text.strip() for part in parts if part.probability >= 0.35)
         return text if len(text) <= 500 else ""

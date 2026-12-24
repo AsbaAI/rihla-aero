@@ -8,7 +8,7 @@ Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa
 
 [Tester le micro, la conversation, la caméra et le guidage](docs/demo-interactive.md) · Profil privé pour téléphone et ordinateur avec OpenCV, YOLO et Whisper optionnels.
 
-[Publier une démo web gratuite sur Render depuis GitHub](docs/hebergement-render.md) · Profil public avec vols fictifs, sans caméra ni accès à la console.
+[Déployer depuis GitHub sur Render Free](docs/hebergement-render.md) · Choisir `render-private.yaml` pour l’essai personnel avec micro et caméra. Le fichier `render.yaml` ouvre la simulation publique sans capteurs.
 
 ## État de la version candidate
 

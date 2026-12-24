@@ -14,7 +14,9 @@ Ouvrir la borne dans un onglet de navigateur via un accès HTTPS privé ou sur `
 
 ## Configuration du profil privé
 
-Le profil public [Render](hebergement-render.md) reste sans capteurs. Le profil privé refuse un hôte Render et les secrets d’administration, de caisse, de vols ou de LLM. L’API accepte seulement les noms d’hôte de boucle locale. Pour un téléphone, placer devant le service un proxy HTTPS authentifié qui valide le nom public et transmet l’hôte local. Les contrôles de session de la borne ne remplacent pas cette authentification.
+Pour un essai personnel en ligne, suivre le [déploiement privé sur Render](hebergement-render.md) avec `render-private.yaml`. Render génère le mot de passe et fournit HTTPS. Le profil public reste sans capteurs.
+
+Les commandes ci-dessous démarrent le profil local. Celui-ci accepte uniquement les noms d’hôte de boucle locale et refuse les secrets d’administration, de caisse, de vols ou de LLM. Pour l’utiliser depuis un téléphone, placer devant le service un proxy HTTPS authentifié qui valide le nom public et transmet l’hôte local. Les contrôles de session de la borne ne remplacent pas cette authentification.
 
 Sur Python 3.12, depuis la racine du dépôt sous Linux, avec un environnement virtuel actif et les dépendances système du laboratoire installées, exécuter les commandes suivantes. Les poids restent dans le répertoire ignoré par Git. Examiner la licence des modèles avant toute diffusion commerciale.
 

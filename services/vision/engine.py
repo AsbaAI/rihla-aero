@@ -1,5 +1,6 @@
 """Traitement d'une source à la fois, en mémoire locale."""
 from io import BytesIO
+import os
 from time import monotonic
 from threading import Lock
 
@@ -11,6 +12,20 @@ from .detection import Line, Motion, Yolo
 from .ticket import read_ticket
 
 MAX_JPEG = 2 * 1024 * 1024
+_render_detector = None
+_render_lock = Lock()
+
+
+def _load_yolo():
+    # Render Free dispose de 512 Mo. Partager uniquement le réseau, jamais
+    # l'historique de présence, les compteurs ou le suivi des passages.
+    if os.getenv("RIHLA_RENDER_PRIVATE") != "1":
+        return Yolo()
+    global _render_detector
+    with _render_lock:
+        if _render_detector is None:
+            _render_detector = Yolo()
+        return _render_detector
 
 
 def decode_jpeg(data):
@@ -44,7 +59,7 @@ class Engine:
     def detector(self):
         if self._detector is None:
             try:
-                self._detector = Yolo()
+                self._detector = _load_yolo()
             except (cv.error, ValueError, OSError):
                 self._detector = Motion()
         return self._detector

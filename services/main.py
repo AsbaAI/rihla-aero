@@ -43,13 +43,14 @@ async def lifespan(app):
 app.router.lifespan_context = lifespan
 # Sur Render, l’absence du drapeau ne doit pas ouvrir le laboratoire.
 app.state.interactive = os.getenv("RIHLA_INTERACTIVE") == "1"
+_render_auth = web_demo.render_auth(app.state.interactive)
 app.state.web_demo = (
     app.state.interactive or os.getenv("RIHLA_WEB_DEMO") == "1"
-    or bool(os.getenv("RENDER_EXTERNAL_HOSTNAME"))
+    or bool(os.getenv("RENDER_EXTERNAL_HOSTNAME")) or os.getenv("RENDER") == "true"
 )
-hosts = (web_demo.configure(lab, app.state.interactive) if app.state.web_demo
-         else ["127.0.0.1", "localhost", "testserver"])
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
+hosts = ["127.0.0.1", "localhost", "testserver"]
+if app.state.web_demo:
+    hosts = web_demo.configure(lab, app.state.interactive, protected=_render_auth is not None)
 
 
 @app.exception_handler(RequestValidationError)
@@ -60,6 +61,10 @@ async def invalid(request, exc):
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
+    if _render_auth is not None:
+        rejection = web_demo.authorize(request, _render_auth)
+        if rejection is not None:
+            return rejection
     if app.state.web_demo and not web_demo.allowed(
         request.method, request.scope["path"], app.state.interactive
     ):
@@ -100,6 +105,8 @@ async def guard(request: Request, call_next):
     return response
 
 
+# Contrôler l’hôte avant toute demande d’identifiants, y compris sur la sonde.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
 app.include_router(router)
 app.include_router(presence.router)
 for name in ("budget", "tour", "tickets", "admin"):

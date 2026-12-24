@@ -2,6 +2,7 @@
 from pathlib import Path
 from math import hypot
 import os
+from threading import Lock
 
 import cv2 as cv
 import numpy as np
@@ -54,6 +55,7 @@ class Yolo:
         if not path.is_file() or path.suffix.lower() != ".onnx":
             raise ValueError("Modèle ONNX local manquant")
         self.net = cv.dnn.readNetFromONNX(str(path))
+        self.lock = Lock()
 
     @staticmethod
     def centers(output, width, height, scale, dx, dy):
@@ -88,8 +90,9 @@ class Yolo:
     def detect(self, frame):
         h, w = frame.shape[:2]
         blob, scale, dx, dy = square_blob(frame)
-        self.net.setInput(blob)
-        centers = self.centers(self.net.forward(), w, h, scale, dx, dy)
+        with self.lock:
+            self.net.setInput(blob)
+            centers = self.centers(self.net.forward(), w, h, scale, dx, dy)
         return centers, len(centers)
 
 

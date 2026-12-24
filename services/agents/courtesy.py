@@ -11,6 +11,7 @@ _HELLO = (
 _THANKS = (
     r"(?:(?:un grand )?merci(?: beaucoup| bien| infiniment)?|je (?:vous|te) remercie)"
     r"(?: pour (?:tout|votre aide|ton aide)| a vous)?|"
+    r"(?:vous etes|tu es|c est) (?:tres |vraiment )?(?:gentil(?:le)?|sympa|aimable|adorable)(?: de votre part| de ta part)?|"
     r"(?:thank you|thanks)(?: very much| so much| a lot)?(?: for your help)?|"
     r"(?:muchas )?gracias(?: por (?:todo|tu ayuda))?|شكرا(?: لك| لكم| جزيلا| بزاف)?|"
     r"بارك الله فيك|الله يعطيك الصحة|الله يرحم الوالدين|chou?kran"
@@ -44,7 +45,7 @@ _NAME = r"(?: (?:rihla aero|rihla|monsieur|madame|sir|madam|senor|senora|يا ر
 _AND = r"(?:(?:et|and|y|و) )?"
 # Le contrôle d'une porte ou d'un numéro de vol reste strict une fois les
 # politesses retirées. Les mots significatifs ne sont jamais ignorés.
-_INTRO = re.compile(rf"(?:(?:{_HELLO}|{_THANKS}|{_HOW}|{_WELL}){_NAME} |rihla |يا رحلة )")
+_INTRO = re.compile(rf"(?:(?:{_HELLO}|{_THANKS}|{_HOW}|{_WELL}|{_WISH}){_NAME} |rihla |يا رحلة )")
 _END = re.compile(rf" (?:{_THANKS}|{_BYE}|{_WISH}){_NAME}$")
 _SOCIAL = (
     ("goodbye", re.compile(rf"(?:{_BYE}){_NAME}(?: {_AND}(?:{_THANKS}|{_BYE}|{_WISH}))?")),
@@ -64,7 +65,7 @@ _SOCIAL = (
         r"(?:احب|اعجبني|عجبني|كنبغي) المغرب(?: بزاف)?")),
     ("encouragement", re.compile(
         rf"(?:{_WISH})|(?:souhaite|souhaitez) moi (?:bon courage|bonne chance)|"
-        r"je suis (?:un peu )?(?:stressee?|nerveu(?:x|se))|je stresse|j ai peur de l avion|"
+        r"je suis (?:(?:un peu|tres|vraiment|assez) )?(?:stressee?|nerveu(?:x|se))|je stresse|j ai peur de l avion|"
         r"wish me (?:good )?luck|(?:i am|i m) (?:a little )?nervous|"
         r"deseame (?:buena )?suerte|estoy nervios[oa]|تمن[ىي]? لي التوفيق|انا متوترة?|دعي معايا")),
     ("welcome", re.compile(rf"(?:{_HELLO}){_NAME}")),

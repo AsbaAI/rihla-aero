@@ -147,7 +147,7 @@ def lost_child(text: str) -> bool:
     text = re.sub(
         r"\b(?:cherche|(?:re)?trouve (?:plus|pas)|looking for|cannot find|can t find|cant find|"
         r"no encuentro|كنقلب على|ما لقيتش|لا اجد) "
-        r"(?:(?:les?|la|l|los|las|un|une|the|a|salle de|sala de|petit|poste de) )*"
+        r"(?:(?:les?|des|la|l|du|de l|los|las|un|une|the|some|a|salle de|sala de|petit|poste de) )*"
         r"(?:" + "|".join((SERVICE_RULES["toilet"], SERVICE_RULES["prayer"], SERVICE_RULES["coffee"],
                             PHARMACY, POLICE, MEDICAL, CUSTOMS, FAMILY_SERVICE, SERVICE_RULES["checkin"], "agent|staff")) + r")\b", " ", text
     )

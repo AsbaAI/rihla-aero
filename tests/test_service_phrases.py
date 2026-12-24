@@ -14,6 +14,8 @@ class NaturalServices(unittest.TestCase):
             ("Bonjour, où est le petit coin, s’il vous plaît ?", "toilet", "poi.wc"),
             ("Bonjour, comment allez-vous ? Où est le petit coin ?", "toilet", "poi.wc"),
             ("Mon fils a envie de faire pipi.", "toilet", "poi.wc"),
+            ("Je cherche des toilettes pour mon fils.", "toilet", "poi.wc"),
+            ("Je cherche des médicaments pour ma fille.", "pharmacy", "poi.help"),
             ("Je voudrais me laver les mains", "toilet", "poi.wc"),
             ("Merci, où faire mes ablutions ?", "prayer", "poi.prayer"),
             ("Je voudrais me recueillir avant le départ", "prayer", "poi.prayer"),
@@ -118,6 +120,8 @@ class NaturalServices(unittest.TestCase):
 
     def test_other_requests_take_precedence(self):
         for question, intent in (
+            ("Je cherche mon fils près des toilettes", "lost_child"),
+            ("Je cherche des toilettes et je ne retrouve pas ma fille", "lost_child"),
             ("J’ai perdu mon enfant au bureau de change", "lost_child"),
             ("Je cherche un médicament et je ne retrouve pas mon fils", "lost_child"),
             ("Je fais un malaise au bureau de change", "medical"),

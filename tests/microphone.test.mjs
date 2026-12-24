@@ -1,0 +1,169 @@
+// Simule les événements et les niveaux des paquets audio, sans jouer de son.
+import assert from "node:assert/strict";
+import { microphone } from "../apps/terminal/microphone.js";
+import { spokenDecision } from "../apps/terminal/conversation.js";
+
+for (const yes of ["Oui, c’est bien !", "oui c'est bon", "Oui, c’est bien ça", "¡Sí!", "أجل", "واخا", "Yes, please"]) {
+  assert.equal(spokenDecision(yes), "yes", yes);
+}
+for (const no of ["Non, c’est pas ça.", "non merci", "لا", "No, gracias"]) {
+  assert.equal(spokenDecision(no), "no", no);
+}
+assert.equal(spokenDecision("Non, la salle de prière"), "other");
+assert.equal(spokenDecision("Arrête."), "stop");
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+const packets = [];
+const events = [];
+const tracks = [];
+let node;
+let listen;
+let fetchResult = async () => ({ text: "oui" });
+globalThis.fetch = async (url, { body, signal }) => {
+  assert.equal(url, "/v2/transcribe?lang=fr");
+  assert.equal(tracks.at(-1).enabled, false);
+  packets.push({ body, signal });
+  return { ok: true, json: fetchResult };
+};
+Object.defineProperty(globalThis, "navigator", {
+  value: { mediaDevices: { getUserMedia: () => listen() } },
+});
+function media() {
+  const track = {
+    enabled: true,
+    readyState: "live",
+    stop() { this.readyState = "ended"; },
+  };
+  tracks.push(track);
+  return { getTracks: () => [track], getAudioTracks: () => [track] };
+}
+listen = media;
+class AudioNode {
+  connect(other) { return other; }
+  disconnect() {}
+}
+globalThis.window = {
+  AudioContext: class {
+    sampleRate = 48000;
+    state = "running";
+    audioWorklet = { addModule: async () => {} };
+    createMediaStreamSource() { return new AudioNode(); }
+    async resume() {}
+    async close() { this.state = "closed"; }
+  },
+};
+globalThis.AudioWorkletNode = class extends AudioNode {
+  port = {};
+  constructor() { super(); node = this; }
+};
+const record = (value) => events.push(value);
+const mic = () => microphone(async () => "demo", "fr", record, record, record);
+const options = {
+  locale: "fr-FR", handsFree: true, onInterim: record, onSpeech: () => record("heard"),
+};
+function input(milliseconds, level = 0) {
+  const data = new Float32Array(960).fill(level);
+  for (let t = 0; t < milliseconds; t += 20) node.port.onmessage?.({ data });
+}
+const active = mic();
+await active.prime();
+assert.equal(tracks.length, 0);
+await active.start(options);
+input(18000);
+input(20, 0.02);
+input(1000);
+assert.deepEqual(events, ["micPermission", "listening"]);
+assert.equal(packets.length, 0);
+input(110, 0.04);
+input(410);
+assert.equal(events.at(-1), "heard");
+input(180);
+await tick();
+assert.deepEqual(events.splice(0), ["micPermission", "listening", "heard", "transcribing", "oui"]);
+assert.equal(packets.length, 1);
+assert.ok(packets[0].body.size < 32000); // 19 secondes de veille exclues
+assert.ok(packets[0].body.size >= 9600);
+assert.ok(new Int16Array(await packets[0].body.arrayBuffer()).some((x) => x > 0));
+assert.equal(tracks[0].enabled, false);
+
+await active.start({ ...options, confirmation: true });
+assert.equal(tracks.length, 1);
+input(2000);
+input(60, 0.025);
+assert.deepEqual(events.splice(0), ["listening", "heard"]);
+input(300);
+await tick();
+assert.deepEqual(events.splice(0), ["transcribing", "oui"]);
+assert.equal(packets.length, 2);
+fetchResult = () => new Promise((resolve) => { fetchResult = resolve; });
+await active.start(options);
+input(15000, 0.03);
+await tick();
+assert.equal(packets.at(-1).body.size, 448000);
+active.pause();
+assert.equal(packets.at(-1).signal.aborted, true);
+fetchResult({ text: "late" });
+await tick();
+assert.deepEqual(events.splice(0), ["listening", "heard", "transcribing"]);
+
+let native;
+class Local {
+  static async available(opts) {
+    assert.deepEqual(opts, { langs: ["fr-FR"], processLocally: true });
+    return "available";
+  }
+  get processLocally() { return this.local; }
+  set processLocally(x) { this.local = x; }
+  start(track) {
+    assert.equal(this.processLocally, true);
+    assert.equal(track, tracks.at(-1));
+    native = this;
+  }
+  abort() { throw Error("already closed"); }
+}
+window.SpeechRecognition = Local;
+await active.start(options);
+input(20);
+await tick();
+function deliver(transcript, isFinal) {
+  const match = Object.assign([{ transcript }], { isFinal });
+  native.onresult({ results: [match], resultIndex: 0 });
+}
+input(120, 0.04);
+deliver("Où est", false);
+deliver("Où est la porte ?", true);
+assert.deepEqual(events.splice(0), ["listening", "heard", "Où est", "Où est la porte ?"]);
+assert.equal(packets.length, 3);
+assert.equal(tracks[0].enabled, false);
+
+fetchResult = async () => ({ text: "non" });
+await active.start(options);
+input(20);
+await tick();
+input(180, 0.04);
+native.onerror();
+input(620);
+await tick();
+assert.deepEqual(events.splice(0), ["listening", "heard", "transcribing", "non"]);
+assert.equal(packets.length, 4);
+native = null;
+window.SpeechRecognition = class extends Local { static async available() { return "downloadable"; } };
+await active.start(options);
+input(140, 0.04);
+await tick();
+assert.equal(native, null);
+tracks[0].onmute();
+assert.deepEqual(events.splice(0), ["listening", "heard", "voiceUnavailable"]);
+assert.equal(tracks[0].enabled, false);
+active.abort();
+assert.equal(tracks[0].readyState, "ended");
+
+const delayed = mic();
+let grant;
+listen = () => new Promise((resolve) => { grant = resolve; });
+const waiting = delayed.start(options);
+delayed.abort();
+grant(media());
+await waiting;
+assert.equal(tracks.at(-1).readyState, "ended");
+assert.deepEqual(events.splice(0), ["micPermission"]);

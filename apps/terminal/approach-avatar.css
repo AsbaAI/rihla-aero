@@ -1,0 +1,58 @@
+/* Les articulations du SVG de secours reprennent les poses de la scène 3D.
+   Les origines sont exprimées dans le repère 540 × 556 du dessin. */
+#stage[data-render="svg"][data-approach][data-pose="wave"] svg.fallback {
+  animation: none;
+}
+#stage svg.fallback .bob {
+  transform-origin: 270px 556px;
+}
+#stage:is([data-approach="away"], [data-approach="far"]):is([data-pose="idle"], [data-pose="wave"]) svg.fallback .bob {
+  transform: translateY(38px) scale(0.9);
+}
+#stage svg.fallback .wave {
+  transform-origin: 446px 485px;
+}
+#stage[data-approach]:not([data-pose="wave"], [data-pose="listen"]) svg.fallback .wave {
+  transform: rotate(-146deg);
+}
+#stage[data-approach][data-pose="listen"] svg.fallback .wave {
+  transform: translateY(-10px) rotate(-6deg);
+}
+#stage svg.fallback .smile {
+  transform-origin: 266px 290px;
+}
+#stage[data-approach="middle"] svg.fallback .smile {
+  transform: scale(1.65, 1.35);
+}
+#stage[data-approach="near"] svg.fallback .smile {
+  transform: scale(1.4, 1.15);
+}
+#stage svg.fallback .tilt {
+  transform-origin: 269px 356px;
+}
+#stage[data-approach="near"] svg.fallback .tilt {
+  transform: rotate(-3deg);
+}
+#stage[data-approach="near"][data-pose="listen"] svg.fallback .tilt {
+  transform: rotate(-7deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #stage svg.fallback :is(.bob, .wave, .tilt, .smile) {
+    transition: transform 0.48s cubic-bezier(0.2, 0.76, 0.37, 1);
+  }
+  #stage[data-approach][data-pose="wave"] svg.fallback .wave {
+    animation: approachWave 0.61s 0.35s ease-in-out 3;
+  }
+  #stage[data-approach="near"].speaking svg.fallback .smile {
+    animation: approachVoice 0.52s ease-in-out infinite;
+  }
+  @keyframes approachWave {
+    25% { transform: rotate(-12deg); }
+    75% { transform: rotate(5deg); }
+  }
+  @keyframes approachVoice {
+    24% { transform: scale(1.22, 1.75); }
+    55% { transform: scale(1.36, 0.9); }
+    80% { transform: scale(1.28, 1.52); }
+  }
+}

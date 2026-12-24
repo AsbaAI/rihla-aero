@@ -1,0 +1,147 @@
+/** Veille volontaire. Les vignettes restent indépendantes des sessions et du comptage. */
+const errors = {
+  denied: [
+    "Autorisez la caméra pour activer l’accueil automatique.",
+    "Allow camera access to enable automatic greeting.",
+    "Permite el acceso a la cámara para activar el saludo automático.",
+    "اسمح للكاميرا بالعمل لتفعيل الترحيب التلقائي.",
+    "سمح للكاميرا باش يخدم الترحيب التلقائي.",
+  ],
+  failed: [
+    "Accueil automatique interrompu. Vérifiez la caméra et la connexion, puis réessayez.",
+    "Automatic greeting stopped. Check the camera and your connection, then try again.",
+    "El saludo automático se detuvo. Comprueba la cámara y la conexión y vuelve a intentarlo.",
+    "توقف الترحيب التلقائي. تحقق من الكاميرا والاتصال ثم أعد المحاولة.",
+    "توقّف الترحيب التلقائي. تأكد من الكاميرا والاتصال وعاود جرّب.",
+  ],
+};
+
+const PERIOD = 520;
+const FRESH = 1600;
+const SIDE = 448;
+
+export function createProximity({ api, lang, onZone, onError, onStop }) {
+  let current;
+  function stop() {
+    if (!current) return;
+    const release = current;
+    current = null;
+    release();
+    onStop();
+  }
+  async function start() {
+    if (current || document.hidden) return false;
+    const video = document.createElement("video");
+    video.playsInline = video.muted = true;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = SIDE;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    let timer, expire, watchdog, lastFrame = -1, failures = 0, previous, zone = "away";
+    let track, interrupted = 0;
+    const request = new AbortController();
+    function release() {
+      clearTimeout(timer);
+      clearTimeout(expire);
+      clearTimeout(watchdog);
+      request.abort();
+      video.onerror = null;
+      video.srcObject?.getTracks().forEach((track) => {
+        track.onended = track.onmute = null;
+        track.stop();
+      });
+      video.pause();
+      video.srcObject = null;
+      canvas.width = 0;
+    }
+    current = release;
+    const live = () => current === release;
+    function fail(error) {
+      if (!live()) return;
+      stop();
+      const key = error?.name === "NotAllowedError" ? "denied" : "failed";
+      onError(errors[key][{ fr: 0, en: 1, es: 2, ar: 3, ma: 4 }[lang()] ?? 0]);
+    }
+    function report(next) {
+      if (!live()) return;
+      // Une seule détection ne doit jamais ouvrir le micro.
+      const stable = next !== "near" || previous === "near";
+      previous = next;
+      if (stable && next !== zone) {
+        zone = next;
+        onZone(zone);
+      }
+    }
+    async function sample() {
+      if (!live()) return;
+      const begin = performance.now();
+      const epoch = interrupted;
+      try {
+        if (!track.muted && video.readyState >= 2 && video.currentTime > lastFrame) {
+          lastFrame = video.currentTime;
+          clearTimeout(watchdog);
+          watchdog = setTimeout(fail, 8000);
+          // Cadrage central pour limiter le champ transmis et garder à la même
+          // échelle les petits visages à distance, même en mode portrait.
+          const w = video.videoWidth, h = video.videoHeight;
+          const edge = Math.floor(Math.max(w, h) / 2);
+          if (edge < 32) throw Error("CAMERA_SIZE");
+          ctx.drawImage(video, (w - edge) / 2, (h - edge) / 2, edge, edge, 0, 0, SIDE, SIDE);
+          const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.76));
+          ctx.clearRect(0, 0, SIDE, SIDE);
+          if (!live()) return;
+          if (epoch !== interrupted || track.muted) throw Error("INTERRUPTED");
+          if (!jpeg?.size || jpeg.size > 131072) throw Error("JPEG");
+          const { zone: next } = await api("vision/proximity", jpeg, "", request.signal);
+          if (!live()) return;
+          if (!["away", "far", "middle", "near"].includes(next)) throw Error("ZONE");
+          failures = 0;
+          // Une réponse retardée, une image figée ou un réseau coupé doivent
+          // refermer le micro, y compris si fetch n'a pas encore échoué.
+          const validFor = FRESH - (performance.now() - begin);
+          clearTimeout(expire);
+          if (validFor > 0) expire = setTimeout(() => report("away"), validFor);
+          report(validFor > 0 && epoch === interrupted && !track.muted ? next : "away");
+        }
+      } catch (error) {
+        if (!live()) return;
+        report("away");
+        if ((error.status && error.status !== 429) || ++failures >= 3) return fail(error);
+      }
+      if (live()) timer = setTimeout(sample, Math.max(30, PERIOD - (performance.now() - begin)));
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: "user" }, width: { ideal: 960 }, height: { ideal: 540 },
+          frameRate: { ideal: 8 },
+        },
+      });
+      if (!live()) {
+        stream.getTracks().forEach((track) => track.stop());
+        return false;
+      }
+      video.srcObject = stream;
+      video.onerror = fail;
+      track = stream.getVideoTracks()[0];
+      track.onended = fail;
+      track.onmute = () => {
+        interrupted++;
+        report("away");
+      };
+      watchdog = setTimeout(fail, 8000);
+      await video.play();
+      if (!live()) return false;
+      sample();
+      return true;
+    } catch (error) {
+      fail(error);
+      return false;
+    }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stop();
+  });
+  window.addEventListener("pagehide", stop);
+  return { start, stop, active: () => !!current };
+}

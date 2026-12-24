@@ -15,6 +15,7 @@ class PrivateRender(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, {
             "RENDER": "true",
+            "RENDER_GIT_COMMIT": "a" * 40,
             "RENDER_EXTERNAL_HOSTNAME": "rihla-prive.onrender.com",
             "RIHLA_RENDER_PRIVATE": "1",
             "RIHLA_INTERACTIVE": "1",
@@ -61,6 +62,7 @@ with patch.object(preparer_render, "YOLO", Path("preparer_render.py")), \\
     with TestClient(app, base_url='https://rihla-prive.onrender.com') as c:
         assert c.get('/health').json() == {"status": "ok", "mode": "simulation"}
         assert c.head('/health').status_code == 200
+        assert c.get('/health').headers['x-rihla-release'] == 'a' * 12
         assert c.get('/', headers={'host':'other.onrender.com'}).status_code == 400
         assert c.get('/', headers={'x-forwarded-proto':'http'}).status_code == 403
         assert c.get('/', auth=('rihla','errone')).status_code == 401
@@ -68,7 +70,7 @@ with patch.object(preparer_render, "YOLO", Path("preparer_render.py")), \\
             result = c.get(path)
             assert result.status_code == 401 and result.headers['www-authenticate'].startswith('Basic ')
             assert result.headers['cache-control'] == 'no-store'
-        for path in ('/health', '/v2/session', '/v2/vision/frame', '/v2/transcribe'):
+        for path in ('/health', '/v2/session', '/v2/vision/frame', '/v2/vision/proximity', '/v2/transcribe'):
             assert c.post(path, json={}).status_code == 401
         c.auth = ('rihla', os.environ['RIHLA_ACCESS_PASSWORD'])
         home = c.get('/')

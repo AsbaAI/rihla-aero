@@ -180,6 +180,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "present": bool(monitor and monitor.read(kiosk) == "present"),
         "presence_ms": c.presence_ms,
         "vision": c.vision,
+        "proximity": interactive and c.vision and c.alert == "off" and face_available(),
         "attention": c.vision and not interactive and face_available(),
         "jersey_camera": jersey_camera,
         "age_demo": _age_demo(c) and face_available(),
@@ -328,6 +329,9 @@ def ask(req: Ask):
     with lab.lock:
         running()
         s = lab.get(req.session_id)
+        if req.preview:
+            # Une correction orale doit retrouver le vol et le trajet initiaux.
+            return result
         s.lang = result["lang"]
         # Un refus ou un changement de destination retire la carte. Seul un
         # nouveau /route accepté autorise un transfert vers la seconde borne.
@@ -554,6 +558,37 @@ async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | No
     lab.get(x_session_id, touch=False)
     running()
     return {"text": text}
+
+
+@router.post("/vision/proximity")
+async def proximity(request: Request):
+    """Veille distincte du comptage et indépendante des sessions voyageurs."""
+    if not request.app.state.interactive:
+        raise HTTPException(404)
+    running()
+    if not lab.settings.vision:
+        raise HTTPException(409, "DISABLED")
+    if request.headers.get("content-type", "").split(";")[0] != "image/jpeg":
+        raise HTTPException(415, "JPEG_ONLY")
+    raw = bytearray()
+    async for part in request.stream():
+        if len(raw) + len(part) > 131072:
+            raise HTTPException(413, "FRAME_SIZE")
+        raw.extend(part)
+    from services.vision.proximity import detect_zone
+
+    try:
+        zone = await run_in_threadpool(detect_zone, bytes(raw))
+    except BlockingIOError:
+        raise HTTPException(429, "FRAME_PENDING") from None
+    except ValueError:
+        raise HTTPException(422, "INVALID_IMAGE") from None
+    except RuntimeError:
+        raise HTTPException(503, "FACE_MODEL") from None
+    running()
+    if not lab.settings.vision:
+        raise HTTPException(409, "DISABLED")
+    return {"zone": zone}
 
 
 @router.post("/vision/frame")

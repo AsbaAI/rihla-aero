@@ -1,4 +1,4 @@
-"""Recette du profil privé avec un micro virtuel et des données fictives."""
+"""Recette mains libres avec capture PCM, caméra virtuelle et détection contrôlée."""
 
 import os
 from pathlib import Path
@@ -9,21 +9,62 @@ from unittest.mock import patch
 from playwright.sync_api import expect, sync_playwright
 
 from browser_directions import demo
-from services.terminal import speech
+from services.terminal import api, speech
+from services.vision import proximity
 
 
-def exercise(page, host):
-    # Le navigateur doit livrer un vrai signal PCM mais aucun modèle lourd n'est requis en CI.
+def setup(page):
     page.add_init_script("""
         window.tracks = [];
+        window.lines = [];
+        speechSynthesis.speak = item => {
+            lines.push(item.text);
+            if (item.text.includes("reformuler")) document.body.dataset.correction = "true";
+            setTimeout(() => item.onend?.(), 100);
+        };
+        // Les tests exercent toujours la voie PCM, même sur une machine
+        // qui possède un pack de dictée local.
+        window.SpeechRecognition = window.webkitSpeechRecognition = undefined;
         const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
         navigator.mediaDevices.getUserMedia = async constraints => {
-          const stream = await capture(constraints);
+          let stream;
+          if (window.synthetic && constraints.video) {
+            // Des images régulières même si la capture virtuelle de Chromium
+            // partage ses ressources avec un autre navigateur du banc.
+            const frame = document.createElement('canvas');
+            frame.width = 480;
+            frame.height = 270;
+            const ctx = frame.getContext('2d');
+            stream = frame.captureStream(10);
+            const camera = stream.getVideoTracks()[0];
+            const loop = setInterval(() => {
+              if (camera.readyState === 'ended') return clearInterval(loop);
+              ctx.fillStyle = 'hsl(' + Date.now() % 360 + ', 60%, 60%)';
+              ctx.fillRect(0, 0, frame.width, frame.height);
+            }, 90);
+          } else if (window.synthetic && constraints.audio) {
+            window.audioInput = new AudioContext();
+            await audioInput.resume();
+            window.dest = audioInput.createMediaStreamDestination();
+            stream = dest.stream;
+            const wav = await fetch('/voice/coffee-fr.mp3').then(r=>r.arrayBuffer());
+            const sample = await audioInput.decodeAudioData(wav);
+            window.talk = () => {
+              const clip = audioInput.createBufferSource();
+              clip.buffer = sample;
+              clip.connect(dest);
+              clip.start(0, .4, .7);
+            };
+          } else stream = await capture(constraints);
           tracks.push(...stream.getTracks());
-          document.body.dataset.tracks = tracks.length;
           return stream;
         };
     """)
+
+
+def exercise(page, host):
+    # Une vraie prise AudioWorklet lit une phrase préenregistrée puis du silence.
+    setup(page)
     page.goto(host)
     ui = page.locator
     expect(ui("#liveCamera")).to_be_visible()
@@ -31,21 +72,24 @@ def exercise(page, host):
     assert page.evaluate("tracks.length") == 0
     ui("#mic").click()
     expect(ui("#modal #stage")).to_be_visible()
-    expect(ui("#followUp")).not_to_be_checked()
+    expect(ui("#followUp")).to_be_checked()
     assert page.evaluate("tracks.length") == 0
-    ui("#followUp").check()
     with page.expect_response("**/v2/transcribe?lang=fr", timeout=24000) as first:
         ui("#content .major").click()
     assert first.value.ok
-    assert page.evaluate("tracks[0].readyState === 'ended'")
-    expect(ui("#reply")).to_contain_text("numéro de vol")
-    expect(ui("body")).to_have_attribute("data-tracks", "2", timeout=12000)
-    expect(ui("#destination")).to_contain_text("A03", timeout=24000)
-    assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
+    expect(ui("#intentTitle")).to_contain_text("RX101")
+    expect(ui("#voiceClock")).to_be_visible()
+    expect(ui("#guide")).to_be_hidden()
+    page.wait_for_timeout(2200)
+    expect(ui("#guide")).to_be_hidden()
+    expect(ui("#destination")).to_contain_text("A03", timeout=7000)
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    assert page.evaluate("tracks.length === 1 && tracks[0].enabled")
     ui("#mic").click()
     expect(ui("#mic")).to_have_accessible_name("Parler à Rihla")
+    assert page.evaluate("tracks[0].readyState === 'ended'")
     ui("#mic").click()
-    expect(ui("body")).to_have_attribute("data-tracks", "3")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
     ui("#mic").click()
     assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
     ui("#question").fill("À quelle heure j’embarque ?")
@@ -60,12 +104,96 @@ def exercise(page, host):
     ui("#close").click()
     ui("#scan").click()
     expect(ui(".cameraSamples a")).to_have_count(3)
-    assert page.evaluate("tracks.length") == 3
+    assert page.evaluate("tracks.length") == 2
     ui("#end").click()
     expect(ui("#cameraPanel")).to_be_hidden()
     expect(ui("#voiceStatus")).to_be_hidden()
-    ui("#mic").click()
-    expect(ui("#followUp")).not_to_be_checked()
+
+
+def exercise_auto(page, host):
+    setup(page)
+    page.add_init_script("window.synthetic = true")
+    ui = page.locator
+    zone = "away"
+
+    def speak():
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        page.evaluate("talk()")
+        expect(ui("#mic")).to_have_attribute("data-phase", "hearing")
+
+    def check(title):
+        expect(ui("#intentTitle")).to_contain_text(title)
+        expect(ui("#voiceClock")).to_be_visible()
+        if os.getenv("RIHLA_DIALOG_SHOTS"):
+            page.screenshot(path=os.getenv("RIHLA_DIALOG_SHOTS") + title.split()[0] + str(recognize.call_count) + ".png")
+
+    with patch.object(proximity, "detect_zone", side_effect=lambda raw: zone), \
+            patch.object(api, "face_available", return_value=True), \
+            patch.object(speech, "recognize", side_effect=[
+                "Où sont les toilettes ?", "Non merci.", "Salle de prière", "Oui c’est bien ça !",
+                "Un café", "Non, plutôt les toilettes", "J’ai du mal à respirer", "Porte A01",
+            ]) as recognize:
+        page.goto(host)
+        expect(ui("#handsFree")).to_be_visible()
+        if os.getenv("RIHLA_DIALOG_SHOTS"):
+            page.wait_for_timeout(450)
+            page.screenshot(path=os.getenv("RIHLA_DIALOG_SHOTS") + "home.png")
+        ui("#handsFree").click()
+        assert page.evaluate("tracks.length === 0")
+        ui("#content .major").click()
+        expect(ui("#zone")).to_contain_text("Micro coupé")
+        zone = "far"
+        expect(ui('#stage[data-approach="far"]')).to_have_attribute("data-pose", "wave")
+        zone = "middle"
+        expect(ui("#stage")).to_have_attribute("data-approach", zone)
+        assert page.evaluate("tracks.length === 1 && tracks[0].kind === 'video'")
+        zone = "near"
+        expect(ui("#stage")).to_have_attribute("data-approach", "near")
+        expect(ui("#voiceStatus")).to_contain_text("Bonjour")
+        speak()
+        check("Les toilettes")
+        # La prise de parole à la fin de la fenêtre neutralise le délai,
+        # même quand la transcription arrive plus de 3 s après la question.
+        page.wait_for_timeout(2100)
+        speak()
+        expect(ui("#voiceClock")).to_be_hidden()
+        expect(ui("body")).to_have_attribute("data-correction", "true")
+        expect(ui("#guide")).to_be_hidden()
+        speak()
+        check("Salle de prière")
+        speak()
+        expect(ui("#destination")).to_contain_text("prière")
+        assert page.evaluate("tracks.length === 2")
+        speak()
+        check("Pause café")
+        speak()
+        check("Les toilettes")
+        expect(ui("#destination")).to_contain_text("prière")
+        # Une urgence pendant la confirmation interrompt le trajet.
+        speak()
+        expect(ui("#modal")).to_contain_text("secours")
+        expect(ui("#guide")).to_be_hidden()
+        expect(ui("#checkRequest")).to_be_hidden()
+        assert page.evaluate("tracks[1].readyState === 'ended'")
+        ui("#close").click()
+        ui("#mic").click()
+        speak()
+        check("Porte A01")
+        zone = "middle"
+        expect(ui("#stage")).to_have_attribute("data-approach", "middle")
+        expect(ui("#checkRequest")).to_be_hidden()
+        assert page.evaluate("tracks.at(-1).readyState === 'ended' && tracks[0].readyState === 'live'")
+        zone = "away"
+        page.wait_for_timeout(3650)
+        expect(ui("#guide")).to_be_hidden()
+        expect(ui("#zone")).to_contain_text("Micro coupé")
+        assert recognize.call_count == 8
+        zone = "near"
+        expect(ui("#voiceStatus")).to_contain_text("Bonjour")
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        ui("#standby").click()
+        expect(ui("#standby")).to_be_hidden()
+        assert page.evaluate("tracks.every(t=>t.readyState === 'ended')")
 
 
 if __name__ == "__main__":
@@ -73,23 +201,30 @@ if __name__ == "__main__":
         wav = Path(folder) / "capture.wav"
         source = Path(__file__).resolve().parents[1] / "apps/terminal/voice/coffee-fr.mp3"
         subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(source), "-ac", "1",
-                        "-ar", "48000", "-af", "apad=pad_dur=2", str(wav)], check=True)
-        with demo() as host, sync_playwright() as p, patch.object(speech, "available", return_value=True), \
-                patch.object(speech, "recognize", side_effect=["Mon vol", "R X cent un"]) as recognize:
+                        "-ar", "48000", "-af", "apad=pad_dur=6", str(wav)], check=True)
+        with demo() as host, sync_playwright() as p, patch.object(speech, "available", return_value=True):
             browser = p.chromium.launch(executable_path=os.getenv("RIHLA_BROWSER"), args=[
-                "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+                "--disable-webgl", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
                 f"--use-file-for-fake-audio-capture={wav}%noloop",
             ])
             try:
-                page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
                 errors = []
-                page.on("pageerror", lambda error: errors.append(str(error)))
-                exercise(page, host)
+                for test in (exercise, exercise_auto):
+                    page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+
+                    if test == exercise:
+                        with patch.object(speech, "recognize", return_value="R X cent un") as recognize:
+                            test(page, host)
+                            assert recognize.call_count == 1
+                            data, lang = recognize.call_args.args
+                            assert 9600 <= len(data) <= 448000 and any(data) and lang == "fr"
+                    else:
+                        test(page, host)
+                    print(test.__name__, "OK", flush=True)
+                    page.close()
                 assert not errors, errors
-                assert recognize.call_count == 2
-                for call in recognize.call_args_list:
-                    data, lang = call.args
-                    assert 9600 <= len(data) <= 448000 and any(data) and lang == "fr"
-                print("RIHLA • Accord, micro, relance, contexte vol, arrêt et police vérifiés.")
             finally:
+                if errors:
+                    print(errors)
                 browser.close()

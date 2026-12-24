@@ -183,6 +183,34 @@ class AirportConversation(unittest.TestCase):
             if intent == "pharmacy":
                 self.assertIn("comptoir d’information", r["message"])
 
+    def test_spoken_urgencies_skip_the_flight_feed(self):
+        lab = Lab()
+        with patch.object(api, "lab", lab), patch.object(api, "feed", side_effect=AssertionError):
+            sid = lab.new("B01", "fr")
+            for text, kind in (
+                ("Je ne vois plus mon fils de 5 ans", "lost_child"),
+                ("J’ai du mal à respirer", "medical"),
+                ("Ma mère est tombée et ne répond plus", "medical"),
+                ("Non, je n’arrive plus à respirer", "medical"),
+            ):
+                with self.subTest(text=text):
+                    self.assertEqual(api.ask(Ask(session_id=sid, text=text))["assist"], kind)
+        self.assertIsNone(answer("Je ne vois plus les toilettes pour mon fils", "fr", DEMO)["assist"])
+
+    def test_rejected_voice_preview_keeps_previous_context(self):
+        lab = Lab()
+        sid = lab.new("B01", "fr")
+        journey = lab.get(sid)
+        journey.flight_code = "RX101"
+        journey.flight_id = next(f["id"] for f in DEMO["flights"] if f["code"] == "RX101")
+        with patch.object(api, "lab", lab), patch.object(api, "feed", return_value=("simulation", DEMO)):
+            r = api.ask(Ask(session_id=sid, text="Where are the toilets?", preview=True))
+            self.assertEqual(r["poi"], "poi.wc")
+            self.assertEqual((journey.flight_code, journey.lang), ("RX101", "fr"))
+            self.assertEqual(lab.totals["questions"], 0)
+            r = api.ask(Ask(session_id=sid, text="À quelle heure j’embarque ?"))
+            self.assertEqual(r["flight_code"], "RX101")
+
     def test_domain_guard_precedes_destinations_and_services(self):
         for text in (
             "La météo à Paris ?", "Quel temps fait-il à Dakar ?", "Recette de café",

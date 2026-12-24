@@ -98,6 +98,8 @@ export function createCamera({
   flights,
   onPresence,
   onTicket,
+  beforeActivate,
+  afterStop,
   onError,
 }) {
   const t = (key) => copy[key][{ fr: 0, en: 1, es: 2, ar: 3, ma: 4 }[lang()] ?? 0];
@@ -111,11 +113,13 @@ export function createCamera({
   let release,
     reset = Promise.resolve();
   function stop() {
+    const wasOpen = !!release;
     release?.();
     release = null;
     panel.hidden = true;
     panel.replaceChildren();
     button.setAttribute("aria-expanded", "false");
+    if (wasOpen) afterStop?.();
   }
   function open(scan = false) {
     if (document.hidden) return;
@@ -287,6 +291,7 @@ export function createCamera({
         timer = setTimeout(() => sample(id), Math.max(30, 520 - (performance.now() - begin)));
     }
     async function activate() {
+      beforeActivate?.();
       clear();
       const id = generation;
       running = true;

@@ -117,6 +117,56 @@ def exercise(page, host):
     assert len(page.evaluate("test.errors")) == 1
 
 
+def exercise_proximity(page):
+    # Une caméra verticale et des réponses simulées rendent la recette indépendante de YuNet.
+    page.evaluate("""async () => {
+        const {createProximity} = await import('/proximity.js');
+        const canvas = document.createElement('canvas');
+        canvas.width = 540;
+        canvas.height = 960;
+        const ctx = canvas.getContext('2d');
+        const render = setInterval(() => ctx.fillRect(0, 0, 540, 960), 60);
+        window.approach = {zones: [], errors: [], stops: 0, calls: 0, render};
+        navigator.mediaDevices.getUserMedia = async constraints => {
+            if (constraints.audio) throw Error('microphone');
+            if (approach.refuse) throw new DOMException('refus', 'NotAllowedError');
+            const stream = canvas.captureStream(10);
+            approach.track = stream.getVideoTracks()[0];
+            return stream;
+        };
+        const replies = ['far', 'middle', 'near', 'away', 'near', 'near', 'near'];
+        window.standby = createProximity({
+            lang: () => 'fr',
+            onZone: zone => approach.zones.push(zone),
+            onError: message => approach.errors.push(message),
+            onStop: () => approach.stops++,
+            api: async (path, jpeg, id, signal) => {
+                const bitmap = await createImageBitmap(jpeg);
+                if (id || path !== 'vision/proximity' || bitmap.width !== 448 ||
+                    bitmap.height !== 448 || jpeg.type !== 'image/jpeg') throw Error('format');
+                bitmap.close();
+                approach.calls++;
+                if (replies.length) return {zone: replies.shift()};
+                approach.signal = signal;
+                await new Promise(resolve => {approach.resolve = resolve});
+                return {zone: 'near'};
+            },
+        });
+    }""")
+    assert not page.evaluate("standby.active() || approach.track")
+    assert page.evaluate("standby.start()")
+    page.wait_for_function("approach.signal && approach.zones.at(-1) === 'away'", timeout=12000)
+    assert page.evaluate("approach.zones") == ["far", "middle", "away", "near", "away"]
+    assert page.evaluate("standby.active() && approach.track.readyState === 'live'")
+    page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide')); approach.resolve()")
+    assert page.evaluate("approach.signal.aborted && approach.track.readyState === 'ended'")
+    assert page.evaluate("!standby.active() && approach.stops === 1 && !approach.errors.length")
+    page.evaluate("clearInterval(approach.render); approach.refuse = true")
+    assert not page.evaluate("standby.start()")
+    assert "Autorisez" in page.evaluate("approach.errors[0]")
+    assert page.evaluate("!standby.active() && approach.stops === 2")
+
+
 if __name__ == "__main__":
     with patch.dict(os.environ, RIHLA_INTERACTIVE="1", RIHLA_YOLO_ONNX=""), demo() as host, sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.getenv("RIHLA_BROWSER"))
@@ -125,7 +175,8 @@ if __name__ == "__main__":
             errors = []
             page.on("pageerror", lambda error: errors.append(error))
             exercise(page, host)
+            exercise_proximity(page)
             assert not errors, errors
-            print("RIHLA • Consentement, OpenCV, passages, QR, refus et arrêt vérifiés.")
+            print("RIHLA • Consentement, OpenCV, passages, QR, proximité, refus et arrêt vérifiés.")
         finally:
             browser.close()

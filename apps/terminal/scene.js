@@ -55,8 +55,29 @@ export function scene(stage) {
   const canvas = stage.querySelector("canvas");
   let avatar,
     pose = "idle",
+    zone = null,
     speaking = false,
+    preparingSvg = false,
     gestureEnd;
+  // L'image de secours reste visible pendant le chargement. N'importer les
+  // articulations du dessin local que si l'approche doit fonctionner sans WebGL.
+  async function prepareSvg() {
+    const img = stage.querySelector("img.fallback");
+    if (!img || preparingSvg || !zone || stage.dataset.render !== "svg") return;
+    preparingSvg = true;
+    try {
+      const response = await fetch("/tour/avatar.svg", { mode: "same-origin" });
+      if (!response.ok) return;
+      const svg = new DOMParser().parseFromString(await response.text(), "image/svg+xml").documentElement;
+      if (svg.localName !== "svg" || !svg.querySelector(".bob .wave")) return;
+      svg.classList.add("fallback");
+      img.replaceWith(document.importNode(svg, true));
+    } catch {
+      // L'image statique reste disponible même si le réseau a été interrompu.
+    } finally {
+      preparingSvg = false;
+    }
+  }
   function act(next, holdMs = 3000) {
     clearTimeout(gestureEnd);
     pose = next;
@@ -65,6 +86,18 @@ export function scene(stage) {
     if (next === "wave" || ["left", "right", "cheer", "clap", "present", "heart"].includes(next)) {
       gestureEnd = setTimeout(() => act("idle"), next === "wave" ? 2250 : holdMs);
     }
+  }
+  // Le suivi pilote la posture de fond. Un geste de guidage, la réflexion
+  // ou l'écoute restent prioritaires sur le salut à distance.
+  function approach(next = null) {
+    if (zone === next) return;
+    zone = next;
+    if (zone) stage.dataset.approach = zone;
+    else delete stage.dataset.approach;
+    avatar?.setApproach(zone);
+    prepareSvg();
+    if (zone === "far" && (pose === "idle" || pose === "wave")) act("wave");
+    else if (pose === "wave") act("idle");
   }
   function speak(value) {
     speaking = value;
@@ -75,6 +108,7 @@ export function scene(stage) {
     avatar?.dispose();
     avatar = null;
     stage.dataset.render = "svg";
+    prepareSvg();
   }
   async function load() {
     try {
@@ -84,6 +118,7 @@ export function scene(stage) {
         return fallback();
       const { createAvatar } = await import("./avatar3d.js");
       avatar = createAvatar(canvas);
+      avatar.setApproach(zone);
       avatar.setState(pose);
       avatar.setSpeaking(speaking);
       stage.dataset.render = "webgl";
@@ -97,5 +132,5 @@ export function scene(stage) {
   });
   canvas.addEventListener("webglcontextrestored", load);
   load();
-  return { act, speak };
+  return { act, speak, approach };
 }

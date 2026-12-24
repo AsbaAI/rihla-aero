@@ -64,6 +64,10 @@ SERVICE_AGENTS = {
 EXIT = r"salida de emergencia|sortie (?:de secours|d urgence)|emergency exit|مخرج الطواري"
 MEDICAL = ("emergencias?|urgencias?|medic[oa]|ambulancia|enferm[oa]|herid[oa]|primeros auxilios|السبيطار|الطبيب|عيانة|عيطو للاسعاف|"
            "urgence[s]?|emergenc(?:y|ies)|medecin|doctor|ambulance|malade|malaise|medical[e]?|"
+           r"(?:mal|difficulte[s]?) a respirer|(?:arrive|parviens) (?:plus|pas) a respirer|"
+           r"(?:tomb[eé]e?|effondree?|inconscient[e]?) (?:et )?(?:\w+ ){0,3}(?:repond|reagit|respire) (?:plus|pas)|"
+           r"ne (?:repond|reagit) plus(?! au telephone)|i (?:can t|cannot) breathe|can t breathe|"
+           r"trouble breathing|no puedo respirar|dificultad para respirar|صعوبة في التنفس|لا استطيع التنفس|"
            "je me sens mal|respire (?:plus|mal)|douleur (?:dans la poitrine|thoracique)|blesse[es]?|"
            "first aid|secours|sick|injured|طواري|الطواري|اسعاف|الاسعاف|طبيب|مريض|عيان|النجدة|الطوارئ|"
            "(?:ال)?(?:مساعدة|حالة|رعاية) (?:ال)?طبية")
@@ -151,6 +155,8 @@ def lost_child(text: str) -> bool:
         r"(?:ال)?(?:طفل|طفلة|ولد|بنت|اطفال) (?:وحيد[ة]?|وحدها?|بمفردها?|بدون مرافق|بوحد(?:و|ها))"
     )
     looking_for_family = (
+        r"(?:vois|voyons) (?:plus|pas) (?:mon|ma|mes|notre|nos) (?:petite? )?(?:enfants?|fils|fille|garcon|bebe)|"
+        r"(?:can t see|cannot see) (?:my|our) (?:child|daughter|son|baby)|"
         r"ou (?:est|sont|se trouvent?) (?:mon|ma|mes|notre|nos) (?:parents?|maman|papa|mere|pere|enfants?|fille|fils)|"
         r"where (?:is|are) (?:my|our) (?:parents?|mom|mum|dad|mother|father|children|child|daughter|son)|"
         r"donde (?:esta|estan) mis? (?:padres?|madre|hijos?|hijas?)|"

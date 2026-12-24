@@ -1,0 +1,253 @@
+// Une question n'engage aucun trajet avant validation. Les mots du passager
+// ne sont jamais lus à voix haute : le libellé vient du catalogue de la borne.
+import { microphone } from "./microphone.js";
+import { label } from "./labels.js";
+
+const names = {
+  toilet: "voiceToilet", coffee: "voiceCoffee", coffee_flight: "voiceCoffee",
+  information: "voiceHelp", pharmacy: "voicePharmacy", rail: "voiceTrain",
+  baggage: "voiceBags", baggage_claim: "voiceBags", transfer: "voiceTransfer",
+  checkin: "voiceCheckin", zone_one: "voiceCheckin", transport: "voiceTransport",
+  shop_flight: "shopStop", stay_flight: "stay", step_free: "voiceSteps",
+  step_free_route: "voiceSteps", repeat_route: "voiceRepeat", match: "voiceMatch",
+  scan_ticket: "voiceScan", timing: "voiceTiming", next_flight: "voiceNext",
+};
+
+export function shortRequest(answer, state) {
+  const { intent, poi, lang, flight_code: code } = answer;
+  const t = (key) => label(key, lang);
+  if (answer.assist || answer.agent === "guardrails" || answer.choices?.length) return "";
+  if (intent === "identified" && code) return t("voiceFlight") + " " + code;
+  if (intent === "status" && code) return t("voiceStatusFlight") + " " + code;
+  if (intent === "gate_only" && poi?.startsWith("gate.")) return t("gate") + " " + poi.slice(5);
+  if (Object.hasOwn(names, intent)) return t(names[intent]);
+  return state?.pois?.find((item) => item.id === poi)?.[lang] || "";
+}
+
+export function spokenDecision(text) {
+  const words = text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  if (/^(?:oui(?: oui)?(?: c est (?:bien|bon|(?:bien )?(?:ca|cela))| parfait| merci| tout a fait| s il vous plait)?|c est (?:bien )?ca|exact(?:ement)?|d accord|ok(?:ay)?|bien sur|tout a fait|confirme[r]?|vas y|allez y|yes(?: please| that s right)?|that s right|correct|confirm|si(?: por favor)?|claro|vale|واخا|اه|ايه|نعم|اجل|صحيح|ايوه|طبعا|تمام)$/u.test(words)) return "yes";
+  if (/^(?:non(?: non)?(?: merci| pas ca| c est pas ca| ce n est pas ca| pas du tout)?|pas (?:du tout|ca)|annule[r]?|no(?: thanks| gracias)?|cancel|لا(?: شكرا)?|ماشي هادشي|ماشي هدا|الغاء)$/u.test(words)) return "no";
+  if (/^(?:stop|arrete[rz]?|terminer|fin de (?:la )?conversation|stop listening|parar|توقف|حبس)$/u.test(words)) return "stop";
+  return "other";
+}
+
+const $ = (id) => document.getElementById(id);
+const WAIT = 3000;
+// Laisser passer le dernier paquet AudioWorklet avant de conclure au silence.
+const DRAIN = 120;
+
+export function createConversation({
+  session, lang, locale, ready, speaking, say, silence, capture, preview, execute,
+  interrupt, onEnd, interact, continuous, handsFree, windowState,
+}) {
+  const t = (key) => label(key, lang());
+  let input, inputLanguage, clock, timer, pending, stopped = false, phase = "idle";
+  let attempt = 0, checking = false;
+  const cancel = new AbortController();
+  const card = $("checkRequest");
+  function status(text, warning = false) {
+    $("voiceStatus").hidden = !text;
+    $("voiceStatus").textContent = text || "";
+    $("voiceStatus").classList.toggle("warning", warning);
+  }
+  function disarm() {
+    clearTimeout(clock);
+    $("voiceClock").hidden = true;
+    $("checkHint").textContent = "";
+  }
+  function hideCard() {
+    disarm();
+    pending = null;
+    card.hidden = true;
+    $("intentTitle").textContent = "";
+  }
+  function pause() {
+    clearTimeout(timer);
+    input?.pause();
+    capture(false);
+    disarm();
+  }
+  function stop(reason) {
+    if (stopped) return;
+    stopped = true;
+    cancel.abort();
+    clearTimeout(timer);
+    input?.abort();
+    hideCard();
+    capture(false);
+    status("");
+    delete $("mic").dataset.phase;
+    delete $("mic").dataset.conversation;
+    $("voiceChoices").replaceChildren();
+    $("voiceChoices").hidden = true;
+    onEnd(reason);
+  }
+  function active() {
+    if (!stopped && !ready()) stop();
+    return !stopped;
+  }
+  function setPhase(next) {
+    phase = next;
+    $("mic").dataset.phase = next;
+  }
+  function fail(key) {
+    if (stopped) return;
+    if (key === "noSpeech" && pending) return correct();
+    if (key === "noSpeech" && handsFree && attempt++ < 2) {
+      pause();
+      status(t("noSpeech"), true);
+      return afterReply();
+    }
+    stop(key);
+    status(t(key || "voiceUnavailable"), true);
+  }
+  function onVoice() {
+    if (stopped) return;
+    disarm();
+    if (phase !== "hearing") {
+      interrupt();
+      capture(true, "listening");
+    }
+    interact();
+    setPhase("hearing");
+  }
+  function progress(key) {
+    if (stopped) return;
+    if (key === "listening") {
+      setPhase("listening");
+      if (pending) {
+        $("checkHint").textContent = t("checkSilence");
+        $("voiceClock").hidden = false;
+        clock = setTimeout(() => decide(true), WAIT + DRAIN);
+      }
+    } else if (key === "transcribing") {
+      disarm();
+      setPhase("transcribing");
+    }
+    capture(true, key);
+    status(t(key));
+  }
+  function device() {
+    if (!input || inputLanguage !== lang()) {
+      input?.abort();
+      inputLanguage = lang();
+      input = microphone(session, inputLanguage, progress, result, fail);
+    }
+    return input;
+  }
+  function listen() {
+    if (!active()) return;
+    setPhase("starting");
+    capture(true);
+    try {
+      device().start({
+        confirmation: !!pending, handsFree, locale: locale(), onSpeech: onVoice,
+        onInterim: (text) => {
+          if (stopped || !text) return;
+          onVoice();
+          status(text);
+        },
+      });
+    } catch {
+      fail("voiceUnavailable");
+    }
+  }
+  function afterReply(maxDuration = 24000) {
+    if (!active()) return;
+    setPhase("reply");
+    // Ne jamais écouter la borne elle-même, même si le moteur de synthèse se bloque.
+    const until = performance.now() + (pending ? 5500 : maxDuration);
+    function resume() {
+      if (!active()) return;
+      if (speaking()) {
+        if (performance.now() < until) {
+          timer = setTimeout(resume, 75);
+          return;
+        }
+        silence();
+      }
+      timer = setTimeout(listen, 115);
+    }
+    resume();
+  }
+  function correct() {
+    if (!active()) return;
+    pause();
+    hideCard();
+    silence();
+    status(t("correctVoice"));
+    say(t("correctVoice"));
+    afterReply();
+  }
+  async function accept(question) {
+    if (!active()) return;
+    status("");
+    setPhase("answer");
+    await execute(question);
+    if (!active()) return;
+    if (!continuous) return stop();
+    if (speaking()) status(t("speakingNow"));
+    afterReply();
+  }
+  function decide(yes) {
+    if (!active() || !pending) return;
+    if (!yes) return correct();
+    const { question } = pending;
+    pause();
+    hideCard();
+    silence();
+    interact();
+    return accept(question);
+  }
+  async function result(text) {
+    if (!active()) return;
+    pause();
+    interact();
+    attempt = 0;
+    text = text.trim();
+    const decision = spokenDecision(text);
+    if (decision === "stop") return stop("stop");
+    if (pending) {
+      if (decision !== "other") return decide(decision === "yes");
+      // « Non, la salle de prière » remplace la proposition, sans accepter la première.
+      text = text.replace(/^(?:non|no|لا)[\s,.،!]+/iu, "").trim();
+      if (!text) return correct();
+    }
+    const wasCorrection = !!pending;
+    hideCard();
+    interrupt();
+    setPhase("checking");
+    status(t("waiting"));
+    checking = true;
+    try {
+      const answer = await preview(text, cancel.signal);
+      if (!active()) return;
+      checking = false;
+      if (wasCorrection && answer.intent === "blocked") return correct();
+      const title = shortRequest(answer, windowState());
+      // Aide immédiate, questions imprécises, refus et salutations n'attendent pas un oui.
+      if (!title) return accept(text);
+      pending = { question: text };
+      const prompt = title + (["ar", "ma"].includes(answer.lang) ? "؟" : " ?");
+      status("");
+      $("intentTitle").textContent = prompt;
+      $("checkHint").textContent = t("repeatConfirm");
+      card.hidden = false;
+      say(prompt, answer.lang);
+      afterReply();
+    } catch (error) {
+      if (!stopped) fail(error.status === 410 ? "expired" : "offline");
+    }
+  }
+  function start(greet) {
+    $("mic").dataset.conversation = "";
+    if (greet) {
+      status(t("greet"));
+      greet();
+      afterReply(8000);
+    } else listen();
+  }
+  return { stop, start, decide, prime: () => device().prime(), busy: () => checking || !!pending || phase === "answer" };
+}

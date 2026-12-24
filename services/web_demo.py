@@ -22,7 +22,7 @@ _ASSET = re.compile(
 def allowed(method, path, interactive=False):
     if interactive:
         if method == "POST" and path in {
-            "/v2/vision/frame", "/v2/vision/reset", "/v2/transcribe",
+            "/v2/vision/frame", "/v2/vision/reset", "/v2/vision/proximity", "/v2/transcribe",
         }:
             return True
         if method in {"GET", "HEAD"} and re.fullmatch(r"/v2/ticket/RX10[123]\.png", path):
@@ -50,8 +50,11 @@ def render_auth(interactive):
 def authorize(request, expected):
     """Render termine TLS. Seule la sonde anonyme est accessible sans identifiants."""
     if request.method in ("GET", "HEAD") and request.scope["path"] == "/health":
-        return JSONResponse({"status": "ok", "mode": "simulation"},
-                            headers={"Cache-Control": "no-store"})
+        headers = {"Cache-Control": "no-store"}
+        revision = os.getenv("RENDER_GIT_COMMIT", "")
+        if re.fullmatch("[0-9a-f]{40}", revision):
+            headers["X-Rihla-Release"] = revision[:12]
+        return JSONResponse({"status": "ok", "mode": "simulation"}, headers=headers)
     if request.headers.get("x-forwarded-proto", request.url.scheme) != "https":
         return JSONResponse({"detail": "HTTPS_REQUIRED"}, status_code=403)
     scheme, _, value = request.headers.get("authorization", "").partition(" ")

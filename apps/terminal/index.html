@@ -13,6 +13,8 @@
     <link rel="stylesheet" href="/experience.css" />
     <link rel="stylesheet" href="/camera.css" />
     <link rel="stylesheet" href="/directions.css" />
+    <link rel="stylesheet" href="/approach-avatar.css" />
+    <link rel="stylesheet" href="/conversation.css" />
     <script type="module" src="/terminal.js"></script>
   </head>
   <body>
@@ -38,6 +40,10 @@
           <i data-i="close"></i><span data-t="end"></span>
         </button>
       </div>
+      <button class="minor" id="standby" hidden>
+        <i data-i="camera"></i><span id="zone" role="status"></span>
+        <strong data-t="stop"></strong><i data-i="close"></i>
+      </button>
     </header>
     <main>
       <section id="alert" hidden role="alert">
@@ -130,6 +136,18 @@
           </div>
           <p id="fanWelcome" role="status" hidden></p>
           <p id="reply" role="status" aria-live="polite" hidden></p>
+          <div id="voiceChoices" hidden></div>
+          <section id="checkRequest" hidden aria-labelledby="intentTitle">
+            <div>
+              <strong id="intentTitle" role="status" dir="auto"></strong>
+              <small id="checkHint"></small>
+            </div>
+            <div class="checkButtons">
+              <button id="checkNo" type="button" class="minor" data-t="spokenNo"></button>
+              <button id="checkYes" type="button" class="major" data-t="spokenYes"></button>
+            </div>
+            <div id="voiceClock" hidden aria-hidden="true"></div>
+          </section>
           <button type="button" id="mic" class="major" aria-pressed="false">
             <i data-i="mic"></i><span data-t="speak"></span>
             <span class="waveform" aria-hidden="true"
@@ -138,6 +156,9 @@
           </button>
           <p id="voiceStatus" role="status" dir="auto" hidden></p>
           <div class="quick">
+            <button type="button" id="handsFree" class="minor" hidden>
+              <i data-i="auto"></i><span data-t="handsFree"></span>
+            </button>
             <button id="simulate" class="major" data-t="tryWelcome" hidden></button>
             <button type="button" id="liveCamera" class="minor" hidden>
               <i data-i="camera"></i><span data-t="liveCamera"></span>

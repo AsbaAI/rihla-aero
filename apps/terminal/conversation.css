@@ -1,0 +1,187 @@
+/* Garder les commandes du mode mains libres à portée de main. */
+header:has(#standby:not([hidden])) {
+  row-gap: .55rem;
+  padding-block: .5rem;
+}
+#standby {
+  order: 9;
+  grid-column: 1/-1;
+  justify-self: center;
+  margin: auto;
+  min-height: 2.8rem;
+  padding: .42rem .85rem;
+  border-radius: 2rem;
+  background: #e0f4eb;
+  color: #034732;
+  font-size: .91rem;
+  line-height: 1.25;
+  text-align: start;
+  box-shadow: inset 0 0 0 1px #abd7c3;
+}
+#standby strong {
+  color: #9f112f;
+  border-inline-start: 1px solid #99c1ad;
+  padding-inline-start: .7rem;
+}
+#standby i:last-child { color: #9f112f; width: 1em; }
+#handsFree {
+  color: var(--primary);
+  background: #e5f5ed;
+  box-shadow: inset 0 0 0 1px #bddccb;
+}
+body:has(#standby:not([hidden])) .quick { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.privacyDetail { color: var(--muted); font-size: .93rem; }
+#voiceStatus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: pretty;
+  font-size: 1.02rem;
+  min-height: 1.6rem;
+}
+#mic[data-conversation] {
+  min-height: 3.2rem;
+  background: #fff;
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1px #a1c7b9;
+}
+#mic[data-conversation][aria-pressed="true"] {
+  color: white;
+  background: var(--primary);
+}
+#guide[hidden] ~ .dialogue #mic[data-conversation][aria-pressed="true"] .waveform { display: flex; }
+#mic[data-phase="hearing"] .waveform b { animation-duration: .24s; }
+#mic:is([data-phase="transcribing"], [data-phase="checking"]) + #voiceStatus::before {
+  content: "";
+  border: 3px solid #badad1;
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  width: .95rem;
+  height: .95rem;
+  animation: listeningBusy 1s linear infinite;
+}
+@keyframes listeningBusy { to { transform: rotate(360deg); } }
+#voiceChoices { display: flex; flex-wrap: wrap; gap: .45rem; }
+#voiceChoices button { flex: auto; font-size: .95rem; }
+#checkRequest {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .9rem;
+  padding: 1rem 1.1rem 1.2rem;
+  border-radius: 1.15rem;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #b1d6c5, 0 .55rem 1.35rem #03513a0d;
+  overflow: hidden;
+  text-align: start;
+}
+#checkRequest > div:first-child { flex: 1 1 11rem; min-width: 0; }
+#intentTitle {
+  display: block;
+  font-size: clamp(1.35rem, 2.2vw, 2rem);
+  line-height: 1.2;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#checkHint {
+  display: block;
+  margin-top: .3rem;
+  font-size: .94rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.checkButtons { display: flex; flex: 1 0 auto; gap: .65rem; }
+.checkButtons button { flex: 1 1 0; min-width: 4.6rem; min-height: 3.1rem; font-size: 1.05rem; }
+#checkYes { background: var(--primary); }
+#checkNo { color: var(--red); box-shadow: inset 0 0 0 1px var(--line); }
+#voiceClock {
+  position: absolute;
+  inset: auto 0 0;
+  height: .32rem;
+  background: #e4efe9;
+}
+#voiceClock::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: #08725a;
+  transform-origin: left;
+  animation: remaining 3s linear forwards;
+}
+[dir="rtl"] #voiceClock::before { transform-origin: right; }
+@keyframes remaining { to {transform:scaleX(0);} }
+.dialogue:has(#checkRequest:not([hidden])) .welcome,
+.dialogue:has(#voiceChoices:not([hidden])) .welcome { display: none; }
+#normal #guide:not([hidden]) ~ .dialogue :is(#checkRequest, #voiceChoices) {
+  grid-column: 1/-1;
+  order: -1;
+  position: sticky;
+  bottom: calc(5rem + var(--status-size, 2rem));
+  z-index: 3;
+  margin: auto;
+  max-width: 44rem;
+  width: 100%;
+  background: white;
+}
+#normal #guide:not([hidden]) ~ .dialogue #voiceChoices {
+  padding: .6rem;
+  border-radius: 1rem;
+}
+#normal #guide:not([hidden]) ~ .dialogue #voiceStatus { order: -1; }
+#normal #guide:not([hidden]) ~ .dialogue #mic[data-conversation] {
+  box-shadow: 0 0 0 .3rem var(--paper), 0 -.45rem 1rem #14332920, inset 0 0 0 1px #83ac9e;
+}
+@media (max-width: 960px), (max-aspect-ratio: 4/5) {
+  body:has(#standby:not([hidden])) header { flex-wrap: wrap; }
+  #standby { flex-basis: 100%; }
+  #standby strong { margin-inline-start: auto; }
+  #guide[hidden] ~ .dialogue:has(#mic[data-conversation]) .welcome h1,
+  #guide[hidden] ~ .dialogue:has(#mic[data-conversation]) .welcome p { display:none; }
+  .dialogue:has(#mic[data-conversation]) .welcome { display: none; }
+  body:not([data-arrival]):has(#standby:not([hidden]), #mic[data-conversation]) #home #stage {
+    width: min(32svh, 69vw);
+  }
+  #normal:has(#handsFree:not([hidden])) #home #stage:not(.docked) {
+    width: min(35svh, 73vw);
+  }
+  #checkRequest { gap: .6rem; padding: .8rem 1rem 1rem; }
+  .checkButtons button { min-height: 2.9rem; }
+  #intentTitle { font-size: 1.48rem; }
+  #voiceStatus { font-size: .96rem; }
+}
+@media (max-width: 520px) {
+  #standby { font-size: .82rem; }
+  #normal:has(#handsFree:not([hidden])) #home #stage:not(.docked) { width: min(30svh,66vw); }
+  .dialogue:has(#mic[data-conversation]) { gap: .52rem; }
+  #mic[data-conversation] { gap: .55rem; padding-inline: .6rem; font-size: .95rem; }
+  body:has(#standby:not([hidden])) .quick button { gap: .3rem; }
+  body:has(#standby:not([hidden])) #scan i { display:none; }
+  #mic[data-conversation] .waveform { gap: .14rem; }
+}
+@media (max-height: 670px) and (max-width: 735px) {
+  body:not([data-arrival]):has(#standby:not([hidden]), #mic[data-conversation]) #home #stage:not(.docked) {
+    width: min(24svh, 51vw);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #voiceClock::before { animation: none; }
+  #mic .waveform b, #mic + #voiceStatus::before { animation: none !important; }
+}
+
+#cueStop {
+  position: absolute;
+  bottom: max(2vmin, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 95%;
+  min-height: 2.9rem;
+  background: #fff;
+  color: var(--primary);
+  border-radius: 2rem;
+  font-size: 1rem;
+}

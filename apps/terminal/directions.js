@@ -2,32 +2,32 @@
 // Aucun repère fictif ne doit être annoncé pour une vidéo de l'exploitant.
 const cues = {
   fr: {
-    left: "Après le café, tournez à gauche vers",
-    right: "Après le café, tournez à droite vers",
+    left: "Tournez à gauche vers",
+    right: "Tournez à droite vers",
     straight: "Tout droit, suivez le panneau",
     arrival: "Fin du parcours",
   },
   en: {
-    left: "After the café, turn left towards",
-    right: "After the café, turn right towards",
+    left: "Turn left towards",
+    right: "Turn right towards",
     straight: "Keep straight and follow the sign",
     arrival: "End of route",
   },
   es: {
-    left: "Después de la cafetería, gira a la izquierda hacia",
-    right: "Después de la cafetería, gira a la derecha hacia",
+    left: "Gira a la izquierda hacia",
+    right: "Gira a la derecha hacia",
     straight: "Sigue recto hasta el cartel",
     arrival: "Fin del recorrido",
   },
   ar: {
-    left: "بعد المقهى، انعطف يساراً.",
-    right: "بعد المقهى، انعطف يميناً.",
+    left: "انعطف يساراً.",
+    right: "انعطف يميناً.",
     straight: "تابع السير إلى الأمام باتجاه لوحة",
     arrival: "نهاية المسار",
   },
   ma: {
-    left: "من بعد القهوة، دور على اليسر.",
-    right: "من بعد القهوة، دور على الليمن.",
+    left: "دور على اليسر.",
+    right: "دور على الليمن.",
     straight: "كمّل نيشان وتبع البلاكة ديال",
     arrival: "نهاية الطريق",
   },

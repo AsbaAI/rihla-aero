@@ -6,7 +6,7 @@ export async function api(path, data, sessionID, signal) {
   if (data) {
     headers["X-Rihla"] = "1";
     headers["Content-Type"] = binary ? data.type || "image/jpeg" : "application/json";
-    if (binary) headers["X-Session-ID"] = sessionID;
+    if (binary && sessionID) headers["X-Session-ID"] = sessionID;
     options.body = binary ? data : JSON.stringify(data);
     options.method = "POST";
     options.keepalive = path === "end";

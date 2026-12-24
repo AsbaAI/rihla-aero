@@ -1,5 +1,6 @@
 """Poids du profil interactif Render, récupérés uniquement lors du build."""
 
+import preparer_visage
 import preparer_yolo
 
 YOLO = preparer_yolo.DEFAULT
@@ -7,6 +8,7 @@ WHISPER = YOLO.with_name("ggml-tiny-q5_1.bin")
 
 
 def prepare():
+    preparer_visage.prepare()
     preparer_yolo.prepare(YOLO)
     preparer_yolo.prepare_verified(
         WHISPER,

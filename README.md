@@ -6,7 +6,7 @@ Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa
 
 [Essayer Rihla V2](docs/rihla-v2.md) · [Flèche de départ](docs/guidage-v2.md) · [Maillots et gestes](docs/gestes-et-maillots.md) · [Bons et caisse](docs/commerce.md)
 
-[Tester le micro, la conversation, la caméra et le guidage](docs/demo-interactive.md) · Profil privé pour téléphone et ordinateur avec OpenCV, YOLO et Whisper optionnels.
+[Tester le micro, la conversation, la caméra et le guidage](docs/demo-interactive.md) · [Étalonner l’accueil mains libres](docs/proximite.md) · Profil privé pour téléphone et ordinateur avec OpenCV, YOLO et Whisper optionnels.
 
 [Déployer depuis GitHub sur Render Free](docs/hebergement-render.md) · Choisir `render-private.yaml` pour l’essai personnel avec micro et caméra. Le fichier `render.yaml` ouvre la simulation publique sans capteurs.
 

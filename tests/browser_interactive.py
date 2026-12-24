@@ -356,6 +356,7 @@ def exercise_direct(page, host):
         ui("#cameraPanel .major").click()
         expect(ui(".cameraModel")).to_contain_text("OpenCV", timeout=9000)
         assert frames
+        expect(ui("#localVideo")).to_have_count(0)
         assert page.evaluate("calls === 1 && disabled === 0 && tracks.every(t => t.readyState === 'live')")
         ui("#mic").click()
         assert page.evaluate("tracks[0].readyState === 'live' && tracks[1].readyState === 'ended'")
@@ -376,6 +377,7 @@ def exercise_refusal(page, host):
     with patch.object(app.state, "protected", True):
         page.goto(host)
         expect(page.locator("#error")).to_contain_text("séparément")
+        expect(page.locator("#localVideo")).to_have_count(0)
         page.locator("#question").fill("Comment tu t'appelles ?")
         page.locator("#send").click()
         expect(page.locator("#reply")).to_contain_text("Rihla")

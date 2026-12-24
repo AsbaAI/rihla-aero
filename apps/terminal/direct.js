@@ -6,14 +6,19 @@ export const audioOptions = {
 };
 
 export function directMedia({ ready, start, error, interact }) {
-  const preview = document.getElementById("localVideo");
+  const preview = document.createElement("video");
+  preview.id = "localVideo";
+  preview.muted = preview.playsInline = preview.autoplay = true;
+  preview.setAttribute("aria-hidden", "true");
   const resume = document.getElementById("resumeAudio");
   const close = document.getElementById("stopVideo");
   let version = 0, pending, context, activation;
 
   function releaseVideo(facing) {
     const stream = preview.srcObject;
+    preview.pause();
     preview.srcObject = null;
+    preview.remove();
     close.hidden = true;
     if (!stream) return;
     const track = stream.getVideoTracks()[0];
@@ -85,6 +90,7 @@ export function directMedia({ ready, start, error, interact }) {
         return error("mediaDenied");
       }
       interact();
+      close.prepend(preview);
       preview.srcObject = new MediaStream([video]);
       close.hidden = false;
       video.onended = () => releaseVideo();

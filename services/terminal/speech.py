@@ -18,6 +18,10 @@ _final = Lock()
 _loading = Lock()
 _loader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="whisper-load")
 _pending = None
+_FR_CONTEXT = (
+    "Les toilettes. La salle de prière. Le terminal, l'aéroport, la porte, les escaliers, "
+    "la pharmacie, la gare, le café. Mon billet. Ma porte. Éviter les escaliers."
+)
 
 
 def available():
@@ -72,7 +76,7 @@ def recognize(raw, lang, *, partial=False):
 
 def _clean(text):
     """Écarter les boucles du décodeur et les annotations de fond sonore."""
-    if not text or len(text) > 500 or re.search(r"(.{2,22}?)\1{5,}", text, re.IGNORECASE):
+    if not text or "�" in text or len(text) > 500 or re.search(r"(.{2,22}?)\1{5,}", text, re.IGNORECASE):
         return ""
     # Whisper peut produire « (musique) » en boucle dans un hall vide.
     if not re.search(r"\w", re.sub(r"\([^)]*(?:\)|$)|\[[^\]]*(?:\]|$)", " ", text)):
@@ -80,10 +84,32 @@ def _clean(text):
     return text
 
 
+def _steady_background(samples):
+    # Les questions incluent le pré-roll du micro. Un fond presque uniforme
+    # peut faire réciter à Tiny des lieux du contexte sans parole détectable.
+    # Sur un mot très bref, garder le seuil de silence classique.
+    if len(samples) < 16000:
+        return False
+    frames = samples[:len(samples) // 320 * 320].reshape(-1, 320)
+    power = np.mean(frames * frames, axis=1)
+    low, middle, high = np.quantile(power, [.1, .5, .9])
+    return high < 2.5 ** 2 * low and power.max() < 2.6 ** 2 * middle
+
+
+def _short_text(text):
+    # En fin de décodage court Tiny répète parfois la phrase puis la
+    # tronque. N'enlever qu'un doublon exact ou le début identique d'une
+    # deuxième phrase. Une correction distincte doit rester intégrale.
+    match = re.fullmatch(r"(.{4,80}?[.!?])\s+(.{4,80})", text)
+    if match and match[1].casefold().startswith(match[2].casefold()):
+        return match[1]
+    return text
+
+
 def _decode(raw, lang):
     samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
     # Pas de requête inventée lors d'une plage de silence.
-    if np.max(np.abs(samples)) < 0.01 or np.std(samples) < 0.001:
+    if np.max(np.abs(samples)) < 0.01 or np.std(samples) < 0.001 or _steady_background(samples):
         return ""
     try:
         if not available():
@@ -105,11 +131,10 @@ def _decode(raw, lang):
         context = max(minimum, (ceil(seconds / (32 * 0.020)) + 1) * 32)
         options = dict(
             # Vocabulaire de lieux uniquement. Ne jamais suggérer une décision.
-            initial_prompt=("Toilettes, salle de prière, bagages, pharmacie, gare, café, vol, porte, "
-                            "billet, escaliers.") if short_fr else "",
+            initial_prompt=_FR_CONTEXT if short_fr else "",
             audio_ctx=256 if short_fr else 512 if brief else context,
             no_timestamps=brief,
-            max_tokens=17 if brief else 0,
+            max_tokens=14 if short_fr else 17 if brief else 0,
             # Pas de séries de réessais à température croissante sur du bruit.
             temperature_inc=0.0,
         )
@@ -118,7 +143,10 @@ def _decode(raw, lang):
             **options,
         )
         text = " ".join(part.text.strip() for part in parts if part.probability >= 0.35)
-        return _clean(text)
+        text = _clean(text)
+        if short_fr and len(text.split()) >= 6 and text.casefold().strip(" .,") in _FR_CONTEXT.casefold():
+            return ""
+        return _short_text(text) if brief else text
     except HTTPException:
         raise
     except Exception:

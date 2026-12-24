@@ -8,6 +8,19 @@ from fastapi import HTTPException
 from services.agents import dialogue, router
 
 
+# Rester en détection automatique tant que le passager n'a choisi aucune
+# langue. Le contexte guide l'orthographe sans suggérer d'horaire ni de vol.
+TRANSCRIPTION_PROMPT = (
+    "Transcris fidèlement la voix au premier plan, dans la langue parlée "
+    "(français, darija, arabe, English ou español), sans traduire ni répondre. "
+    "Ignore les annonces de fond et les conversations éloignées. "
+    "Garde les négations, corrections, réponses brèves, lettres et chiffres. "
+    "Ne complète pas les mots inaudibles. Aéroport au Maroc. "
+    "Vocabulaire possible : Rihla, toilettes, WC, salle de prière, pharmacie, "
+    "bagages, porte, vol, billet, café, ascenseur, escaliers."
+)
+
+
 def enabled(request):
     return (request.app.state.interactive and request.app.state.protected
             and os.getenv("RIHLA_REALTIME", "1") == "1" and dialogue.enabled())
@@ -31,10 +44,9 @@ async def connect(offer):
         "audio": {
             "input": {
                 "noise_reduction": {"type": "near_field"},
-                "transcription": {"model": "gpt-4o-transcribe",
-                                  "prompt": "Aéroport au Maroc. Toilettes, WC, pharmacie, salle de prière, porte, vol."},
+                "transcription": {"model": "gpt-4o-transcribe", "prompt": TRANSCRIPTION_PROMPT},
                 "turn_detection": {"type": "server_vad", "threshold": 0.55, "prefix_padding_ms": 350,
-                                   "silence_duration_ms": 380, "create_response": False,
+                                   "silence_duration_ms": 510, "create_response": False,
                                    "interrupt_response": False},
             },
             "output": {"voice": "coral"},

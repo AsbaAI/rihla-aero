@@ -156,9 +156,11 @@ export function microphone(session, lang, progress, result, fail, device) {
   function abort() {
     closed = true;
     pause();
-    stream?.getTracks().forEach((track) => track.stop());
+    if (!device?.shared) {
+      stream?.getTracks().forEach((track) => track.stop());
+      context?.close().catch(() => {});
+    }
     stream = null;
-    context?.close().catch(() => {});
     context = null;
   }
 
@@ -213,6 +215,7 @@ export function microphone(session, lang, progress, result, fail, device) {
       const resumed = prime();
       if (!resumed) return unavailable();
       if (!stream || stream.getAudioTracks()[0]?.readyState !== "live") {
+        if (device?.shared) return unavailable();
         progress("micPermission");
         acquisition ??= Promise.resolve(navigator.mediaDevices.getUserMedia({ audio: audioOptions, video: false }))
           .finally(() => { acquisition = null; });
@@ -332,7 +335,7 @@ export function microphone(session, lang, progress, result, fail, device) {
             announced = true;
             progress("listening");
             if (turn !== current) return;
-            if (!monitor) current.limit = setTimeout(() => current.finish(), LISTEN_MS);
+            if (!monitor && !device?.shared) current.limit = setTimeout(() => current.finish(), LISTEN_MS);
             if (localEngine) localEngine.then(local);
           } else if (track.getSettings?.().echoCancellation === false) return;
         }

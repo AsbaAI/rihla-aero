@@ -260,3 +260,52 @@ body:has(#standby:not([hidden])) .quick { grid-template-columns: repeat(3,minmax
     right: -.18rem;
   }
 }
+
+/* La phrase entendue reste distincte de la proposition et du statut du micro. */
+#captured {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  padding: .7rem .9rem;
+  border-radius: 1rem;
+  border: 1px solid var(--line);
+  border-inline-start: .22rem solid #b2843c;
+  background: white;
+  text-align: start;
+  line-height: 1.35;
+  color: var(--ink);
+}
+#captured > div { min-width: 0; flex: 1; }
+#capturedLabel { display: block; font-size: .82rem; font-weight: 650; color: var(--muted); }
+#capturedText {
+  font-size: 1.04rem;
+  max-height: 4.15em;
+  margin: .14rem 0 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#captured.interim { border-inline-start-color: var(--primary); }
+#editCaptured {
+  flex-shrink: 0;
+  font-size: .93rem;
+  color: var(--primary);
+  background: #e5f5ed;
+  min-height: 2.75rem;
+  padding: .5rem .9rem;
+  border-radius: 1.4rem;
+}
+#normal #guide:not([hidden]) ~ .dialogue #captured {
+  position: sticky;
+  grid-column: 1/-1;
+  order: -1;
+  z-index: 3;
+  bottom: calc(5.5rem + var(--status-size,0px) + var(--reply-size,0px) + var(--checkRequest-size,0px) + var(--voiceChoices-size,0px));
+  margin: auto;
+  width: 100%;
+  max-width: 44rem;
+}
+body:has(#routeFinish[data-phase]) #captured { display: none; }
+@media (max-width: 520px) {
+  #captured { gap: .5rem; padding: .5rem .7rem; }
+  #editCaptured { padding-inline: .72rem; }
+}

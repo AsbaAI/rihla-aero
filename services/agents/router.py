@@ -10,7 +10,7 @@ import unicodedata
 from .catalog import LANGUAGES, POIS, phrase
 from .courtesy import passenger_request
 from .llm import Policy, choose, policy, server_limit
-from .service_phrases import FAMILY_SERVICE, airport_phrases, describe_information
+from .service_phrases import FAMILY_SERVICE, airport_phrases, corrected_request, describe_information
 
 
 def normalize(text: str) -> str:
@@ -289,7 +289,8 @@ def spoken_references(text: str) -> str:
         return "".join(_DIGITS.get(part, part) for part in parts)
 
     text = re.sub(r"\b(?:air|ere|er|r) (?:ix|iks|x) (?=cent |\d|zero |un )", "rx ", text)
-    text = re.sub(r"\bporte (be|ce|de) (?=zero |[0-9]|un |deux |trois |quatre )",
+    text = re.sub(r"\bporte (?:d embarquement |numero )(?=[a-z]{1,2}\b|[a-z]\d)", "porte ", text)
+    text = re.sub(rf"\bporte (be|ce|de) (?=(?:{_DIGIT}|[0-9]{{2}})\b)",
                   lambda m: "porte " + m[1][0] + " ", text)
     # Deux lettres isolées se rencontrent aussi en français (« à l », « il y a »).
     # Éviter de les traiter comme un vol en l'absence d'une suite de chiffres.
@@ -549,7 +550,7 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
                     choice = offered[0]
         if choice in POIS.values():
             return reply("poi", next(label for label, poi in POIS.items() if poi == choice))
-    norm = airport_phrases(norm)
+    norm = airport_phrases(spoken_references(norm))
     if has(norm, ACCESS):
         return reply("assistance", "accessibility", assist="staff")
     # Le lieu recherché est explicite. Une demande d'aide sans destination
@@ -565,18 +566,11 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     step_free = bool(STEP_FREE.search(norm))
     if step_free:
         norm = " ".join(STEP_FREE.sub(" ", norm).split())
-    # Ne pas guider vers un lieu que le passager vient de refuser.
-    # « Je ne trouve pas les toilettes » reste une recherche de lieu.
-    refused = re.match(
-        r"^(?:non )?(?:pas|je (?:ne )?veux pas|c est pas|ce n est pas|je n ai pas dit) "
-        r"(?:(?:la|le|les|de|du|des|un|une) )?(?:gare|toilettes?|w ?c|(?:salle de )?priere|cafe|pharmacie|"
-        r"porte [a-z] ?\d+|vol [a-z]{2} ?\d+)\b", norm)
-    if refused and not (flight_code and norm in ("pas de cafe", "non pas de cafe")):
-        replacement = re.sub(r"^(?:(?:mais|plutot|je voulais dire|je veux) )+", "",
-                             norm[refused.end():].strip())
-        if not replacement or replacement in {"merci", "svp", "s il vous plait", "non", "du tout"}:
+    if not (flight_code and norm in ("pas de cafe", "non pas de cafe")):
+        corrected = corrected_request(norm)
+        if norm and not corrected:
             return reply("poi", "rephrase")
-        norm = replacement
+        norm = corrected
     if has(norm, PHARMACY):
         return reply("poi", "pharmacy", poi=POIS["information"])
     if passport_desk or has(norm, CUSTOMS):
@@ -585,8 +579,6 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     # Une demande d'aide pour trouver un lieu précis se traite comme la
     # recherche de ce lieu. Sans objet, la demande reste destinée au personnel.
     norm = re.sub(ASK_FOR_HELP + r"(?: a| pour)?(?: trouver| retrouver| aller)? ", "", norm)
-    norm = spoken_references(norm)
-
     scan = has(norm, SCAN_TICKET) or re.fullmatch(
         r"(?:(?:je veux |je souhaite )?scanner|(?:i want to )?scan|(?:quiero )?escanear|امسح|نسكاني|سكاني)(?: svp| please| por favor| عفاك)?", norm
     )
@@ -738,7 +730,11 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         return reply(agent, label, tokens=count, model=model, values=fields)
 
     gate_request = re.fullmatch(
-        r"(?:(?:please|por favor|عا?فاك) )?(?:(?:ou est|ou se trouve|comment aller a|je cherche|je veux aller a|"
+        r"(?:(?:svp|s il vous plait|please|por favor|عا?فاك) )?(?:(?:ou est|ou se trouve|c est ou|je cherche|"
+        r"comment (?:je vais a|aller a|me rendre a|rejoindre|(?:je peux|puis je) (?:aller a|rejoindre|me rendre a))|"
+        r"je (?:vais a|(?:veux|voudrais|dois) (?:aller a|rejoindre|me rendre a))|j aimerais (?:aller a|rejoindre)|"
+        r"(?:guidez?|conduis|conduisez|accompagnez?|emmenez?|montrez?) moi(?: a| vers| le chemin pour)?|"
+        r"(?:tu peux|pouvez vous|vous pouvez|peux tu) (?:me guider|me conduire|m accompagner|m emmener) (?:a|vers)|"
         r"donde esta|como llego a|como llegar a|quiero ir a|donde queda|donde se encuentra|"
         r"where is|show me|take me to|how do i get to|how can i get to|فين كاين[ةا]?|فين|كيفاش نمشي|كيفاش نوصل|اين|كيف اصل الى) )?"
         r"(?:(?:la |the )?(?:porte|gate|puerta(?: de embarque)?|بوابة|البوابة|لبوابة) )?([a-z]) ?([0-9]{1,2})"

@@ -5,6 +5,7 @@ import { languages, label } from "./labels.js";
 import { icon } from "./icons.js";
 import { api } from "./network.js";
 import { prepareDialogue, closeDialogue, refineReply, forgetDialogue } from "./live.js";
+import { createRouteFinish } from "./route-finish.js";
 import { directMedia } from "./direct.js";
 import { createCamera } from "./camera.js";
 import { createProximity } from "./proximity.js";
@@ -57,7 +58,9 @@ const modal = $("modal"),
   content = $("content");
 let state = null,
   lang = "fr",
+  selectedLanguage,
   sid = "",
+  sessionUsed = 0,
   creating,
   generation = 0,
   turn = 0;
@@ -105,6 +108,35 @@ new ResizeObserver(() => {
   document.documentElement.style.setProperty("--status-size", $("voiceStatus").offsetHeight + "px");
   $("reply").style.setProperty("--voice-height", $("voiceStatus").offsetHeight + "px");
 }).observe($("voiceStatus"));
+for (const id of ["reply", "checkRequest", "voiceChoices"]) {
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--" + id + "-size", $(id).offsetHeight + "px");
+  }).observe($(id));
+}
+function displayTranscript(text = "", interim = false) {
+  $("captured").hidden = !text;
+  $("captured").classList.toggle("interim", interim);
+  $("capturedLabel").textContent = t(interim ? "interim" : "captured");
+  $("capturedText").textContent = text.slice(0, 500);
+  $("editCaptured").textContent = t("editCaptured");
+  if (interim) $("capturedText").scrollTop = $("capturedText").scrollHeight;
+  else $("capturedText").scrollTop = 0;
+}
+$("editCaptured").onclick = () => {
+  // Annuler aussi la validation automatique pendant la saisie.
+  endConversation();
+  const field = $("question");
+  field.value = $("capturedText").textContent;
+  displayTranscript();
+  field.focus();
+  field.select();
+};
+const routeFinish = createRouteFinish({
+  request, lang: () => lang, announce: message => announceDirection(message),
+  home: () => clearPassenger(),
+  ready: () => !!plan && !modal.open && !state?.alert && !document.hidden &&
+    !conversation?.busy() && !$("send").disabled,
+});
 const cue = createGuideCue({
   robot,
   t,
@@ -124,6 +156,7 @@ cueStop.onclick = (event) => {
   else {
     endConversation();
     direct.stop();
+    micLabel();
   }
 };
 let interaction = 0;
@@ -151,7 +184,11 @@ const camera = createCamera({
     suspendStandby();
     return direct.releaseVideo(facing);
   },
-  afterStop: () => queueMicrotask(resumeStandby),
+  hasPreview: () => !$("stopVideo").hidden,
+  returnPreview: stream => {
+    return !!(state?.auto_media && state.vision && !state.alert && direct.previewVideo(stream));
+  },
+  afterStop: () => { queueMicrotask(resumeStandby); resumeDirect(); },
   onError: (message) => show("error", message, true),
 });
 $("liveCamera").onclick = () => {
@@ -311,6 +348,7 @@ function changeZone(next) {
     // Une perte d’image arrête IMMEDIATEMENT le son. Le délai ne concerne que
     // la carte, afin de survivre à une brève rotation de la tête.
     if (conversation) endConversation();
+    displayTranscript();
     if (speech) stopSpeech();
     if (greeted && !resetDeparture) {
       resetDeparture = setTimeout(() => {
@@ -343,7 +381,10 @@ function changeZone(next) {
   startConversation(first && !plan && $("reply").hidden);
 }
 function clearPassenger() {
-  if (!handsFree) return reset();
+  if (!handsFree) {
+    const keep = direct.borrow() || !$("stopVideo").hidden;
+    return reset(false, !!keep);
+  }
   const previous = lang;
   reset(true);
   translate(previous);
@@ -366,7 +407,8 @@ $("handsFree").onclick = () => {
     if (!canApproach() || document.hidden) return dismiss();
     dismiss();
     show("error");
-    direct.stop();
+    direct.stopAudio();
+    micLabel();
     handsFree = true;
     liveNear = !!enableLive?.checked;
     zone = "starting";
@@ -375,7 +417,7 @@ $("handsFree").onclick = () => {
     parked.prime();
     robot.approach("away");
     drawZone();
-    if (await proximity.start() && zone === "starting") changeZone("away");
+    if (await proximity.start(direct.releaseVideo("user")) && zone === "starting") changeZone("away");
   }, "major");
 };
 function endConversation() {
@@ -385,7 +427,8 @@ function endConversation() {
 }
 function micLabel() {
   drawCueStop();
-  const text = t(conversation ? "stopDialog" : listening ? "stop" : "speak");
+  const running = conversation || (direct.borrow() && !speech);
+  const text = t(running ? "stopDialog" : listening ? "stop" : "speak");
   $("mic").querySelector("span").textContent = text;
   $("mic").setAttribute("aria-label", text);
 }
@@ -405,6 +448,8 @@ function newConversation(auto, initialDevice) {
       (!auto || (handsFree && !suspended && zone === "near")),
     speaking: () => !!(playback || utterance || current.speaking()),
     voiceUI: {
+      transcript: displayTranscript,
+      language: () => selectedLanguage === "ma" ? "ar" : selectedLanguage,
       audible: () => audio && state.voice,
       animate: (active, text, level) => robot.speak(active, { text, rate: 1, level }),
       caption: text => show("reply", text),
@@ -434,7 +479,7 @@ function newConversation(auto, initialDevice) {
       if (signal.aborted) throw Error("cancelled");
       return included || api("ask", { session_id, lang, text, preview: true }, null, signal);
     },
-    execute: (text, signal, started) => ask(text, true, signal, started),
+    execute: (text, signal, started, expected) => ask(text, true, signal, started, expected),
     interrupt: () => {
       // Garder le film en mouvement jusqu’à ce que l'intention soit connue.
       silenceDirections();
@@ -446,6 +491,9 @@ function newConversation(auto, initialDevice) {
     onEnd: (reason) => {
       if (current !== conversation) return;
       if (auto && ["stop", "voiceUnavailable", "voiceBusy", "noSpeech"].includes(reason)) autoMuted = true;
+      if (!auto && reason === "expired" && direct.borrow()) queueMicrotask(clearPassenger);
+      else if (!auto && reason) direct.stopAudio();
+      if (reason === "stop") displayTranscript();
       conversation = null;
       $("mic").setAttribute("aria-pressed", false);
       micLabel();
@@ -454,17 +502,34 @@ function newConversation(auto, initialDevice) {
   });
   return current;
 }
-function startConversation(greeting = false, initialDevice) {
+let resumeTimer, navigating;
+function resumeDirect() {
+  if (!direct.borrow()) return;
+  clearTimeout(resumeTimer);
+  // Attendre le traitement du clic (nouveau panneau, saisie, trajet, arrêt).
+  resumeTimer = setTimeout(() => {
+    const device = direct.borrow();
+    if (!device || handsFree || conversation || speech || modal.open || document.hidden ||
+        !state?.voice || !state.transcription || state.alert || $("send").disabled ||
+        navigating === turn || $("question").value || document.activeElement === $("question")) return;
+    startConversation(false, device, true);
+  }, 0);
+}
+$("question").addEventListener("blur", resumeDirect);
+modal.addEventListener("close", resumeDirect);
+function startConversation(greeting = false, initialDevice, resume = false) {
   if (conversation || (handsFree && (zone !== "near" || suspended))) return;
-  show("error");
-  stopSpeech();
-  conversation = parked || newConversation(handsFree, initialDevice);
+  if (!resume) {
+    show("error");
+    stopSpeech();
+  }
+  conversation = parked || newConversation(handsFree, initialDevice || direct.borrow());
   parked = null;
   micLabel();
   session().catch(() => {}); // Préparer le moteur vocal pendant l’accueil.
   if (greeting) robot.act("wave");
   const hello = lang === "fr" && state.voice_style !== "system" ? "Bonjour, comment puis-je vous aider ?" : t("greet");
-  conversation.start(greeting ? () => say(hello, "greet") : null, hello);
+  conversation.start(greeting ? () => say(hello, "greet") : null, hello, resume && !!(utterance || playback));
 }
 $("checkYes").onclick = () => conversation?.decide(true);
 $("checkNo").onclick = () => conversation?.decide(false);
@@ -668,7 +733,9 @@ function dismiss() {
   show("modalNotice");
 }
 function dialog(key) {
-  direct.stop();
+  routeFinish.cancel();
+  direct.cancel();
+  displayTranscript();
   endConversation();
   if (key !== "speak") camera.stop();
   dismiss();
@@ -687,14 +754,24 @@ modal.oncancel = (e) => {
 function retire(id) {
   if (id) api("end", { session_id: id }).catch(() => {});
 }
-function interact() {
+function interact(event) {
+  if (!event?.target?.closest?.("#routeFinish")) routeFinish.cancel();
   clearTimeout(timeout);
-  timeout = setTimeout(() => handsFree ? clearPassenger() : reset(), 90000);
+  timeout = setTimeout(clearPassenger, 90000);
   $("ad").hidden = true;
   $("end").hidden = false;
 }
 function session() {
-  if (sid) return Promise.resolve(sid);
+  // Après un retour automatique la piste reste ouverte, mais le serveur
+  // peut avoir expiré la session préparée pour l'accueil (TTL de 120 s).
+  if (sid && direct.borrow() && !plan && !savedCode && performance.now() - sessionUsed > 110000) {
+    retire(sid);
+    sid = "";
+  }
+  if (sid) {
+    sessionUsed = performance.now();
+    return Promise.resolve(sid);
+  }
   if (!creating) {
     const epoch = generation;
     creating = api("session", { kiosk, lang })
@@ -704,6 +781,7 @@ function session() {
           throw Error("stale session");
         }
         sid = data.session_id;
+        sessionUsed = performance.now();
         $("end").hidden = false;
         $("welcomeCam").hidden = !stopWelcome;
         return sid;
@@ -726,6 +804,7 @@ function releaseFilm() {
   $("film").hidden = $("replay").hidden = true;
 }
 function clearPlan() {
+  routeFinish.cancel();
   cue.stop();
   silenceDirections();
   $("home").append($("stageSlot"));
@@ -742,14 +821,18 @@ function clearPlan() {
   for (const id of ["tour", "map", "steps", "stats", "code", "destination", "advice", "firstStep"])
     $(id).replaceChildren();
 }
-function reset(keepCamera = false) {
-  direct.stop();
+function reset(keepCamera = false, keepDirect = false) {
+  const preferences = { lang, selectedLanguage, audio, soundSuppressed };
+  clearTimeout(resumeTimer);
+  displayTranscript();
+  selectedLanguage = undefined;
   if (keepCamera !== true) stopStandby();
   clearTimeout(resetDeparture);
   resetDeparture = null;
   continuous = true;
   endConversation();
   camera.stop();
+  if (!keepDirect) direct.stop();
   show("voiceStatus");
   forgetFan();
   comfortEligible = false;
@@ -789,11 +872,19 @@ function reset(keepCamera = false) {
   document.documentElement.classList.remove("large");
   show("reply");
   show("error");
-  translate("fr");
+  if (keepDirect) {
+    $("end").hidden = false;
+    voiceAccepted = !!direct.borrow();
+    soundSuppressed = preferences.soundSuppressed;
+    setAudio(preferences.audio);
+    selectedLanguage = preferences.selectedLanguage;
+    translate(preferences.lang);
+    resumeDirect();
+  } else translate("fr");
 }
 function problem(e, fallback = "offline") {
   if (e.status === 410) {
-    reset();
+    clearPassenger();
     show("error", t("expired"), true);
   } else show(modal.open ? "modalNotice" : "error", t(fallback), true);
 }
@@ -932,7 +1023,11 @@ async function update() {
     if (playback && prev?.voice_rate !== next.voice_rate)
       playback.playbackRate = (next.voice_rate / 100) * (slowVoice ? 0.82 : 1);
     if (!canApproach()) stopStandby();
-    if (!next.auto_media || !next.voice || !next.vision || !next.transcription) direct.stop();
+    if (!next.auto_media || !next.voice || !next.vision || !next.transcription) {
+      if (direct.borrow()) endConversation();
+      direct.stop();
+      micLabel();
+    }
     if (!next.interactive || !next.vision || !next.scan) camera.stop();
     if (prev && (prev.transcription !== next.transcription || prev.interactive !== next.interactive)) {
       voiceAccepted = false;
@@ -1008,9 +1103,9 @@ function silenceDirections() {
 }
 function announceDirection(message, turn) {
   if (modal.open || (listening && !conversation) || conversation?.busy() || $("send").disabled ||
-      document.hidden || state?.alert) return;
+      document.hidden || state?.alert) return false;
   silenceDirections();
-  if (playback || utterance) return;
+  if (playback || utterance) return false;
   const announce = () => {
     if (turn === "left" || turn === "right") robot.act(turn, 2100);
     say(message, null, "", turn);
@@ -1018,6 +1113,7 @@ function announceDirection(message, turn) {
   };
   if (conversation) return conversation.guide(announce);
   announce();
+  return true;
 }
 async function view(mode, resume) {
   cue.stop();
@@ -1026,6 +1122,7 @@ async function view(mode, resume) {
   const film = plan.video;
   if (mode === "film" && !film) mode = "map";
   currentView = mode;
+  routeFinish.view(mode);
   releaseFilm();
   const open = mode === "tour";
   const stamp = ++tourVersion;
@@ -1299,6 +1396,7 @@ function refreshGuide() {
 }
 async function navigate(target, activity, automatic = false, detail = "") {
   const ticket = ++turn;
+  navigating = ticket;
   stopSpeech();
   robot.act("idle");
   const priorGate = automatic && plan?.gate_id;
@@ -1399,12 +1497,20 @@ async function navigate(target, activity, automatic = false, detail = "") {
     } else if (withdrawn || (urgent && priorTiming !== p.timing)) {
       speakGuide();
     }
-    refresh = setTimeout(refreshGuide, refreshIn);
+    refresh = setTimeout(() => {
+      if (data.source === "simulation" && routeFinish.pending()) refresh = setTimeout(refreshGuide, 20000);
+      else refreshGuide();
+    }, refreshIn);
   } catch (e) {
     if (ticket !== turn) return;
     clearPlan();
     choice = null;
     problem(e, "blocked");
+  } finally {
+    if (navigating === ticket) {
+      navigating = null;
+      resumeDirect();
+    }
   }
 }
 function currentBoardings(options) {
@@ -1520,14 +1626,19 @@ function assist(kind, message, intent) {
   }
 }
 function pauseGuidance() {
+  routeFinish.cancel();
   cue.stop();
   document.querySelector("#film video")?.pause();
   stopTour?.pause?.();
 }
-async function ask(text, spoken = false, signal, started) {
+async function ask(text, spoken = false, signal, started, expected) {
+  routeFinish.cancel();
   if (!text) return;
   if (listening) stopSpeech();
-  if (!spoken) endConversation();
+  if (!spoken) {
+    displayTranscript();
+    endConversation();
+  }
   show("voiceStatus");
   silenceDirections();
   $("comfortOffer").hidden = true;
@@ -1590,6 +1701,14 @@ async function ask(text, spoken = false, signal, started) {
     };
     const answer = await request("ask", { text, lang }, state?.interactive && (!spoken || continuous) ? begin : null, signal);
     if (ticket !== turn || signal?.aborted) return;
+    // Entre le récapitulatif et le oui, les vols et le contexte peuvent changer.
+    // Ne jamais lancer un autre trajet en utilisant la confirmation précédente.
+    if (expected && !answer.assist && ["intent", "poi", "flight_code", "accessible"].some(
+      key => (expected[key] ?? null) !== (answer[key] ?? null))) {
+      robot.act("idle");
+      respond(t(expected.flight_code ? "boardChanged" : "correctVoice"));
+      return;
+    }
     if (answer.dialogue || (answer.intent === "chat" && !state.cloud_chat)) {
       await refineReply(answer, text, signal);
       if (ticket !== turn || signal?.aborted) return;
@@ -1601,6 +1720,8 @@ async function ask(text, spoken = false, signal, started) {
       if (bye) {
         forgetDialogue();
         if (handsFree) autoMuted = true;
+        direct.stopAudio();
+        displayTranscript();
         endConversation();
       }
       if ($("turnCue").hidden)
@@ -1702,7 +1823,9 @@ async function ask(text, spoken = false, signal, started) {
 }
 $("ask").onsubmit = (e) => {
   e.preventDefault();
-  ask($("question").value.trim());
+  const text = $("question").value.trim();
+  $("question").blur();
+  ask(text).finally(resumeDirect);
 };
 // Le scanner attend toujours une confirmation explicite. La reconnaissance externe reste ponctuelle.
 function listen(confirmFlight = null) {
@@ -1756,14 +1879,17 @@ function listen(confirmFlight = null) {
       if (speech !== input) return;
       stopSpeech();
       show(feedback);
-      if (!confirmFlight) return ask(question, true);
+      if (!confirmFlight) {
+        displayTranscript(question);
+        return ask(question, true);
+      }
       const decision = spokenDecision(question);
       if (decision === "yes") confirmFlight();
       else if (decision === "no" || decision === "stop") dismiss();
       else show(feedback, t("repeatConfirm"));
     };
     if (local) {
-      input = microphone(session, lang, progress, result, fail);
+      input = microphone(session, lang, progress, result, fail, direct.borrow());
     } else {
       input = new Recognition();
       input.lang = locale();
@@ -1787,9 +1913,12 @@ function listen(confirmFlight = null) {
   }
 }
 $("mic").onclick = () => {
-  if (conversation) {
+  if (conversation || (direct.borrow() && !speech)) {
     if (handsFree) autoMuted = true;
     endConversation();
+    direct.stopAudio();
+    micLabel();
+    displayTranscript();
     return;
   }
   if (handsFree && (suspended || zone !== "near")) return;
@@ -2133,6 +2262,7 @@ $("resume").onclick = () => {
       reset();
       interact();
       sid = data.session_id;
+      sessionUsed = performance.now();
       accessible = data.accessible;
       if (data.remember) {
         const remaining = data.remaining_ms - (performance.now() - start);
@@ -2361,7 +2491,7 @@ $("back").onclick = () => {
     return;
   }
   const previous = lang;
-  reset();
+  clearPassenger();
   translate(previous);
 };
 for (const activity of ["coffee", "shop", "stay"]) {
@@ -2376,6 +2506,8 @@ document.querySelectorAll("[data-lang]").forEach(
     (el.onclick = () => {
       stopSpeech();
       show("reply");
+      selectedLanguage = el.dataset.lang;
+      displayTranscript();
       translate(el.dataset.lang);
     }),
 );
@@ -2385,11 +2517,15 @@ document.addEventListener("visibilitychange", () => {
 });
 // Le tactile et le clavier gardent la priorité sur un accueil en attente.
 function manual(e) {
+  if (e.type === "keydown" && ["Tab","Shift","Control","Alt","Meta"].includes(e.key)) return;
   if (!e.target.closest?.("#resumeAudio,#stopVideo,#sound")) direct.cancel();
+  resumeDirect();
   if (conversation && e.target.closest?.("button,input,a,select,textarea") &&
-      !e.target.closest?.("#mic,#checkRequest,#voiceChoices,#turnCue,#liveCamera,#cameraPanel,#stopVideo,.cameraQuickStop,#full,#sound") &&
-      (e.type !== "keydown" || !["Tab","Shift","Control","Alt","Meta"].includes(e.key)))
+      !e.target.closest?.("#mic,#checkRequest,#routeFinish,#voiceChoices,#turnCue,#liveCamera,#cameraPanel,#stopVideo,.cameraQuickStop,#full,#sound") &&
+      !e.defaultPrevented) {
     endConversation();
+    if (!e.target.closest("#editCaptured")) displayTranscript();
+  }
   hideFan();
   interaction++;
   comfortEligible = false;
@@ -2406,7 +2542,7 @@ function manual(e) {
     finishWelcome();
     if (sid) api("vision/reset", { session_id: sid }).catch(() => {});
   }
-  interact();
+  interact(e);
 }
 document.addEventListener("click", manual, true);
 document.addEventListener("keydown", manual);

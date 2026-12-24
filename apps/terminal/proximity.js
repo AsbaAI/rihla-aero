@@ -31,7 +31,7 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
     release();
     onStop();
   }
-  async function start() {
+  async function start(shared) {
     if (current || document.hidden) return false;
     const video = document.createElement("video");
     // Chrome peut attendre une période d’inactivité avant d’encoder un canvas
@@ -121,7 +121,7 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
       if (live()) timer = setTimeout(sample, Math.max(30, PERIOD - (performance.now() - begin)));
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const stream = shared || await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
           facingMode: { ideal: "user" }, width: { ideal: 960 }, height: { ideal: 540 },

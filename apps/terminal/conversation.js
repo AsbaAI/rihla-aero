@@ -77,6 +77,7 @@ export function createConversation({
   interrupt, onRequest, onEnd, interact, continuous, handsFree, windowState, initialDevice, voiceUI, allowRealtime = !handsFree,
 }) {
   const t = (key) => label(key, lang());
+  const persistent = !!initialDevice?.shared;
   let input, clock, pending, stopped = false, phase = "idle";
   let checking = false, response, awaiting = false, correcting = false;
   let limit, partialTimer, candidate, partialVersion = 0, turnID = 0;
@@ -93,13 +94,21 @@ export function createConversation({
     limit = null;
     delete $("mic").dataset.timed;
   }
+  function standby() {
+    clearTimeout(limit);
+    limit = null;
+    delete $("mic").dataset.timed;
+    correcting = false;
+    input?.standby?.();
+    status(t("micReady"));
+  }
   function armLimit() {
     if (limit || stopped) return;
     const id = turnID;
     $("mic").dataset.timed = "true";
     limit = setTimeout(() => {
       if (stopped || id !== turnID) return;
-      if (phase === "listening") return fail("noSpeech");
+      if (phase === "listening") return persistent ? standby() : fail("noSpeech");
       input.finish();
     }, LISTEN_MS);
   }
@@ -154,14 +163,29 @@ export function createConversation({
   function fail(key) {
     if (stopped) return;
     if (pending && (key === "noSpeech" || key === "voiceBusy")) return correct();
+    if (persistent && ["noSpeech", "voiceBusy", "offline"].includes(key) && active()) {
+      pause();
+      correcting = false;
+      checking = false;
+      if (key === "noSpeech") voiceUI.transcript();
+      else status(t(key), true);
+      listen();
+      return;
+    }
     stop(key);
     status(t(key || "voiceUnavailable"), true);
   }
   function onVoice() {
     if (stopped) return;
     disarm();
-    armLimit();
     if (phase !== "hearing") {
+      if (persistent && !correcting) {
+        clearTimeout(limit);
+        limit = null;
+      }
+      armLimit();
+      if (!pending) voiceUI.transcript();
+      status(t("hearing"));
       response?.abort();
       awaiting = false;
       if (phase === "reply" || speaking()) silence();
@@ -218,13 +242,15 @@ export function createConversation({
         slow: slow() || correcting, language: lang(), locale: locale(), onSpeech: () => {
           if (id === turnID) onVoice();
         },
-        onInterim: (text) => {
+        onInterim: (text, provisional = false) => {
           if (stopped || id !== turnID || !text) return;
           invalidate();
           if (isNoise(text)) return;
           if (phase !== "transcribing") onVoice();
-          status(text);
-          if (pending || correcting || phase !== "hearing" || text.length > 105) return;
+          // Seul un résultat du moteur actif peut proposer un trajet. Une
+          // préécoute locale ne doit pas devancer la transcription Realtime.
+          if (!pending) voiceUI.transcript(text, true);
+          if (provisional || pending || correcting || phase !== "hearing" || text.length > 105) return;
           const version = partialVersion;
           partialTimer = setTimeout(async () => {
             if (stopped || version !== partialVersion || phase !== "hearing") return;
@@ -267,7 +293,7 @@ export function createConversation({
     say(t("correctVoice"));
     afterReply();
   }
-  async function accept(question, freeText = false) {
+  async function accept(question, freeText = false, expected) {
     if (!active()) return;
     status("");
     setPhase("answer");
@@ -286,7 +312,7 @@ export function createConversation({
         started = awaiting = true;
         afterReply();
       }
-    });
+    }, expected);
     if (!active() || current.signal.aborted) return;
     awaiting = false;
     if (started) {
@@ -300,12 +326,12 @@ export function createConversation({
   function decide(yes) {
     if (!active() || !pending) return;
     if (!yes) return correct();
-    const { question } = pending;
+    const { question, expected } = pending;
     pause();
     hideCard();
     silence();
     interact();
-    return accept(question);
+    return accept(question, false, expected);
   }
   async function result(text, included) {
     if (!active()) return;
@@ -316,6 +342,7 @@ export function createConversation({
     if (isNoise(text)) return fail("noSpeech");
     const decision = spokenDecision(text);
     if (decision === "stop") { silence(); return stop("stop"); }
+    if (!pending || decision === "other") voiceUI.transcript(text);
     const refusal = /^(?:non|no|لا)(?:[\s,.،!]|$)/iu.test(text);
     if (pending) {
       if (decision !== "other") return decide(decision === "yes");
@@ -348,7 +375,7 @@ export function createConversation({
       // Aide immédiate, questions imprécises, refus et salutations n'attendent pas un oui.
       if (!title) return accept(text, answer.agent === "welcome" && answer.intent !== "goodbye");
       onRequest?.();
-      pending = { question: text };
+      pending = { question: text, expected: answer };
       const prompt = title + (["ar", "ma"].includes(answer.lang) ? "؟" : " ?");
       if (wasCorrection && previousTitle === prompt && (refusal || /^(?:pas |je (?:ne )?veux pas)/iu.test(text)))
         return correct();
@@ -362,8 +389,9 @@ export function createConversation({
       if (!stopped) fail(error.status === 410 ? "expired" : "offline");
     }
   }
-  function start(greet, message) {
+  function start(greet, message, duringReply) {
     $("mic").dataset.conversation = "";
+    if (duringReply) return afterReply();
     if (greet) {
       status(message || t("greet"));
       greet();

@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="/approach-avatar.css" />
     <link rel="stylesheet" href="/conversation.css" />
     <link rel="stylesheet" href="/portrait.css" />
+    <link rel="stylesheet" href="/route-finish.css" />
     <script type="module" src="/terminal.js"></script>
   </head>
   <body>
@@ -142,6 +143,10 @@
             </div>
           </div>
           <p id="fanWelcome" role="status" hidden></p>
+          <div id="captured" hidden>
+            <div><span id="capturedLabel"></span><p id="capturedText" dir="auto"></p></div>
+            <button id="editCaptured" class="minor" type="button"></button>
+          </div>
           <p id="reply" role="status" aria-live="polite" hidden></p>
           <div id="voiceChoices" hidden></div>
           <section id="checkRequest" hidden aria-labelledby="intentTitle">
@@ -183,7 +188,7 @@
             <i data-i="keyboard"></i>
             <input
               id="question"
-              maxlength="180"
+              maxlength="500"
               required
               enterkeyhint="send"
               spellcheck="false"

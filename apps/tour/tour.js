@@ -625,6 +625,7 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}) {
       else {
         playing = false;
         sync();
+        container.dispatchEvent(new Event("routecomplete"));
       }
     } else frame = requestAnimationFrame(tick);
   }

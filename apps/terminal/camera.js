@@ -99,6 +99,8 @@ export function createCamera({
   onPresence,
   onTicket,
   beforeActivate,
+  returnPreview,
+  hasPreview,
   afterStop,
   onError,
 }) {
@@ -166,24 +168,29 @@ export function createCamera({
       sid,
       running = false,
       greeted = false;
-    let facing = scan ? "environment" : "user";
+    let facing, borrowed;
     let entries = 0,
       exits = 0,
       last = -1,
       engine,
       retries = 0;
 
-    function clear() {
+    function clear(restore = false) {
       generation++;
       clearTimeout(timer);
       clearTimeout(watchdog);
       video.onerror = null;
-      video.srcObject?.getTracks().forEach((track) => {
-        track.onended = null;
-        track.stop();
-      });
+      const stream = video.srcObject;
       video.pause();
       video.srcObject = null;
+      // La fermeture du lecteur met fin à l’analyse. La caméra déjà
+      // autorisée peut revenir au miroir local sans nouvelle acquisition.
+      if (!restore || !borrowed || !returnPreview?.(stream))
+        stream?.getTracks().forEach(track => {
+          track.onended = null;
+          track.stop();
+        });
+      borrowed = false;
       canvas.width = 0;
       if (sid) {
         reset = api("vision/reset", { session_id: sid }).catch(() => {});
@@ -208,7 +215,7 @@ export function createCamera({
     );
     release = () => {
       running = false;
-      clear();
+      clear(true);
       observer.disconnect();
       quickStop.remove();
       dialogStop?.remove();
@@ -231,7 +238,7 @@ export function createCamera({
       stats.hidden = scan;
       monitor.classList.toggle("ticketMode", scan);
       instruction.textContent = t(scan ? "frame" : "steady");
-      if (!running) facing = scan ? "environment" : "user";
+      if (!running) facing = scan && !hasPreview?.() ? "environment" : "user";
     }
     function update(result) {
       if (scan) {
@@ -319,6 +326,7 @@ export function createCamera({
           stream.getTracks().forEach((track) => track.stop());
           return;
         }
+        borrowed = !!shared;
         video.srcObject = stream;
         video.onerror = () => id === generation && fail();
         stream.getVideoTracks().forEach((track) => {

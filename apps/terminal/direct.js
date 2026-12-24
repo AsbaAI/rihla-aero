@@ -24,8 +24,18 @@ export function directMedia({ ready, start, error, interact }) {
   preview.setAttribute("aria-hidden", "true");
   const resume = document.getElementById("resumeAudio");
   const close = document.getElementById("stopVideo");
-  let version = 0, pending, context, activation;
+  let version = 0, pending, context, activation, device;
 
+  function previewVideo(stream) {
+    const track = stream?.getVideoTracks()[0];
+    if (!track || track.readyState !== "live" || document.hidden) return false;
+    close.prepend(preview);
+    preview.srcObject = stream;
+    close.hidden = false;
+    track.onended = () => releaseVideo();
+    preview.play().catch(() => {});
+    return true;
+  }
   function releaseVideo(facing) {
     const stream = preview.srcObject;
     preview.pause();
@@ -47,8 +57,19 @@ export function directMedia({ ready, start, error, interact }) {
     context = null;
     activation = null;
   }
-  function stop() {
+  // Les tours ne possèdent ni la piste d'origine ni l'AudioContext iOS.
+  function borrow() {
+    if (device?.stream.getAudioTracks()[0].readyState === "live") return device;
+  }
+  function stopAudio() {
     cancel();
+    if (!device) return;
+    device.stream.getTracks().forEach(track => track.stop());
+    device.context.close().catch(() => {});
+    device = null;
+  }
+  function stop() {
+    stopAudio();
     releaseVideo();
   }
   close.onclick = () => releaseVideo();
@@ -69,12 +90,12 @@ export function directMedia({ ready, start, error, interact }) {
         return;
       }
       resume.hidden = true;
-      const device = { stream: pending, context };
-      start(device);
+      device = { stream: pending, context, shared: true, continuous: true };
       context = pending = null;
+      start(device);
     } catch {
       if (id !== version) return;
-      cancel();
+      stopAudio();
       error("voiceUnavailable");
     } finally {
       if (id === version) activation = null;
@@ -102,11 +123,7 @@ export function directMedia({ ready, start, error, interact }) {
         return error("mediaDenied");
       }
       interact();
-      close.prepend(preview);
-      preview.srcObject = new MediaStream([video]);
-      close.hidden = false;
-      video.onended = () => releaseVideo();
-      preview.play().catch(() => {});
+      previewVideo(new MediaStream([video]));
       pending = new MediaStream([audio]);
       await activate();
     } catch {
@@ -116,5 +133,5 @@ export function directMedia({ ready, start, error, interact }) {
       }
     }
   }
-  return { open, cancel, stop, releaseVideo };
+  return { open, cancel, stop, stopAudio, borrow, releaseVideo, previewVideo };
 }

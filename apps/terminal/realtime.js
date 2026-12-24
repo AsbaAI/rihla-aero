@@ -8,7 +8,8 @@ export function realtime(session, device, local, progress, result, ui, fail) {
   let peer, channel, source, options, fallback, stopped = false;
   let started = false, connected = false, poll, timeout, speechTimer, item, partial;
   let playing = false, generating = false, output, serial = 0, caption;
-  let sender, meter, monitor, replay, ending, grace, outputTimer, replaying, slow = false;
+  let sender, meter, monitor, replay, ending, grace, outputTimer, replaying;
+  let silenceMs = 510, transcription, selected, standby = false;
   // Pendant la négociation WebRTC le premier mot ne doit pas se perdre.
   let opening, inProgress = false, remoteText = false;
   const retired = new Set();
@@ -114,14 +115,19 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     opening?.pause();
     opening = null;
     const turn = options;
+    standby = false;
     const echo = device.stream.getAudioTracks()[0].getSettings?.().echoCancellation;
     sender.enabled = echo !== false || !turn.duringReply?.();
     partial = "";
-    if (slow !== !!turn.slow) {
-      slow = !!turn.slow;
+    const duration = turn.slow ? 720 : turn.confirmation ? 380 : 510;
+    const language = ui.language?.();
+    if (silenceMs !== duration || selected !== language) {
+      silenceMs = duration;
+      selected = language;
       send({ type: "session.update", session: { type: "realtime", audio: { input: {
+        ...(language && transcription ? { transcription: { ...transcription, language } } : {}),
         turn_detection: { type: "server_vad", threshold: .55, prefix_padding_ms: 350,
-          silence_duration_ms: slow ? 720 : 380, create_response: false, interrupt_response: false },
+          silence_duration_ms: duration, create_response: false, interrupt_response: false },
       } } } });
     }
     // Les deltas OpenAI arrivent parfois seulement après la fin de parole.
@@ -134,12 +140,18 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     monitor.start({
       ...turn,
       onSpeech: () => {
-        if (turn !== options || ending || turn.duringReply?.()) return;
+        if (turn !== options || ending) return;
         localVoice = true;
+        // Le VAD local utilise déjà un seuil renforcé pendant la réponse.
+        // Ne pas épuiser la seule écoute de secours sur une interruption.
+        if (standby) {
+          standby = false;
+          sender.enabled = true;
+        }
         if (!item) turn.onSpeech();
       },
       onInterim: text => {
-        if (turn === options && (item || localVoice) && !ending && !partial) turn.onInterim(text);
+        if (turn === options && (item || localVoice) && !ending && !partial) turn.onInterim(text, true);
       },
       monitor: submit => {
         if (turn !== options) return;
@@ -150,7 +162,7 @@ export function realtime(session, device, local, progress, result, ui, fail) {
       },
     });
     function ready() {
-      if (turn !== options || item || ending) return clearInterval(poll);
+      if (turn !== options || localVoice || item || ending) return clearInterval(poll);
       if (turn.duringReply?.()) return;
       clearInterval(poll);
       sender.enabled = true;
@@ -195,6 +207,7 @@ export function realtime(session, device, local, progress, result, ui, fail) {
         if (connected) return;
         clearTimeout(timeout);
         connected = true;
+        transcription = e.session?.audio?.input?.transcription;
         ui.mode("live");
         listen();
         break;
@@ -203,7 +216,7 @@ export function realtime(session, device, local, progress, result, ui, fail) {
         if (e.error?.code !== "response_cancel_not_active") recover();
         break;
       case "input_audio_buffer.speech_started":
-        if (opening || !options || ending || retired.has(e.item_id) || item === e.item_id) return;
+        if (standby || opening || !options || ending || retired.has(e.item_id) || item === e.item_id) return;
         retire();
         clearInterval(poll);
         clearTimeout(speechTimer);
@@ -328,14 +341,24 @@ export function realtime(session, device, local, progress, result, ui, fail) {
       if (fallback) return fallback.start(next);
       listen();
     },
+    standby() {
+      // Après une fenêtre vide, le VAD local reste actif sur la piste d'origine.
+      if (!connected || !options || item || ending || !monitor) return;
+      clearInterval(poll);
+      standby = true;
+      sender.enabled = false;
+      send({ type: "input_audio_buffer.clear" });
+    },
     pause, finish: endInput, speak, cancelSpeech, speaking: () => !!output,
     abort() {
       stopped = true;
       ui.mode("");
       if (fallback) return fallback.abort();
       close();
-      device?.stream?.getTracks().forEach(t => t.stop());
-      device?.context?.close().catch(() => {});
+      if (!device?.shared) {
+        device?.stream?.getTracks().forEach(t => t.stop());
+        device?.context?.close().catch(() => {});
+      }
     },
   };
 }

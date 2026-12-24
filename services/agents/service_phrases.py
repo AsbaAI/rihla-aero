@@ -13,7 +13,7 @@ def _words(pattern: str) -> re.Pattern:
 # ainsi l'ordre des demandes multiples et applique les réglages de la borne.
 _TOILET = (
     r"petit coin|toiletes?|etoilettes?|ouaters?|ve ce|pipi|lavabos?|vespasiennes?|water closets?|les cabinets|petits coins|"
-    r"(?:me |se |nous )?laver les mains|double (?:ve|v) (?:ce|c)|"
+    r"toi lett?es?|(?:me |se |nous )?laver les mains|double (?:ve|v) (?:ce|se|c)|"
     r"me repoudrer|faire pipi|freshen up|loo|wash (?:my|our) hands|lavarme las manos|"
     r"بيت الماء|بيت الما|بيت الراحة|دار الراحة|الطواليطات|طواليطات|الطواليت|طواليت"
 )
@@ -68,6 +68,46 @@ _ALIASES = (
             r"ما نقدرش نطلع الدروج"), "sans marches"),
 )
 
+# Ne réduire une correction orale que si elle désigne un lieu ou une
+# référence explicite. « Je ne trouve pas les toilettes » est une recherche.
+_PLACE = (
+    r"(?:(?:la|le|les|l|de|du|des|un|une|au|aux) )?"
+    r"(?:gare|toilettes?|w ?c|sanitaires|(?:salle de )?prieres?|mosquee|cafes?|pharmacies?|"
+    r"enregistrement|accueil|porte [a-z] ?\d{1,2}|vol [a-z]{2} ?\d{2,4})\b"
+)
+_REFUSAL = re.compile(
+    r"^(?:euh )?(?:non )?(?:pas|je (?:ne )?(?:veux|voulais|cherche|cherchais|souhaite|vais) (?:pas|plus)|"
+    r"(?:j ai|je n ai) (?:pas|plus) (?:dit|demande|besoin)|c est pas|ce n est pas) "
+    r"(?:aller a |aller |a |rejoindre |trouver |de |d |d aller a )?" + _PLACE
+)
+_CHANGE = re.compile(r"\b" + _PLACE + r" (?:euh )?(?:(?P<no>non)(?: plutot)?|je voulais dire|plutot)(?: |$)")
+_EXCLUSION = re.compile(r" (?:et |mais )?(?:pas|et non) " + _PLACE + r"(?: merci| svp| s il vous plait)?$")
+_PLACE_MENTION = re.compile(r"\b" + _PLACE)
+
+
+def corrected_request(norm: str) -> str:
+    """Garder la demande corrigée, ou demander une reformulation si elle manque."""
+    # « La pharmacie, non, plutôt les toilettes ». Le dernier lieu doit être
+    # explicite, sinon « un café plutôt chaud » perdrait son seul lieu.
+    for change in _CHANGE.finditer(norm):
+        rest = change.string[change.end():]
+        if _PLACE_MENTION.search(rest):
+            norm = rest
+        elif change["no"]:
+            return ""
+    if re.fullmatch(r"j ai (?:deja )?trouve " + _PLACE, norm):
+        return ""
+    if refused := _REFUSAL.match(norm):
+        rest = norm[refused.end():].strip()
+        norm = re.sub(r"^(?:(?:mais|plutot|je voulais dire|je veux) )+", "", rest)
+        if norm in {"merci", "svp", "s il vous plait", "non", "du tout"} or _REFUSAL.match(norm):
+            return ""
+    if exclusion := _EXCLUSION.search(norm):
+        before = norm[:exclusion.start()]
+        if _PLACE_MENTION.search(before):
+            return before
+    return norm
+
 
 # Un service non localisé mène au comptoir d'information. Les seules chaînes
 # qui pourront être affichées ou prononcées viennent de cette table.
@@ -111,20 +151,11 @@ _INFO = (
 
 def airport_phrases(norm: str) -> str:
     """Appliquer les variantes après détection des alertes et données sensibles."""
-    # Une demande de fauteuil reste destinée à l'assistance. Une personne
-    # déjà en fauteuil peut demander un trajet sans marches vers une porte.
-    gate = re.fullmatch(
-        r"(?:je suis |je me deplace )?en fauteuil(?: roulant)? "
-        r"(?:comment (?:aller a|rejoindre)|je dois rejoindre|ou est) (?:la )?porte "
-        r"([a-z] ?(?:\d{1,2}|(?:zero |un )?(?:un|deux|trois|quatre|cinq|six|sept|huit|neuf)))"
-        r"(?: svp| s il vous plait)?", norm)
-    if gate:
-        return "porte " + gate[1] + " sans marches"
     for expression, replacement in _ALIASES:
         norm = expression.sub(replacement, norm)
     # Un lieu explicite après « en fauteuil » demande un trajet accessible.
     # Toute demande d'assistance conserve la priorité dans le routeur.
-    if re.search(r"\b(?:toilettes?|wc|pharmacie|priere|cafe|gare)\b", norm):
+    if re.search(r"\b(?:toilettes?|wc|pharmacie|priere|cafe|gare|porte [a-z] ?\d{1,2})\b", norm):
         norm = re.sub(r"\b(?:je suis |je me deplace )?en fauteuil(?: roulant)?\b", "sans marches", norm)
     # Un distributeur de billets ne désigne pas un vol. Une consigne à
     # bagages ne signale pas une perte de valise.

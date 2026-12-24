@@ -1,0 +1,83 @@
+/* Le mémo de trajet ne prend pas le focus et laisse les commandes de dialogue disponibles. */
+#routeFinish {
+  position: fixed;
+  inset-inline: 0;
+  margin-inline: auto;
+  top: 47%;
+  transform: translateY(-50%);
+  z-index: 4;
+  width: min(92vw, 24rem);
+  max-height: 70svh;
+  overflow: auto;
+  background: #fff;
+  border-radius: 1.35rem;
+  padding: .9rem;
+  color: var(--ink);
+  text-align: center;
+  box-shadow: 0 .8rem 3rem #02271838, 0 0 0 1px #c1dacf;
+}
+#routeFinish[data-phase="thanks"] {
+  width: max-content;
+  max-width: 90vw;
+  top: auto;
+  transform: none;
+  bottom: calc(5rem + var(--status-size, 0px));
+  color: white;
+  background: var(--primary);
+  padding: .6rem 1.4rem;
+}
+#routeFinish strong {
+  display: block;
+  font-size: clamp(1.06rem, 3.8vw, 1.34rem);
+  line-height: 1.27;
+  text-wrap: balance;
+}
+#routeFinish:not([data-phase="thanks"]) strong {
+  padding-inline: 1.8rem;
+  min-height: 2.75rem;
+}
+#routeFinish img {
+  display: block;
+  width: min(36svh, 100%, 17rem);
+  aspect-ratio: 1;
+  margin: .25rem auto;
+  image-rendering: pixelated;
+}
+#guide #hideRouteQr {
+  position: absolute;
+  inset-block-start: .2rem;
+  inset-inline-end: .2rem;
+  min-width: 2.8rem;
+  min-height: 2.8rem;
+  padding: .6rem;
+  color: var(--primary);
+}
+#routeFinish > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-evenly;
+  align-items: center;
+  gap: .5rem;
+  font-size: .92rem;
+  border-top: 1px solid var(--line);
+  padding-top: .65rem;
+}
+#routeFinish [role="timer"] { font-variant-numeric: tabular-nums; }
+#guide #keepRoute { min-height: 2.8rem; color: var(--primary); background: #dff5e9; }
+@media (max-height: 550px) {
+  #routeFinish:not([data-phase="thanks"]) {
+    display: grid;
+    width: min(93vw, 32rem);
+    grid-template-columns: auto 1fr;
+    align-items: center;
+  }
+  #routeFinish img {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: min(52svh, 42vw);
+  }
+}
+/* Sur un téléphone portrait, conserver l’avatar et le nom du lieu au-dessus du QR. */
+@media (max-width: 600px) and (min-height: 750px) {
+  #routeFinish:not([data-phase="thanks"]) { top: 54%; max-height: calc(100svh - 21rem); }
+}

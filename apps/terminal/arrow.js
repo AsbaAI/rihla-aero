@@ -111,6 +111,7 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
       finish = () => {
         stop();
         if (autoFilm() && replayEnabled()) view("film");
+        else if (replayEnabled()) $("map").dispatchEvent(new Event("routecomplete"));
       };
       timer = setTimeout(finish, CUE_MS);
       robot.act(turn === "left" || turn === "right" ? turn : "present", CUE_MS);

@@ -13,6 +13,13 @@ import numpy as np
 from services.terminal import speech
 
 
+def capture(seconds):
+    # Tampon de test avec une amorce silencieuse comme sur la borne.
+    data = np.array([0, 4000], "<i2").tobytes() * int(8000 * seconds)
+    gap = len(data) // 8 * 2
+    return bytes(gap) + data[gap:]
+
+
 class SpeechTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(speech, "_pending", None))
@@ -21,7 +28,16 @@ class SpeechTests(unittest.TestCase):
         with patch.object(speech, "_model") as model:
             for value in (0, 230, -230):
                 self.assertEqual(speech.recognize(np.full(16000, value, "<i2").tobytes(), "fr"), "")
+            flat = np.array([0, 4000], "<i2").tobytes() * 12000
+            self.assertEqual(speech.recognize(flat, "fr"), "")
             model.assert_not_called()
+
+    def test_short_repetitions_preserve_corrections(self):
+        for text in ("Non. Pas les toilettes.", "Les toilettes ? Les toilettes accessibles.",
+                     "Oui. Non, pardon.", "Non, non", "Porte B04. Porte B01."):
+            self.assertEqual(speech._short_text(text), text)
+        self.assertEqual(speech._short_text("Oui, c’est ça ? Oui, c’est ça"), "Oui, c’est ça ?")
+        self.assertEqual(speech._short_text("Les toilettes. Les toilettes."), "Les toilettes.")
 
     def test_noise_annotations_and_decoder_loops(self):
         for text in ["(musique) (musique)", "[bruit de foule]", "(étalier) (étalier) (étal",
@@ -36,13 +52,15 @@ class SpeechTests(unittest.TestCase):
         run = model.return_value.transcribe
         run.return_value = []
         for lang in ("fr", "es", "ma"):
-            speech.recognize(np.array([0, 4000], "<i2").tobytes() * 12000, lang)
+            speech.recognize(capture(1.5), lang)
             prompt = run.call_args.kwargs["initial_prompt"]
             if lang == "fr":
-                self.assertIn("Toilettes", prompt)
+                self.assertIn("toilettes", prompt.lower())
                 self.assertNotIn("oui", prompt.lower())
             else:
                 self.assertEqual(prompt, "")
+        run.return_value = [SimpleNamespace(text="Le terminal, l'aéroport, la porte, les escaliers,", probability=.68)]
+        self.assertEqual(speech.recognize(capture(1.5), "fr"), "")
 
     @patch.dict(os.environ, RIHLA_WHISPER_MODEL="/demo.bin")
     @patch.object(speech, "available", return_value=True)
@@ -54,7 +72,7 @@ class SpeechTests(unittest.TestCase):
             SimpleNamespace(text="texte incertain", probability=0.19),
         ]
         for seconds in (0.4, 4, 10):
-            raw = np.array([0, 4000], "<i2").tobytes() * int(8000 * seconds)
+            raw = capture(seconds)
             self.assertEqual(speech.recognize(raw, "ma"), "Non")
             samples = run.call_args.args[0]
             options = run.call_args.kwargs
@@ -93,7 +111,7 @@ class SpeechTests(unittest.TestCase):
         self.assertFalse(speech._pending[1].done())
         model.return_value.transcribe.assert_not_called()
         finish.set()
-        raw = np.array([0, 4000], "<i2").tobytes() * 8000
+        raw = capture(1)
         self.assertEqual(speech.recognize(raw, "fr"), "Bonjour")
         speech.prewarm()
         model.assert_called_once_with("/demo.bin")

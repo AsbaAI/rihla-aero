@@ -75,8 +75,15 @@ class FirstExchange(unittest.TestCase):
                 config = json.loads(post.call_args.kwargs["files"]["session"][1])
                 self.assertFalse(config["audio"]["input"]["turn_detection"]["create_response"])
                 self.assertEqual(config["audio"]["output"]["voice"], "coral")
-                self.assertEqual(config["audio"]["input"]["transcription"]["model"], "gpt-4o-transcribe")
-                self.assertEqual(config["audio"]["input"]["noise_reduction"]["type"], "near_field")
+                source = config["audio"]["input"]
+                self.assertEqual(source["transcription"]["model"], "gpt-4o-transcribe")
+                self.assertNotIn("language", source["transcription"])
+                self.assertIn("négations", source["transcription"]["prompt"])
+                self.assertIn("darija", source["transcription"]["prompt"])
+                self.assertNotIn(self.sid, source["transcription"]["prompt"])
+                self.assertEqual(source["turn_detection"]["silence_duration_ms"], 510)
+                self.assertFalse(source["turn_detection"]["interrupt_response"])
+                self.assertEqual(source["noise_reduction"]["type"], "near_field")
             self.assertEqual(self.ask("mon toilette", True)["intent"], "toilet")
 
     def test_key_check_is_private_and_errors_are_sanitized(self):

@@ -1,6 +1,11 @@
 import { extraLabel } from "./languages-extra.js";
 // FR, EN, AR. Le texte provenant des services reste distinct de ces libellés.
 const words = {
+  captured: ["Vous avez dit", "You said", "قلت", "Has dicho", "قلتي"],
+  hearing: ["Je vous écoute…", "Listening…", "أستمع إليك…", "Te escucho…", "كنسمع ليك…"],
+  interim: ["En cours de transcription", "Transcribing", "جارٍ تحويل الكلام إلى نص", "Transcribiendo", "كنكتب كلامك"],
+  editCaptured: ["Corriger", "Edit", "تصحيح", "Corregir", "صحّح"],
+  micReady: ["Micro prêt · Parlez quand vous voulez", "Mic ready · Speak anytime", "الميكروفون جاهز · تكلّم متى شئت", "Micrófono listo · Habla cuando quieras", "الميكرو واجد · هضر فوقتما بغيتي"],
   tapAudio: ["Touchez pour démarrer la voix", "Tap to start voice", "المس لتشغيل الصوت", "Toca para activar la voz", "كليكي باش تشعل الصوت"],
   stopVideo: ["Couper la caméra", "Turn camera off", "إيقاف الكاميرا", "Apagar cámara", "طفي الكاميرا"],
   mediaDenied: ["Micro ou caméra indisponible. Vous pouvez les activer séparément ou écrire ici.", "Microphone or camera unavailable. Start either separately or type here.", "الميكروفون أو الكاميرا غير متاح. يمكنك تشغيل كل منهما على حدة أو الكتابة هنا.", "Micrófono o cámara no disponibles. Actívalos por separado o escribe aquí.", "الميكرو ولا الكاميرا ما خدامينش. شعل كل واحد بوحدو ولا كتب هنا."],

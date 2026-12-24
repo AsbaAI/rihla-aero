@@ -7,16 +7,20 @@ Ouvrir la démo Render privée dans Safari au premier plan. Autoriser le micro e
 | Essai | Résultat à contrôler |
 | --- | --- |
 | Dire « Mon toilette » pendant l’accueil | La voix s’interrompt. Rihla propose « Les toilettes ? ». Aucun trajet avant la confirmation. |
+| Relire **Vous avez dit**, puis toucher **Corriger** | La validation automatique disparaît. Attendre 4 s. Remplacer les toilettes par « Comment me rendre à la porte A03 ? ». Vérifier qu’une seule carte s’ouvre, vers A03. |
+| Attendre la fin du film | « Merci ! » après 3 s, QR de l’itinéraire encore 2 s plus tard. Après 10 s sans action sur le QR, l’accueil revient sans texte de la personne précédente. Poser une autre question sans redemander les capteurs. |
 | Répondre « Non » | La première proposition est annulée. La nouvelle écoute dure au plus 10 s. Les fragments ne l’interrompent plus. |
 | Dire « Pas la pharmacie, plutôt la salle de prière » puis « Oui » | La carte, la direction annoncée et la destination correspondent à la salle de prière. |
 | Dire « Les toilettes », puis rester silencieux | Une fois la question terminée, le compte à rebours de 3 s commence. La prise de parole le suspend. Le guidage démarre une fois. |
 | Dire « Je suis en fauteuil, où sont les toilettes ? » | Le guidage est sans marches. « Je voudrais un fauteuil » propose l’aide du personnel. |
 | Demander deux lieux puis toucher un choix | Seule la destination sélectionnée est ouverte. |
 | Dire « Je fais un malaise » ou « J’ai perdu ma fille » pendant une confirmation | Aide immédiate, carte annulée. La démo ne prévient aucun agent. |
-| Laisser le micro dans une ambiance continue, sans demande | Fin du tour au bout de 10 s maximum, sans boucle. Le calcul final peut prendre quelques secondes. Le bouton micro relance une demande. |
+| Laisser le micro dans une ambiance continue, sans demande | Fin du tour au bout de 10 s maximum, sans boucle. Le calcul final peut prendre quelques secondes. En mode personnel, attendre « Micro prêt », puis reparler sans toucher au micro. |
 | Masquer Safari, fermer la conversation ou sortir de la zone proche en mains libres | La piste audio est libérée. En veille visible, la caméra reste disponible pour l’approche suivante. |
 
-Un aperçu suffisamment stable peut déclencher la question avant la transcription finale. Il faut une réponse du catalogue, une destination explicite et aucune ambiguïté détectée. Le premier aperçu PCM peut partir après 1,32 s de parole. La stabilité est vérifiée sur 295 ms, ou 540 ms en débit lent. Un itinéraire ne se lance jamais sur ce seul aperçu. Une lecture de billet conserve sa validation explicite. Les minuteries dépendent du navigateur et s’appliquent à la prise de son, pas à la durée de la réponse.
+Un aperçu suffisamment stable du moteur actif peut déclencher la question avant la transcription finale. Il faut une réponse du catalogue, une destination explicite et aucune ambiguïté détectée. Le premier aperçu PCM peut partir après 1,32 s de parole. La stabilité est vérifiée sur 295 ms, ou 540 ms en débit lent. Un itinéraire ne se lance jamais sur ce seul aperçu. Une lecture de billet conserve sa validation explicite. Les minuteries dépendent du navigateur et s’appliquent à la prise de son, pas à la durée de la réponse.
+
+Le scénario automatisé de fin de guidage se lance avec `python -B tests/browser_route_finish.py`. Il décode les images QR, vérifie les annonces et contrôle les annulations. `tests/browser_interactive.py` vérifie aussi que l’acquisition des deux pistes reste unique, y compris après le retour automatique.
 
 ## Distinguer les modes audio
 

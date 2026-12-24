@@ -288,6 +288,7 @@ def exercise_auto(page, host):
 
 def exercise_realtime(page, host):
     from services.main import app
+    captured = page.locator("#capturedText")
     page.add_init_script("""
       // Ne pas laisser le périphérique de test lire le fichier de l'autre scénario.
       // Ici, les événements Realtime sont les seules prises de parole.
@@ -331,6 +332,8 @@ def exercise_realtime(page, host):
             emit("input_audio_buffer.speech_started", {item_id:"a"});
             emit("conversation.item.input_audio_transcription.delta", {item_id:"a",delta:"mon toilette"});
         }""")
+        expect(captured).to_be_visible()
+        expect(captured).to_have_text("mon toilette")
         expect(page.locator("#intentTitle")).to_contain_text("toilettes")
         assert page.evaluate("sent.some(e => e.type === 'response.create')")
         # Un résultat obsolète ne doit pas valider la proposition.
@@ -338,6 +341,7 @@ def exercise_realtime(page, host):
                           {item_id:"a",transcript:"oui"})""")
         expect(page.locator("#guide")).to_be_hidden()
         expect(page.locator("#intentTitle")).to_contain_text("toilettes")
+        expect(captured).to_have_text("mon toilette")
         page.evaluate("turn('b', 'Non, la pharmacie')")
         expect(page.locator("#intentTitle")).to_contain_text("pharmacie")
         assert page.evaluate("sent.some(e => e.type === 'output_audio_buffer.clear')")
@@ -347,6 +351,7 @@ def exercise_realtime(page, host):
             emit("input_audio_buffer.speech_started", {item_id:"d"});
             emit("conversation.item.input_audio_transcription.delta", {item_id:"d",delta:"la pharmacie"});
         }""")
+        expect(captured).to_have_text("la pharmacie")
         # En correction, aucun arrêt anticipé, même si le premier fragment est connu.
         page.wait_for_timeout(600)
         expect(page.locator("#checkRequest")).to_be_hidden()
@@ -357,8 +362,10 @@ def exercise_realtime(page, host):
                  {item_id:"d",transcript:"Pas la pharmacie, plutôt les toilettes"});
         }""")
         expect(page.locator("#intentTitle")).to_contain_text("toilettes")
+        expect(captured).to_have_text("Pas la pharmacie, plutôt les toilettes")
         page.evaluate("turn('yes', 'oui')")
         expect(page.locator("#destination")).to_contain_text("toilettes", ignore_case=True)
+        expect(captured).to_have_text("Pas la pharmacie, plutôt les toilettes")
         assert page.evaluate("sent.some(e => e.response?.instructions?.includes('de marche'))")
         page.evaluate("turn('chat', 'Comment allez-vous ?')")
         expect(page.locator("#mic")).to_have_attribute("data-phase", "reply")
@@ -381,6 +388,9 @@ def exercise_realtime(page, host):
         assert page.evaluate("sent.filter(e => e.type === 'input_audio_buffer.commit').length === 1")
         expect(page.locator("#mic")).to_have_accessible_name("Parler à Rihla", timeout=5000)
         assert page.evaluate("micTrack.readyState === 'ended'")
+        page.locator("#end").click()
+        expect(captured).to_be_empty()
+        expect(page.locator("#captured")).to_be_hidden()
 
 
 def exercise_key_refused(page, host):
@@ -443,7 +453,7 @@ def exercise_near_realtime(page, host):
 
 
 def exercise_direct(page, host):
-    """Un seul appel combiné, deux pistes, aucune interruption entre deux tours."""
+    """La même capture survit au silence, aux échanges, à la correction et au retour."""
     from services.main import app
     ui = page.locator
     page.emulate_media(reduced_motion="no-preference")
@@ -491,22 +501,63 @@ def exercise_direct(page, host):
           }).observe(el, {attributes: true});
         });
     """)
-    results = ["Tu m'entends ?", "On peut discuter ?"]
+    results = ["Tu m'entends ?", "On peut discuter ?", "Où sont les toilettes ?"]
     frames = []
+    routes = []
     page.on("request", lambda r: frames.append(r.url) if "/vision/" in r.url else None)
+    page.on("request", lambda r: routes.append(r.url) if r.url.endswith("/v2/route") else None)
+
+    def same_capture():
+        assert page.evaluate("""calls === 1 && disabled === 0 &&
+            tracks.every(t => t.enabled && t.readyState === 'live') &&
+            document.querySelector('#localVideo')?.srcObject?.getVideoTracks()[0] === tracks[0]""")
+
     with patch.object(app.state, "protected", True), patch.object(speech, "recognize", side_effect=results):
         page.goto(host)
         expect(ui("#stopVideo")).to_be_visible()
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
         assert not frames
         assert page.evaluate("shapes.size >= 2 && !document.querySelector('.portrait').dataset.mouth")
-        page.wait_for_timeout(7400)
-        for answer in ("entends bien", "compagnie"):
+        page.wait_for_timeout(10700)
+        same_capture()
+        for query, answer in zip(results[:2], ("entends bien", "compagnie")):
             expect(ui("#mic")).to_have_attribute("data-phase", "listening")
             page.evaluate("talk()")
             expect(ui("#reply")).to_contain_text(answer)
+            expect(ui("#capturedText")).to_be_visible()
+            expect(ui("#capturedText")).to_have_text(query)
             expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        page.evaluate("talk()")
+        expect(ui("#intentTitle")).to_contain_text("toilettes")
+        expect(ui("#capturedText")).to_have_text(results[-1])
+        expect(ui("#voiceClock")).to_be_visible()
+        ui("#editCaptured").click()
+        expect(ui("#question")).to_have_value(results[-1])
+        expect(ui("#checkRequest")).to_be_hidden()
+        # L'ancienne proposition ne doit jamais partir pendant la saisie.
+        page.wait_for_timeout(3800)
+        expect(ui("#guide")).to_be_hidden()
+        assert not routes
+        same_capture()
+        ui("#question").fill("Comment me rendre à la porte A03 ?")
+        ui("#send").click()
+        expect(ui("#destination")).to_contain_text("A03")
+        assert len(routes) == 1
+        same_capture()
+        ui("#back").click()
+        expect(ui("#guide")).to_be_hidden()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        same_capture()
         ui("#sound").click()
+        # Tester la fin réelle du plan en gardant les deux mêmes pistes.
+        page.emulate_media(reduced_motion="reduce")
+        ui("#services").click()
+        ui("#content button").filter(has_text="prière").click()
+        expect(ui("#routeFinish img")).to_be_visible(timeout=9000)
+        expect(ui("#home")).to_be_visible(timeout=13000)
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        expect(ui("#capturedText")).to_be_empty()
+        same_capture()
         assert not frames
         ui("#liveCamera").click()
         ui("#cameraPanel .major").click()
@@ -514,10 +565,14 @@ def exercise_direct(page, host):
         assert frames
         expect(ui("#localVideo")).to_have_count(0)
         assert page.evaluate("calls === 1 && disabled === 0 && tracks.every(t => t.readyState === 'live')")
+        ui("#liveCamera").click()
+        same_capture()
         ui("#mic").click()
         assert page.evaluate("tracks[0].readyState === 'live' && tracks[1].readyState === 'ended'")
         ui("#end").click()
         assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
+        expect(ui("#capturedText")).to_be_empty()
+        expect(ui("#captured")).to_be_hidden()
         print("Deux échanges, silence, caméra et micro", page.evaluate("({calls,disabled,visemes:shapes.size})"), flush=True)
 
 

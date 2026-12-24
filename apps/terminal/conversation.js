@@ -41,10 +41,10 @@ const DRAIN = 120;
 
 export function createConversation({
   session, lang, locale, slow, ready, speaking, say, silence, capture, preview, execute,
-  interrupt, onEnd, interact, continuous, handsFree, windowState,
+  interrupt, onEnd, interact, continuous, handsFree, windowState, initialDevice,
 }) {
   const t = (key) => label(key, lang());
-  let input, inputLanguage, clock, pending, stopped = false, phase = "idle";
+  let input, clock, pending, stopped = false, phase = "idle";
   let attempt = 0, checking = false, response, awaiting = false;
   const cancel = new AbortController();
   const card = $("checkRequest");
@@ -94,10 +94,10 @@ export function createConversation({
   }
   function fail(key) {
     if (stopped) return;
-    if (key === "noSpeech" && pending) return correct();
-    if (key === "noSpeech" && handsFree && attempt++ < 2) {
+    if (pending && (key === "noSpeech" || key === "voiceBusy")) return correct();
+    if ((key === "noSpeech" && continuous) || (key === "voiceBusy" && continuous && attempt++ < 2)) {
       pause();
-      status(t("noSpeech"), true);
+      status(t(key), true);
       return afterReply();
     }
     stop(key);
@@ -133,10 +133,9 @@ export function createConversation({
     status(t(key));
   }
   function device() {
-    if (!input || inputLanguage !== lang()) {
-      input?.abort();
-      inputLanguage = lang();
-      input = microphone(session, inputLanguage, progress, result, fail);
+    if (!input) {
+      input = microphone(session, lang(), progress, result, fail, { ...initialDevice, continuous });
+      initialDevice = null;
     }
     return input;
   }
@@ -148,7 +147,8 @@ export function createConversation({
     }
     try {
       device().start({
-        confirmation: !!pending, handsFree, duringReply, streamText: true, slow: slow(), locale: locale(), onSpeech: onVoice,
+        confirmation: !!pending, handsFree, duringReply, streamText: true,
+        slow: slow(), language: lang(), locale: locale(), onSpeech: onVoice,
         onInterim: (text) => {
           if (stopped || !text) return;
           onVoice();
@@ -183,21 +183,32 @@ export function createConversation({
     say(t("correctVoice"));
     afterReply();
   }
-  async function accept(question) {
+  async function accept(question, freeText = false) {
     if (!active()) return;
     status("");
     setPhase("answer");
     const current = response = new AbortController();
     let started = false;
+    // Autoriser une correction pendant le temps de réflexion de la discussion.
+    if (continuous && windowState()?.cloud_chat && freeText) {
+      started = awaiting = true;
+      status(t("waiting"));
+      afterReply();
+    }
     await execute(question, current.signal, () => {
       if (!continuous || !active() || current.signal.aborted) return;
-      started = awaiting = true;
       status(t("speakingNow"));
-      afterReply();
+      if (!started) {
+        started = awaiting = true;
+        afterReply();
+      }
     });
     if (!active() || current.signal.aborted) return;
     awaiting = false;
-    if (started) return;
+    if (started) {
+      if (speaking()) status(t("speakingNow"));
+      return;
+    }
     if (!continuous) return stop();
     if (speaking()) status(t("speakingNow"));
     afterReply();
@@ -239,7 +250,7 @@ export function createConversation({
       if (wasCorrection && answer.intent === "blocked") return correct();
       const title = shortRequest(answer, windowState());
       // Aide immédiate, questions imprécises, refus et salutations n'attendent pas un oui.
-      if (!title) return accept(text);
+      if (!title) return accept(text, answer.agent === "welcome" && answer.intent !== "goodbye");
       pending = { question: text };
       const prompt = title + (["ar", "ma"].includes(answer.lang) ? "؟" : " ?");
       status("");
@@ -252,10 +263,10 @@ export function createConversation({
       if (!stopped) fail(error.status === 410 ? "expired" : "offline");
     }
   }
-  function start(greet) {
+  function start(greet, message) {
     $("mic").dataset.conversation = "";
     if (greet) {
-      status(t("greet"));
+      status(message || t("greet"));
       greet();
       afterReply(8000);
     } else listen();

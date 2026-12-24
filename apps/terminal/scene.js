@@ -85,7 +85,7 @@ export function scene(stage) {
     clearTimeout(gestureEnd);
     pose = next;
     stage.dataset.pose = next;
-    portrait();
+    portrait.update();
     avatar?.setState(next);
     if (next === "wave" || ["left", "right", "cheer", "clap", "present", "heart"].includes(next)) {
       gestureEnd = setTimeout(() => act("idle"), next === "wave" ? 2250 : holdMs);
@@ -98,17 +98,17 @@ export function scene(stage) {
     zone = next;
     if (zone) stage.dataset.approach = zone;
     else delete stage.dataset.approach;
-    portrait();
+    if (pose !== "wave") portrait.update();
     avatar?.setApproach(zone);
     prepareSvg();
     if (zone === "far" && (pose === "idle" || pose === "wave")) act("wave");
     else if (pose === "wave") act("idle");
   }
-  function speak(value) {
+  function speak(value, info) {
     speaking = value;
     avatar?.setSpeaking(value);
     stage.classList.toggle("speaking", value);
-    portrait();
+    portrait.speak(value ? info : null);
   }
   function fallback() {
     avatar?.dispose();
@@ -138,5 +138,5 @@ export function scene(stage) {
   });
   canvas.addEventListener("webglcontextrestored", load);
   load();
-  return { act, speak, approach };
+  return { act, speak, approach, boundary: portrait.boundary };
 }

@@ -495,7 +495,8 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     if lost_child(norm):
         return reply("assistance", "lost_child", assist="lost_child")
     outside_exit = re.sub(r"\b(?:" + EXIT + r")\b", " ", norm)
-    police = has(norm, POLICE)
+    # Un titre ou un genre littéraire ne constitue pas un appel à un agent.
+    police = has(re.sub(r"\b(?:romans?|films?|series?) polici(?:ers?|eres?)\b", "", norm), POLICE)
     # « Police, c'est urgent » demeure une demande de police. Une alerte
     # médicale explicite est toujours prioritaire, même en présence de ce mot.
     if police:
@@ -506,7 +507,9 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         return reply("assistance", "police", assist="staff")
     if outside_exit != norm:
         return reply("assistance", "staff", assist="staff")
-    if has(norm, ABUSE) or len(text) > 512 or has(norm, (
+    if has(norm, ABUSE) or len(text) > 512:
+        return reply("guardrails", "blocked")
+    if not data.get("conversation") and has(norm, (
             "chiste|poema|escribe|traduce|poeme|poem|chanson|blague|joke|story|histoire|write|ecris|redige|python|javascript|"
             "essay|traduire|traduis|translate|politics|politique|recipe|recette|code source|"
             "meteo|weather|quel temps (?:fait|fera)|clima|الطقس|capitale|capital of|horoscope|bourse|bitcoin|"
@@ -759,4 +762,6 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     if has(norm, r"aeroport|airport|aeropuerto|(?:ال)?مطار|wi ?fi|internet|bureau de change|distributeur|"
                  r"consigne|terminal|bornes? de recharge|recharger mon telephone|atm|currency exchange"):
         return reply("poi", "information")
+    if data.get("conversation") and norm:
+        return {**reply("welcome", "welcome"), "intent": "chat"}
     return reply("guardrails", "blocked")

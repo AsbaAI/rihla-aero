@@ -1,6 +1,10 @@
 import { extraLabel } from "./languages-extra.js";
 // FR, EN, AR. Le texte provenant des services reste distinct de ces libellés.
 const words = {
+  tapAudio: ["Touchez pour démarrer la voix", "Tap to start voice", "المس لتشغيل الصوت", "Toca para activar la voz", "كليكي باش تشعل الصوت"],
+  stopVideo: ["Couper la caméra", "Turn camera off", "إيقاف الكاميرا", "Apagar cámara", "طفي الكاميرا"],
+  mediaDenied: ["Micro ou caméra indisponible. Vous pouvez les activer séparément ou écrire ici.", "Microphone or camera unavailable. Start either separately or type here.", "الميكروفون أو الكاميرا غير متاح. يمكنك تشغيل كل منهما على حدة أو الكتابة هنا.", "Micrófono o cámara no disponibles. Actívalos por separado o escribe aquí.", "الميكرو ولا الكاميرا ما خدامينش. شعل كل واحد بوحدو ولا كتب هنا."],
+  cloudChat: ["Discussion avec OpenAI · Texte uniquement. Utilisez des données fictives.", "Chat with OpenAI · Text only. Use fictitious details.", "محادثة مع OpenAI · نص فقط. استخدم بيانات تجريبية.", "Charla con OpenAI · Solo texto. Usa datos ficticios.", "دردشة مع OpenAI · غير النص. استعمل معلومات خيالية."],
   liveCamera: ["Caméra", "Camera", "الكاميرا", "Cámara", "الكاميرا"],
   police: ["Police", "Police", "الشرطة", "Policía", "البوليس"],
   handsFree: ["Mains libres", "Hands-free", "دون لمس", "Manos libres", "بلا لمس"],

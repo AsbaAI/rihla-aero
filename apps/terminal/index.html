@@ -68,6 +68,10 @@
               <canvas id="robot"></canvas>
               <div class="platform"></div>
             </div>
+            <button id="stopVideo" type="button" hidden>
+              <video id="localVideo" muted playsinline autoplay aria-hidden="true"></video>
+              <i data-i="close"></i>
+            </button>
             <p id="salute" hidden data-t="subtitle"></p>
           </div>
         </div>
@@ -152,6 +156,7 @@
             </div>
             <div id="voiceClock" hidden aria-hidden="true"></div>
           </section>
+          <button id="resumeAudio" type="button" class="major" hidden data-t="tapAudio"></button>
           <button type="button" id="mic" class="major" aria-pressed="false">
             <i data-i="mic"></i><span data-t="speak"></span>
             <span class="waveform" aria-hidden="true"

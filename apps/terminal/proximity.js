@@ -68,7 +68,10 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
     function report(next) {
       if (!live()) return;
       // Une seule détection ne doit jamais ouvrir le micro.
-      const stable = next !== "near" || previous === "near";
+      // Un visage toujours visible peut osciller d'une seule image autour
+      // du seuil. En cas d'absence, de coupure ou d'éloignement, arrêt immédiat.
+      const stable = (next !== "near" || previous === "near") &&
+        (zone !== "near" || next !== "middle" || previous === "middle");
       previous = next;
       if (stable && next !== zone) {
         zone = next;

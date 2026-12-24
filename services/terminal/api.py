@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, HTMLResponse, StreamingResponse
 
 from preparer_visage import verify as verify_face
-from services.agents import FeedError, answer, display_flights, live, load_dataset
+from services.agents import FeedError, answer, dialogue, display_flights, live, load_dataset
 from services.agents.llm import policy
 from services.agents.router import normalize, probe_llm
 from services.core.app import DEMO
@@ -168,7 +168,9 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "source": source,
         "web_demo": getattr(request.app.state, "web_demo", False),
         "interactive": interactive,
+        "auto_media": interactive and request.app.state.protected and os.getenv("RIHLA_AUTO_MEDIA", "1") == "1",
         "live_llm": interactive and c.llm and live.enabled(),
+        "cloud_chat": interactive and request.app.state.protected and dialogue.enabled(),
         "transcription": interactive and speech.available(),
         "kiosk": kiosk,
         "orientation": getattr(c.orientation, kiosk),
@@ -306,32 +308,49 @@ def film_file(name: str, request: Request):
 @router.post("/ask")
 async def ask_http(req: Ask, request: Request):
     wants_stream = request.headers.get("accept") == "application/x-ndjson"
-    if not request.app.state.interactive or req.preview or not wants_stream:
+    if not request.app.state.interactive or req.preview:
         return await run_in_threadpool(ask, req)
     # La même analyse contrôle les alertes et le préambule. Les erreurs HTTP
     # de session doivent être produites avant l’envoi des premiers octets.
-    result, finish = await run_in_threadpool(_prepare, req)
-    first = live.opening(result)
-    if not first:
+    result, finish, history, seq = await run_in_threadpool(_prepare, req)
+    use_cloud = (request.app.state.protected and dialogue.enabled() and
+                 result["agent"] == "welcome" and result["intent"] not in {"welcome", "goodbye", "thanks"}
+                 and dialogue.suitable(req.text))
+
+    async def generate():
+        if use_cloud:
+            async for sentence in dialogue.stream(req.text, result["lang"], history, result):
+                with lab.lock:
+                    running()
+                    if lab.get(req.session_id).chat_turn != seq:
+                        raise HTTPException(409, "SUPERSEDED")
+                yield sentence
+        elif first := live.opening(result):
+            yield first
+
+    if not wants_stream or not (use_cloud or live.opening(result)):
+        if use_cloud:
+            async for _ in generate():
+                pass
         return await run_in_threadpool(finish)
 
     async def sentences():
-        yield json.dumps({"first": first, "lang": result["lang"]}) + "\n"
-        if await request.is_disconnected():
-            return
         try:
+            async for first in generate():
+                yield json.dumps({"first": first, "lang": result["lang"]}) + "\n"
+            if await request.is_disconnected():
+                return
             final = await run_in_threadpool(finish)
+            yield json.dumps({"answer": final}) + "\n"
         except HTTPException as exc:
             yield json.dumps({"error": exc.status_code}) + "\n"
-            return
-        yield json.dumps({"answer": final}) + "\n"
 
     return StreamingResponse(sentences(), media_type="application/x-ndjson",
                              headers={"X-Accel-Buffering": "no"})
 
 
 def ask(req: Ask):
-    _, finish = _prepare(req)
+    _, finish, _, _ = _prepare(req)
     return finish()
 
 
@@ -344,11 +363,15 @@ def _prepare(req: Ask):
         previous_poi = s.poi
         offered = s.offered_pois
         last_social = s.last_social
+        if s.interactive and not req.preview:
+            s.chat_turn += 1
+        seq, history = s.chat_turn, s.chat
     context = {
         "kiosk": "kiosk." + s.kiosk.lower(),
         "agents": c.agents.model_dump(),
         "match": c.match.model_dump() if c.match else None,
         "selected_poi": previous_poi,
+        "conversation": s.interactive,
         "offered_pois": offered,
         "scan": c.vision and c.scan,
     }
@@ -376,8 +399,11 @@ def _prepare(req: Ask):
         # Ne pas reposer exactement la même question deux fois de suite.
         result["message"] = live.ALTERNATIVES.get(last_social, result["message"])
 
+    if result["intent"] == "chat":
+        result["message"] = dialogue.local_reply(req.text, result["lang"], history[-1]["content"] if history else None)
+
     def finish():
-        if s.interactive and not req.preview and (not c.llm or live.enabled()):
+        if s.interactive and not req.preview and result["model"] == "rules" and (not c.llm or live.enabled()):
             live.refine(result, req.text, bool(previous[0] or previous_poi), c)
         with lab.lock:
             running()
@@ -385,8 +411,16 @@ def _prepare(req: Ask):
             if req.preview:
                 # Une correction orale doit retrouver le vol et le trajet initiaux.
                 return result
+            if s.interactive and seq != s.chat_turn:
+                raise HTTPException(409, "SUPERSEDED")
             s.lang = result["lang"]
             if result["agent"] == "welcome":
+                if result["intent"] == "goodbye":
+                    s.chat = ()
+                elif s.interactive and dialogue.suitable(req.text):
+                    # Trois échanges maximum, aucun transfert vers une autre borne.
+                    s.chat = (*history[-4:], {"role": "user", "content": req.text},
+                              {"role": "assistant", "content": result["message"]})
                 s.last_social = None if result["intent"] == last_social else result["intent"]
             elif result["intent"] == "service_choice":
                 s.offered_pois = tuple(result["choices"])
@@ -416,7 +450,7 @@ def _prepare(req: Ask):
             if result["model"] != "rules":
                 lab.count("model_calls")
             return result
-    return result, finish
+    return result, finish, history, seq
 
 
 @router.post("/assist")

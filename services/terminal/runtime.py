@@ -46,6 +46,8 @@ class Journey:
     interactive: bool = False
     offered_pois: tuple[str, ...] = ()
     last_social: str | None = None
+    chat: tuple[dict[str, str], ...] = field(default=(), repr=False)
+    chat_turn: int = 0
     route_memo: tuple | None = None
     coupon_refs: dict = field(default_factory=dict)
 

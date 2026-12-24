@@ -4,7 +4,8 @@ import { openGestures } from "./gestures.js";
 import { languages, label } from "./labels.js";
 import { icon } from "./icons.js";
 import { api } from "./network.js";
-import { prepareDialogue, closeDialogue, refineReply } from "./live.js";
+import { prepareDialogue, closeDialogue, refineReply, forgetDialogue } from "./live.js";
+import { directMedia } from "./direct.js";
 import { createCamera } from "./camera.js";
 import { createProximity } from "./proximity.js";
 import { createConversation, spokenDecision } from "./conversation.js";
@@ -120,9 +121,24 @@ $("turnCue").append(cueStop);
 cueStop.onclick = (event) => {
   event.stopPropagation();
   if (handsFree) stopStandby();
-  else endConversation();
+  else {
+    endConversation();
+    direct.stop();
+  }
 };
 let interaction = 0;
+const direct = directMedia({
+  ready: () => !!(state?.auto_media && state.voice && state.vision && state.transcription &&
+    !document.hidden && !state.alert && !modal.open && !handsFree && !conversation &&
+    !camera.active() && !$("question").value && $("question") !== document.activeElement && !$("send").disabled && !plan),
+  start: (device) => {
+    continuous = voiceAccepted = true;
+    if (!soundSuppressed) setAudio(true);
+    startConversation(true, device);
+  },
+  interact,
+  error: key => show("error", t(key), true),
+});
 const camera = createCamera({
   button: $("liveCamera"),
   api,
@@ -131,7 +147,10 @@ const camera = createCamera({
   flights: () => state?.flights || [],
   onPresence: () => welcome(true),
   onTicket: confirmTicket,
-  beforeActivate: suspendStandby,
+  beforeActivate: (facing) => {
+    suspendStandby();
+    return direct.releaseVideo(facing);
+  },
   afterStop: () => queueMicrotask(resumeStandby),
   onError: (message) => show("error", message, true),
 });
@@ -232,7 +251,7 @@ function canApproach() {
 function drawCueStop() {
   cueStop.hidden = !(handsFree || conversation);
   if (cueStop.hidden) return;
-  const active = $("mic").getAttribute("aria-pressed") === "true";
+  const active = $("mic").dataset.phase === "listening";
   const status = active ? t("listening") : handsFree ? t("handsFree") : t("speakingNow");
   cueStop.textContent = status + " · " + t("stop");
 }
@@ -345,6 +364,7 @@ $("handsFree").onclick = () => {
     if (!canApproach() || document.hidden) return dismiss();
     dismiss();
     show("error");
+    direct.stop();
     handsFree = true;
     zone = "starting";
     voiceAccepted = true;
@@ -366,10 +386,10 @@ function micLabel() {
   $("mic").querySelector("span").textContent = text;
   $("mic").setAttribute("aria-label", text);
 }
-function newConversation(auto) {
+function newConversation(auto, initialDevice) {
   const current = createConversation({
     session, lang: () => lang, locale, slow: () => slowVoice, windowState: () => state, handsFree: auto,
-    continuous: auto || continuous,
+    continuous: auto || continuous, initialDevice,
     ready: () => conversation === current && !modal.open && !document.hidden &&
       !!state?.transcription && state.voice && !state.alert &&
       (!auto || (handsFree && !suspended && zone === "near")),
@@ -379,7 +399,7 @@ function newConversation(auto) {
     capture: (active, key) => {
       if (conversation !== current) return;
       listening = active;
-      $("mic").setAttribute("aria-pressed", active && key === "listening");
+      $("mic").setAttribute("aria-pressed", true);
       drawCueStop();
       robot.act(!active ? "idle" : key === "transcribing" ? "think" : "listen");
     },
@@ -403,22 +423,24 @@ function newConversation(auto) {
       if (current !== conversation) return;
       if (auto && (reason === "stop" || reason === "voiceUnavailable")) autoMuted = true;
       conversation = null;
+      $("mic").setAttribute("aria-pressed", false);
       micLabel();
     },
     interact,
   });
   return current;
 }
-function startConversation(greeting = false) {
+function startConversation(greeting = false, initialDevice) {
   if (conversation || (handsFree && (zone !== "near" || suspended))) return;
   show("error");
   stopSpeech();
-  conversation = parked || newConversation(handsFree);
+  conversation = parked || newConversation(handsFree, initialDevice);
   parked = null;
   micLabel();
   session().catch(() => {}); // Préparer le moteur vocal pendant l’accueil.
   if (greeting) robot.act("wave");
-  conversation.start(greeting ? () => say(t("greet"), "greet") : null);
+  const hello = lang === "fr" && state.voice_style !== "system" ? "Bonjour, comment puis-je vous aider ?" : t("greet");
+  conversation.start(greeting ? () => say(hello, "greet") : null, hello);
 }
 $("checkYes").onclick = () => conversation?.decide(true);
 $("checkNo").onclick = () => conversation?.decide(false);
@@ -511,7 +533,10 @@ function say(text, line, directions = "", fallback, language = lang) {
       else if (!host) item.pitch = 0.88;
     }
     item.onstart = () => {
-      if (utterance === item) robot.speak(true);
+      if (utterance === item) robot.speak(true, { text: message, rate });
+    };
+    item.onboundary = (event) => {
+      if (utterance === item && event.name !== "sentence") robot.boundary(event.charIndex);
     };
     item.onend = () => {
       if (utterance !== item) return;
@@ -532,7 +557,8 @@ function say(text, line, directions = "", fallback, language = lang) {
   sound.playbackRate = rate;
   playback = sound;
   sound.onplaying = () => {
-    if (playback === sound) robot.speak(true);
+    if (playback === sound)
+      robot.speak(true, { text, rate, media: sound, greeting: original && line === "greet" });
   };
   sound.onended = () => {
     if (playback === sound) {
@@ -576,7 +602,7 @@ function stopSpeech() {
   }
   speech = null;
   listening = false;
-  $("mic").setAttribute("aria-pressed", "false");
+  $("mic").setAttribute("aria-pressed", !!conversation);
   micLabel();
   cancelVoice();
 }
@@ -615,6 +641,7 @@ function dismiss() {
   show("modalNotice");
 }
 function dialog(key) {
+  direct.stop();
   endConversation();
   if (key !== "speak") camera.stop();
   dismiss();
@@ -689,6 +716,7 @@ function clearPlan() {
     $(id).replaceChildren();
 }
 function reset(keepCamera = false) {
+  direct.stop();
   if (keepCamera !== true) stopStandby();
   clearTimeout(resetDeparture);
   resetDeparture = null;
@@ -718,6 +746,7 @@ function reset(keepCamera = false) {
   dismiss();
   stopSpeech();
   clearPlan();
+  forgetDialogue();
   retire(sid);
   sid = "";
   creating = null;
@@ -791,7 +820,10 @@ function renderStatus() {
   if (!state.comfort) $("comfortOffer").hidden = true;
   // Le premier état fixe la disposition de B02 avant toute saisie de reprise.
   $("resume").hidden = state.web_demo || kiosk !== "B02";
+  $("stopVideo").setAttribute("aria-label", t("stopVideo"));
+  $("stopVideo").title = t("stopVideo");
   $("webNotice").hidden = !state.web_demo;
+  $("webNotice").textContent = t(state.cloud_chat ? "cloudChat" : "webNotice");
   $("simulate").hidden = !state.web_demo || canApproach();
   drawZone();
   $("tryWelcome").hidden = !!state.web_demo && !canApproach();
@@ -852,11 +884,13 @@ function renderStatus() {
     list.append(btn);
   }
 }
+let mediaRequested = false, statusFailures = 0;
 async function update() {
   try {
     const next = await api("status?kiosk=" + kiosk);
     const prev = state;
     state = next;
+    statusFailures = 0;
     if (next.interactive && !next.live_llm && !next.alert) prepareDialogue();
     else if (prev?.interactive && !prev.live_llm && !prev.alert) closeDialogue();
     if (next.alert && next.alert !== prev?.alert) reset();
@@ -872,6 +906,7 @@ async function update() {
     if (playback && prev?.voice_rate !== next.voice_rate)
       playback.playbackRate = (next.voice_rate / 100) * (slowVoice ? 0.82 : 1);
     if (!canApproach()) stopStandby();
+    if (!next.auto_media || !next.voice || !next.vision || !next.transcription) direct.stop();
     if (!next.interactive || !next.vision || !next.scan) camera.stop();
     if (prev && (prev.transcription !== next.transcription || prev.interactive !== next.interactive)) {
       voiceAccepted = false;
@@ -914,7 +949,12 @@ async function update() {
       respond(t("boardChanged"));
     }
     if (plan && changed) refreshGuide();
+    if (!mediaRequested && next.auto_media && !document.hidden) {
+      mediaRequested = true;
+      direct.open();
+    }
   } catch {
+    if (state?.interactive && ++statusFailures === 1) return;
     if (state) {
       state = null;
       reset();
@@ -928,7 +968,7 @@ async function update() {
     if (state?.web_demo && document.hidden) {
       document.addEventListener("visibilitychange", update, { once: true });
     } else {
-      setTimeout(update, state?.web_demo ? 30000 : 3000);
+      setTimeout(update, state?.web_demo && !statusFailures ? 30000 : 3000);
     }
   }
 }
@@ -1511,8 +1551,8 @@ async function ask(text, spoken = false, signal, started) {
     };
     const answer = await request("ask", { text, lang }, state?.interactive && (!spoken || continuous) ? begin : null, signal);
     if (ticket !== turn || signal?.aborted) return;
-    if (answer.dialogue) {
-      await refineReply(answer, text);
+    if (answer.dialogue || (answer.intent === "chat" && !state.cloud_chat)) {
+      await refineReply(answer, text, signal);
       if (ticket !== turn || signal?.aborted) return;
     }
     if (answer.agent === "welcome") {
@@ -1520,11 +1560,13 @@ async function ask(text, spoken = false, signal, started) {
       if (!plan && answer.lang !== lang) translate(answer.lang, spoken);
       const bye = answer.intent === "goodbye";
       if (bye) {
+        forgetDialogue();
         if (handsFree) autoMuted = true;
         endConversation();
       }
       if ($("turnCue").hidden)
         robot.act(bye || answer.intent === "welcome" ? "wave" : "heart", 1600);
+      if (lead === answer.message) return;
       if (lead && answer.message.startsWith(lead + " ")) {
         const rest = answer.message.slice(lead.length).trim();
         const continueReply = () => {
@@ -1716,10 +1758,11 @@ $("mic").onclick = () => {
   listen();
 };
 $("sound").onclick = () => {
-  stopSpeech();
+  if (conversation) cancelVoice();
+  else stopSpeech();
   soundSuppressed = audio;
   setAudio(!audio);
-  if (!audio) return;
+  if (!audio || conversation) return;
   if (plan && !$("wayfinding").hidden) say($("guidanceText").textContent);
   else if (plan) speakGuide();
   else if ($("reply").textContent) say($("reply").textContent);
@@ -2303,7 +2346,9 @@ document.addEventListener("visibilitychange", () => {
 });
 // Le tactile et le clavier gardent la priorité sur un accueil en attente.
 function manual(e) {
-  if (conversation && !e.target.closest?.("#mic,#checkRequest,#turnCue") &&
+  if (!e.target.closest?.("#resumeAudio,#stopVideo,#sound")) direct.cancel();
+  if (conversation && e.target.closest?.("button,input,a,select,textarea") &&
+      !e.target.closest?.("#mic,#checkRequest,#turnCue,#liveCamera,#cameraPanel,#stopVideo,.cameraQuickStop,#full,#sound") &&
       (e.type !== "keydown" || !["Tab","Shift","Control","Alt","Meta"].includes(e.key)))
     endConversation();
   hideFan();

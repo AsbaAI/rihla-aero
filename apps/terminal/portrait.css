@@ -57,3 +57,23 @@
     width: min(32svh, 76vw);
   }
 }
+
+/* Prises synchronisées sur les repères de la face frontale. */
+.portrait :is(.lips, .eyelids) {
+  pointer-events: none;
+  transition: opacity 48ms linear;
+}
+.portrait .lips {
+  mask-image: radial-gradient(ellipse 8.2% 4.75% at 51.3% 34.5%, black 66%, transparent);
+}
+.portrait .eyelids {
+  mask-image: radial-gradient(ellipse 12.3% 3.2% at 50.5% 27%, black 67%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #stage:not(.docked) .portrait[data-blink] .eyelids,
+  #stage:not(.docked) .portrait:is([data-pose="01"],[data-pose="03"])[data-mouth="04"] .lips[data-frame="04"],
+  #stage:not(.docked) .portrait:is([data-pose="01"],[data-pose="03"])[data-mouth="05"] .lips[data-frame="05"],
+  #stage:not(.docked) .portrait:is([data-pose="01"],[data-pose="03"])[data-mouth="06"] .lips[data-frame="06"] {
+    opacity: 1;
+  }
+}

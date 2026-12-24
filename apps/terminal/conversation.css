@@ -52,7 +52,7 @@ body:has(#standby:not([hidden])) .quick { grid-template-columns: repeat(3,minmax
   color: white;
   background: var(--primary);
 }
-#guide[hidden] ~ .dialogue #mic[data-conversation][aria-pressed="true"] .waveform { display: flex; }
+#guide[hidden] ~ .dialogue #mic:is([data-phase="listening"], [data-phase="hearing"]) .waveform { display: flex; }
 #mic[data-phase="hearing"] .waveform b { animation-duration: .24s; }
 #mic:is([data-phase="transcribing"], [data-phase="checking"]) + #voiceStatus::before {
   content: "";
@@ -184,4 +184,65 @@ body:has(#standby:not([hidden])) .quick { grid-template-columns: repeat(3,minmax
   color: var(--primary);
   border-radius: 2rem;
   font-size: 1rem;
+}
+
+/* Retour caméra local avec une commande de fermeture indépendante. */
+#stopVideo {
+  position: absolute;
+  right: 4%;
+  bottom: 2%;
+  width: clamp(4.7rem, 11svh, 7.4rem);
+  aspect-ratio: 1;
+  border: 3px solid var(--paper);
+  border-radius: 30%;
+  padding: 0;
+  background: #103d32;
+  box-shadow: 0 4px 18px #153d3033;
+  z-index: 2;
+}
+#localVideo {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+#stopVideo i {
+  position: absolute;
+  inset: -.45rem -.45rem auto auto;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  padding: .28rem;
+  background: var(--primary);
+  color: white;
+  border: 2px solid var(--paper);
+}
+#guide[hidden] ~ .dialogue #mic[data-conversation] {
+  background: var(--primary);
+  color: white;
+}
+
+/* La miniature suit l'avatar dans le plan sans couvrir les commandes fixes. */
+#guideAvatar #stageSlot { position: relative; direction: ltr; }
+#guideAvatar #stopVideo {
+  width: clamp(2.5rem, 5.5svh, 4rem);
+  right: 0;
+  bottom: 0;
+}
+#guideAvatar #stopVideo i { width: 1.25rem; height: 1.25rem; padding: .12rem; }
+@media (max-width: 960px), (max-aspect-ratio: 4/5) {
+  #guideAvatar #stageSlot:has(#stopVideo:not([hidden])) {
+    display: flex;
+    align-items: center;
+    min-height: 4rem;
+  }
+  #guideAvatar #stageSlot:has(#stopVideo:not([hidden])) #stage:not(.docked) {
+    width: calc(100% - 2.35rem);
+  }
+  #guideAvatar #stopVideo {
+    width: 2.6rem;
+    bottom: auto;
+    right: -.18rem;
+  }
 }

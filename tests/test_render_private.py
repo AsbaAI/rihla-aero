@@ -76,7 +76,12 @@ with patch.object(preparer_render, "YOLO", Path("preparer_render.py")), \\
         home = c.get('/')
         assert home.status_code == 200 and 'microphone=(self)' in home.headers['permissions-policy']
         status = c.get('/v2/status').json()
-        assert all(status[k] for k in ('interactive','vision','transcription','scan','web_demo'))
+        assert all(status[k] for k in ('interactive','vision','transcription','scan','web_demo','auto_media'))
+        assert not status['cloud_chat']
+        with patch.dict(os.environ, RIHLA_AUTO_MEDIA="0"):
+            assert not c.get('/v2/status').json()['auto_media']
+        for asset in ('/direct.js','/portrait/07.webp','/portrait/20.webp'):
+            assert c.get(asset).status_code == 200
         assert c.get('/admin/').status_code == c.get('/openapi.json').status_code == 404
         assert c.post('/v2/session', json={}).status_code == 403
         c.headers['X-Rihla'] = '1'

@@ -4,7 +4,11 @@ export function welcomePortrait(stage) {
   const holder = stage.querySelector(".portrait");
   const main = holder.querySelector("img");
   const photos = new Map([["01", main]]);
-  let current = "01", wanted = "01";
+  let current = "01", wanted = "01", gesture, interval, blink, lastZone;
+  let voice, cursor, cues, elapsed;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const active = () => !document.hidden && !reduced.matches && !!stage.closest("#home") &&
+    !stage.classList.contains("docked");
   function display(number) {
     wanted = number;
     const next = photos.get(number);
@@ -23,9 +27,11 @@ export function welcomePortrait(stage) {
       return;
     }
     display("01");
-    for (const number of ["02", "03", "04", "11"]) {
+    for (const number of ["02", "03", "04", "11", "05", "06", "07", "08", "09", "10",
+                          "12", "13", "17", "18", "19", "20"]) {
       const picture = new Image();
       picture.alt = "";
+      picture.dataset.frame = number;
       picture.decoding = "async";
       picture.onload = () => { if (number === wanted) display(number); };
       picture.onerror = () => { if (number === wanted) display("01"); };
@@ -33,17 +39,110 @@ export function welcomePortrait(stage) {
       holder.append(picture);
       picture.src = "/portrait/" + number + ".webp";
     }
+    // Les prises de face sont sur le même axe. Le reste du corps reste stable.
+    for (const number of ["04", "05", "06", "07"]) {
+      const overlay = photos.get(number).cloneNode();
+      overlay.className = number === "07" ? "eyelids" : "lips";
+      holder.append(overlay);
+    }
     update();
   }
-  function update() {
-    const { approach, pose } = stage.dataset;
-    if (pose === "listen" || pose === "think") return display("11");
-    if (pose === "wave") return display(approach === "far" ? "03" : "02");
-    if (pose === "heart") return display("02");
-    if (stage.classList.contains("speaking")) return display("04");
-    display(approach === "middle" || approach === "near" ? "04" : "01");
+  function expression() {
+    clearTimeout(blink);
+    delete holder.dataset.blink;
+    if (!active() || !["01", "04"].includes(current)) return;
+    blink = setTimeout(() => {
+      if (!active() || !["01", "04"].includes(current)) return;
+      holder.dataset.blink = "";
+      blink = setTimeout(expression, 125);
+    }, 2600 + Math.random() * 2600);
   }
+  function update() {
+    clearTimeout(gesture);
+    const { approach, pose } = stage.dataset;
+    const entering = lastZone !== approach;
+    lastZone = approach;
+    const move = (...frames) => {
+      const [number, delay] = frames.shift();
+      display(number);
+      expression();
+      if (frames.length && active()) gesture = setTimeout(() => move(...frames), delay);
+    };
+    if (stage.classList.contains("speaking") && voice && active()) {
+      if (pose === "wave") return move(["03", 620], ["01"]);
+      if (pose === "heart") return move(["02", 420], ["01"]);
+      return move(["01"]);
+    }
+    if (pose === "listen" || pose === "think") return move(["11"]);
+    if (pose === "wave") {
+      if (active() && !approach) return move(["03", 720], ["02"]);
+      return move([approach === "far" ? "03" : "02"]);
+    }
+    if (pose === "heart") return move(["02"]);
+    if (pose === "left" || pose === "right") {
+      const left = pose === "left";
+      return move([left ? "08" : "09", 350], [left ? "12" : "13"]);
+    }
+    if (stage.classList.contains("speaking")) return move(["04"]);
+    if (active() && approach === "away") return move(["17"]);
+    if (active() && entering && approach === "middle")
+      return move(["18", 350], ["19", 430], ["20", 540], ["04"]);
+    if (active() && pose === "present") return move(["13", 1150], ["04"]);
+    if (active() && current === "11") return move(["10", 285], ["04"]);
+    move([approach === "middle" || approach === "near" ? "04" : "01"]);
+  }
+  function speak(info) {
+    clearInterval(interval);
+    delete holder.dataset.mouth;
+    voice = info;
+    update();
+    if (!voice || !active()) return;
+    cues = articulation(voice.text);
+    cursor = 0;
+    elapsed = performance.now();
+    // Le lecteur suit la vitesse réelle et les pauses de l'accueil enregistré.
+    interval = setInterval(() => {
+      if (!active()) return;
+      const audio = voice.media;
+      let phase = (performance.now() - elapsed) * voice.rate;
+      if (audio && Number.isFinite(audio.duration)) {
+        const seconds = audio.currentTime;
+        if (voice.greeting && ((seconds >= .57 && seconds <= .88) || seconds >= audio.duration - .25)) {
+          delete holder.dataset.mouth;
+          return;
+        }
+        phase = seconds / audio.duration * cues.length * 148;
+        cursor = 0;
+      }
+      let index = cursor;
+      while (index < cues.length && phase >= cues[index].duration) phase -= cues[index++].duration;
+      const shape = cues[index]?.shape;
+      if (!shape || shape === "01" || phase > 106) delete holder.dataset.mouth;
+      else holder.dataset.mouth = shape;
+    }, 36);
+  }
+  function boundary(index) {
+    const next = cues?.findIndex(c => c.index >= index);
+    if (!voice || !(next >= 0)) return;
+    cursor = next;
+    elapsed = performance.now();
+  }
+  reduced.addEventListener?.("change", update);
+  document.addEventListener("visibilitychange", update);
   if (main.complete) prepare();
   else main.onload = main.onerror = prepare;
-  return update;
+  return { update, speak, boundary };
+}
+
+// Approximation par groupes de voyelles, recalée à chaque frontière de mot.
+function articulation(text) {
+  const plain = text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  const cues = [];
+  for (const word of plain.matchAll(/[\p{L}\p{N}]+|[.,!?؟،]/gu)) {
+    const sounds = word[0].match(/eau|ou|au|oi|[aeiouyويا]/gu);
+    const shapes = sounds?.map(s => /[ouو]/.test(s) ? "05" : /[aiا]/.test(s) ? "06" : "04");
+    for (const shape of shapes || [/\p{L}/u.test(word[0]) ? "04" : "01"])
+      cues.push({ index: word.index, shape, duration: shape === "01" ? 220 : 148 });
+  }
+  return cues;
 }

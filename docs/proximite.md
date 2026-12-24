@@ -9,7 +9,7 @@ La veille est prévue pour une borne fixe ou un téléphone posé face au voyage
 | Plus de 1,5 m et jusqu’à 2 m | `middle` | Redressement et sourire |
 | Jusqu’à 1,5 m | `near` | Après deux observations rapprochées, accueil vocal et écoute |
 
-Les seuils sont des repères. Une caméra monoculaire évalue la distance à partir de la taille apparente du visage. Le zoom, le champ de vision, la morphologie et l’éclairage peuvent décaler l’activation. Un reflet ou une photo peuvent entraîner une détection erronée. Plusieurs voyageurs au premier plan peuvent maintenir l’écoute quand l’un d’eux s’éloigne. Aucun contrôle d’identité ou de présence réelle n’est effectué. Pour les essais, cadrer des volontaires et garder la commande d’arrêt accessible.
+À la limite proche, deux images consécutives dans la zone intermédiaire confirment le recul. Une absence, une image périmée ou un éloignement jusqu’à la zone lointaine coupent immédiatement l’écoute. Les seuils sont des repères. Une caméra monoculaire évalue la distance à partir de la taille apparente du visage. Le zoom, le champ de vision, la morphologie et l’éclairage peuvent décaler l’activation. Un reflet ou une photo peuvent entraîner une détection erronée. Plusieurs voyageurs au premier plan peuvent maintenir l’écoute quand l’un d’eux s’éloigne. Aucun contrôle d’identité ou de présence réelle n’est effectué. Pour les essais, cadrer des volontaires et garder la commande d’arrêt accessible.
 
 ## Régler une borne fixe
 

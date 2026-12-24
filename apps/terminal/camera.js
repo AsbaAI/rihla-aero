@@ -291,7 +291,7 @@ export function createCamera({
         timer = setTimeout(() => sample(id), Math.max(30, 520 - (performance.now() - begin)));
     }
     async function activate() {
-      beforeActivate?.();
+      const shared = beforeActivate?.(facing);
       clear();
       const id = generation;
       running = true;
@@ -311,7 +311,7 @@ export function createCamera({
       observer.observe(close);
       try {
         if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw Error("HTTPS");
-        const stream = await navigator.mediaDevices.getUserMedia({
+        const stream = shared || await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: { width: { ideal: 960 }, height: { ideal: 540 }, facingMode: { ideal: facing } },
         });

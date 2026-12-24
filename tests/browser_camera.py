@@ -134,7 +134,7 @@ def exercise_proximity(page):
             approach.track = stream.getVideoTracks()[0];
             return stream;
         };
-        const replies = ['far', 'middle', 'near', 'away', 'near', 'near', 'near'];
+        const replies = ['far', 'middle', 'near', 'away', 'near', 'near', 'middle', 'near', 'near'];
         window.standby = createProximity({
             lang: () => 'fr',
             onZone: zone => approach.zones.push(zone),

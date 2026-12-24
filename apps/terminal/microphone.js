@@ -1,4 +1,5 @@
 /** Un flux par conversation. Aucun son n'est conservé entre deux tours. */
+import { audioOptions } from "./direct.js";
 import { api } from "./network.js";
 
 function pcm16(samples, rate) {
@@ -97,8 +98,9 @@ function stopRecognizer(turn) {
   }
 }
 
-export function microphone(session, lang, progress, result, fail) {
-  let context, worklet, stream, turn;
+export function microphone(session, lang, progress, result, fail, device) {
+  let { context, stream } = device || {};
+  let worklet, turn;
   let closed = false;
 
   // Peut être appelé pendant le geste d'activation sur iOS. N'ouvre aucun capteur.
@@ -135,7 +137,7 @@ export function microphone(session, lang, progress, result, fail) {
     context = null;
   }
 
-  async function start({ confirmation, handsFree, slow, onSpeech, onInterim, locale, duringReply, streamText = false } = {}) {
+  async function start({ confirmation, handsFree, slow, onSpeech, onInterim, locale, duringReply, streamText = false, language = lang } = {}) {
     if (closed) return;
     pause();
     let node, source, filter, track, watchdog, silence, sessionReady;
@@ -148,7 +150,7 @@ export function microphone(session, lang, progress, result, fail) {
       if (context) context.onstatechange = null;
       if (track) {
         track.onended = track.onmute = null;
-        track.enabled = false;
+        if (!device?.continuous) track.enabled = false;
       }
       node?.disconnect();
       filter?.disconnect();
@@ -186,7 +188,7 @@ export function microphone(session, lang, progress, result, fail) {
       if (!stream || stream.getAudioTracks()[0]?.readyState !== "live") {
         progress("micPermission");
         const media = await navigator.mediaDevices.getUserMedia({
-          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          audio: audioOptions,
           video: false,
         });
         if (turn !== current) return media.getTracks().forEach((t) => t.stop());
@@ -195,7 +197,7 @@ export function microphone(session, lang, progress, result, fail) {
       track = stream.getAudioTracks()[0];
       track.onended = unavailable;
       watchdog = setTimeout(unavailable, 9000);
-      track.enabled = false;
+      if (!device?.continuous) track.enabled = false;
       const [running, loaded] = await Promise.all([resumed, worklet]);
       if (turn !== current) return;
       if (!running || track.readyState !== "live") return unavailable();
@@ -210,7 +212,7 @@ export function microphone(session, lang, progress, result, fail) {
           const id = await sessionReady;
           if (!id || pending.signal.aborted) return;
           const data = pcm16(samples, rate);
-          const out = await api("transcribe?lang=" + lang + "&partial=1", data, id, pending.signal);
+          const out = await api("transcribe?lang=" + language + "&partial=1", data, id, pending.signal);
           if (!pending.signal.aborted && turn === current && !sending && out.text) onInterim(out.text);
         } catch {
           // Une saturation de la borne ne doit pas interrompre la question.
@@ -238,11 +240,13 @@ export function microphone(session, lang, progress, result, fail) {
           if (turn !== current) return;
           // Les confirmations se décident sur le terminal. Pour une demande,
           // grouper l’interprétation sans effet de bord et la transcription.
-          const path = "transcribe?lang=" + lang + (confirmation ? "" : "&preview=1");
+          const path = "transcribe?lang=" + language + (confirmation ? "" : "&preview=1");
           const out = await api(path, data, id, current.controller.signal);
           finish(out.text?.trim(), "noSpeech", out.preview);
         } catch (error) {
-          finish("", error.status === 429 ? "voiceBusy" : "voiceUnavailable");
+          const transient = !error.status || [429, 502, 503, 504].includes(error.status);
+          finish("", transient && device?.continuous ? "voiceBusy" :
+            error.status === 410 ? "expired" : "voiceUnavailable");
         }
       }
       function nativeFailed() {
@@ -283,9 +287,14 @@ export function microphone(session, lang, progress, result, fail) {
         watchdog = setTimeout(unavailable, 1500);
         if (!ready) {
           ready = true;
-          track.onmute = unavailable;
+          // Un changement de sortie audio peut brièvement masquer la piste.
+          // Le watchdog détecte une vraie perte de paquets.
+          track.onmute = device?.continuous ? null : unavailable;
           context.onstatechange = () => {
-            if (turn === current && context.state !== "running") unavailable();
+            if (turn === current && context.state !== "running") {
+              if (device?.continuous && context.state !== "closed") context.resume().catch(() => {});
+              else unavailable();
+            }
           };
         }
         if (!announced && !speaking) {
@@ -294,7 +303,7 @@ export function microphone(session, lang, progress, result, fail) {
             announced = true;
             progress("listening");
             if (turn !== current) return;
-            if (!handsFree) silence = setTimeout(() => finish(""), 7000);
+            if (!handsFree && !device?.continuous) silence = setTimeout(() => finish(""), 7000);
             if (localEngine) localEngine.then(local);
           } else if (track.getSettings?.().echoCancellation === false) return;
         }

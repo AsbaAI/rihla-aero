@@ -286,6 +286,102 @@ def exercise_auto(page, host):
         assert page.evaluate("tracks.every(t=>t.readyState === 'ended')")
 
 
+def exercise_direct(page, host):
+    """Un seul appel combiné, deux pistes, aucune interruption entre deux tours."""
+    from services.main import app
+    ui = page.locator
+    page.emulate_media(reduced_motion="no-preference")
+    page.add_init_script("""
+        window.calls = 0;
+        window.disabled = 0;
+        window.tracks = [];
+        window.shapes = new Set();
+        window.SpeechRecognition = window.webkitSpeechRecognition = undefined;
+        const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async constraints => {
+          calls++;
+          if (!constraints.audio || !constraints.video) throw Error('Acquisition séparée');
+          const video = await capture({ video: constraints.video });
+          window.audioInput = new AudioContext();
+          await audioInput.resume();
+          const dest = audioInput.createMediaStreamDestination();
+          const buffer = await fetch('/voice/coffee-fr.mp3').then(r => r.arrayBuffer());
+          const sample = await audioInput.decodeAudioData(buffer);
+          window.talk = () => {
+            const clip = audioInput.createBufferSource();
+            clip.buffer = sample;
+            clip.connect(dest);
+            clip.start(0, .4, .7);
+          };
+          tracks.push(...video.getTracks(), ...dest.stream.getAudioTracks());
+          const descriptor = Object.getOwnPropertyDescriptor(MediaStreamTrack.prototype, "enabled");
+          Object.defineProperty(tracks[1], "enabled", {
+            get: descriptor.get,
+            set(value) {
+              if (!value) disabled++;
+              descriptor.set.call(this, value);
+            }
+          });
+          return new MediaStream(tracks);
+        };
+        speechSynthesis.speak = item => {
+            item.onstart?.();
+            setTimeout(() => item.onend?.(), 400);
+        };
+        document.addEventListener('DOMContentLoaded', () => {
+          const el = document.querySelector('.portrait');
+          new MutationObserver(() => {
+            if (el.dataset.mouth) shapes.add(el.dataset.mouth);
+          }).observe(el, {attributes: true});
+        });
+    """)
+    results = ["Tu m'entends ?", "On peut discuter ?"]
+    frames = []
+    page.on("request", lambda r: frames.append(r.url) if "/vision/" in r.url else None)
+    with patch.object(app.state, "protected", True), patch.object(speech, "recognize", side_effect=results):
+        page.goto(host)
+        expect(ui("#stopVideo")).to_be_visible()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        assert not frames
+        assert page.evaluate("shapes.size >= 2 && !document.querySelector('.portrait').dataset.mouth")
+        page.wait_for_timeout(7400)
+        for answer in ("entends bien", "compagnie"):
+            expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+            page.evaluate("talk()")
+            expect(ui("#reply")).to_contain_text(answer)
+            expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        ui("#sound").click()
+        assert not frames
+        ui("#liveCamera").click()
+        ui("#cameraPanel .major").click()
+        expect(ui(".cameraModel")).to_contain_text("OpenCV", timeout=9000)
+        assert frames
+        assert page.evaluate("calls === 1 && disabled === 0 && tracks.every(t => t.readyState === 'live')")
+        ui("#mic").click()
+        assert page.evaluate("tracks[0].readyState === 'live' && tracks[1].readyState === 'ended'")
+        ui("#end").click()
+        assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
+        print("Deux échanges, silence, caméra et micro", page.evaluate("({calls,disabled,visemes:shapes.size})"), flush=True)
+
+
+def exercise_refusal(page, host):
+    from services.main import app
+    page.add_init_script("""
+        window.requests = 0;
+        navigator.mediaDevices.getUserMedia = async () => {
+            requests++;
+            throw new DOMException("denied", "NotAllowedError");
+        };
+    """)
+    with patch.object(app.state, "protected", True):
+        page.goto(host)
+        expect(page.locator("#error")).to_contain_text("séparément")
+        page.locator("#question").fill("Comment tu t'appelles ?")
+        page.locator("#send").click()
+        expect(page.locator("#reply")).to_contain_text("Rihla")
+        assert page.evaluate("requests === 1")
+
+
 if __name__ == "__main__":
     from browser_courtesy import exercise_courtesy
 
@@ -301,7 +397,8 @@ if __name__ == "__main__":
             ])
             try:
                 errors = []
-                for test in (exercise, exercise_auto, exercise_courtesy, exercise_device, exercise_interrupt):
+                for test in (exercise, exercise_auto, exercise_courtesy, exercise_device, exercise_interrupt,
+                             exercise_direct, exercise_refusal):
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
                     page.on("pageerror", lambda error: errors.append(str(error)))
 

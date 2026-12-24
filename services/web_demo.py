@@ -18,7 +18,7 @@ _READ = {"/", "/index.html", "/health", "/v2/status", "/tour/tour.js", "/tour/av
          "/vendor/three.js", "/guide-walk.webp"}
 _WRITE = {"/v2/" + name for name in ("session", "end", "ask", "route", "route-qr", "coupon")}
 _ASSET = re.compile(
-    r"/(?:[a-z0-9-]+\.(?:js|css|svg)|fonts/[a-z-]+\.woff2|portrait/(?:0[1-4]|11)\.webp|voice/original/greet-(?:fr|en|ar)\.mp3|voice/[a-zA-Z-]+\.mp3)"
+    r"/(?:[a-z0-9-]+\.(?:js|css|svg)|fonts/[a-z-]+\.woff2|portrait/(?:0[1-9]|1[0-3]|1[7-9]|20)\.webp|voice/original/greet-(?:fr|en|ar)\.mp3|voice/[a-zA-Z-]+\.mp3)"
 )
 
 

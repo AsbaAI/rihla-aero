@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from services import web_demo
-from services.agents import live
+from services.agents import dialogue, live
 from services.core.app import ROOT, app
 from services.terminal.api import router
 from services.terminal import presence
@@ -40,6 +40,8 @@ async def lifespan(app):
     if not app.state.web_demo:
         await asyncio.to_thread(presence.start_usb)
     tasks = [asyncio.create_task(clean())]
+    if app.state.protected and dialogue.enabled():
+        tasks.append(asyncio.create_task(dialogue.warm()))
     if app.state.interactive and lab.settings.llm and live.enabled():
         tasks.append(asyncio.create_task(keep_connected()))
     try:
@@ -53,6 +55,7 @@ async def lifespan(app):
         for role in list(lab.captures):
             lab.stop(role)
         live.close()
+        await dialogue.close()
         lab.sessions.clear()
         lab.passes.clear()
 
@@ -61,6 +64,7 @@ app.router.lifespan_context = lifespan
 # Sur Render, l’absence du drapeau ne doit pas ouvrir le laboratoire.
 app.state.interactive = os.getenv("RIHLA_INTERACTIVE") == "1"
 _render_auth = web_demo.render_auth(app.state.interactive)
+app.state.protected = _render_auth is not None
 app.state.web_demo = (
     app.state.interactive or os.getenv("RIHLA_WEB_DEMO") == "1"
     or bool(os.getenv("RENDER_EXTERNAL_HOSTNAME")) or os.getenv("RENDER") == "true"

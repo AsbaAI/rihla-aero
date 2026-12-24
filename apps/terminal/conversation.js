@@ -16,7 +16,8 @@ const names = {
 export function shortRequest(answer, state) {
   const { intent, poi, lang, flight_code: code } = answer;
   const t = (key) => label(key, lang);
-  if (answer.assist || answer.agent === "guardrails" || answer.choices?.length) return "";
+  if (answer.assist || ["welcome", "guardrails"].includes(answer.agent) || answer.choices?.length) return "";
+  if (answer.service_label) return answer.service_label;
   if (intent === "identified" && code) return t("voiceFlight") + " " + code;
   if (intent === "status" && code) return t("voiceStatusFlight") + " " + code;
   if (intent === "gate_only" && poi?.startsWith("gate.")) return t("gate") + " " + poi.slice(5);

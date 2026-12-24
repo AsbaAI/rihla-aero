@@ -1,0 +1,114 @@
+"""Politesse en cours de guidage, demande de service et appel à l’aide."""
+
+import os
+from unittest.mock import patch
+
+from playwright.sync_api import expect, sync_playwright
+
+from browser_directions import demo
+from services.terminal import speech
+from services.terminal.runtime import lab
+
+
+def exercise_courtesy(page, host):
+    # Le micro virtuel et la synthèse sont simulés comme dans la recette
+    # mains libres. Le dialogue et le guidage passent par le serveur réel.
+    from browser_interactive import setup
+
+    setup(page)
+    page.add_init_script("window.synthetic = true")
+    page.emulate_media(reduced_motion="no-preference")
+    ui = page.locator
+    video = ui("#film video")
+
+    def speak():
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=10000)
+        page.evaluate("talk()")
+
+    def ask(text):
+        ui("#question").fill(text)
+        with page.expect_response("**/v2/ask") as answer:
+            ui("#send").click()
+        assert answer.value.ok
+        return answer.value.json()
+
+    settings = lab.settings.model_copy(update={"arrow_seconds": 0, "voice_style": "system"})
+    with patch.object(lab, "settings", settings), patch.object(
+        speech, "recognize", side_effect=["Mon vol RX101", "Comment allez-vous ?"]
+    ):
+        page.goto(host)
+        expect(ui("#webNotice")).to_be_visible()
+        ui("#mic").click()
+        ui("#content .major").click()
+        speak()
+        expect(ui("#intentTitle")).to_contain_text("RX101")
+        ui("#checkYes").click()
+        expect(ui("#destination")).to_contain_text("A03")
+        expect(video).to_have_js_property("paused", False)
+        expect(video).not_to_have_js_property("currentTime", 0)
+        start = video.evaluate("""v => {
+            window.routeVideo = v;
+            v.addEventListener('pause', () => { window.routePaused = true; });
+            const card = document.getElementById('checkRequest');
+            new MutationObserver(() => {
+                if (!card.hidden) window.askedToConfirm = true;
+            }).observe(card, { attributeFilter: ['hidden'] });
+            return v.currentTime;
+        }""")
+
+        # Vérifier la vraie réponse plutôt que le résultat du mode preview.
+        with page.expect_response(lambda response: (
+            response.url.endswith("/v2/ask") and not response.request.post_data_json.get("preview")
+        ), timeout=10000) as answer:
+            speak()
+        assert answer.value.ok
+        greeting = answer.value.json()
+        assert greeting["agent"] == "welcome" and greeting["intent"] == "how_are_you", greeting
+        expect(ui("#reply")).to_contain_text(greeting["message"])
+        expect(ui("#reply")).to_be_in_viewport()
+        expect(ui("#checkRequest")).to_be_hidden()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        assert page.evaluate("text => lines.includes(text)", greeting["message"])
+        expect(video).to_have_js_property("paused", False)
+        assert not page.evaluate("Boolean(window.askedToConfirm || window.routePaused)")
+        assert video.evaluate("(v, from) => v === routeVideo && v.currentTime > from", start)
+        expect(ui("#destination")).to_contain_text("A03")
+
+        # Une pause volontaire doit être respectée elle aussi.
+        ui("#mic").click()
+        ui("#replay").click()
+        expect(video).to_have_js_property("paused", True)
+        paused = video.evaluate("v => v.currentTime")
+        thanks = ask("Merci beaucoup !")
+        assert thanks["intent"] == "thanks", thanks
+        expect(ui("#reply")).to_contain_text(thanks["message"])
+        expect(ui("#reply")).to_be_in_viewport()
+        assert video.evaluate("v => v === routeVideo && v.paused")
+        assert abs(video.evaluate("v => v.currentTime") - paused) < .1
+        expect(ui("#destination")).to_contain_text("A03")
+
+        service = ask("Bonjour, où est la salle de prière, s’il vous plaît ?")
+        assert service["poi"] == "poi.prayer", service
+        expect(ui("#destination")).to_contain_text("prière")
+        alert = ask("Merci, mais j’ai perdu ma fille près des toilettes !")
+        assert alert["assist"] == "lost_child", alert
+        expect(ui("#modal #title")).to_have_text("Enfant perdu")
+        expect(ui("#modal")).to_contain_text("sans appel réel")
+        expect(ui("#guide")).to_be_hidden()
+        expect(video).to_have_count(0)
+        expect(ui("#checkRequest")).to_be_hidden()
+
+
+if __name__ == "__main__":
+    with patch.dict(os.environ, RIHLA_INTERACTIVE="1"), demo() as host, \
+            sync_playwright() as p, patch.object(speech, "available", return_value=True):
+        browser = p.chromium.launch(executable_path=os.getenv("RIHLA_BROWSER"), args=["--disable-webgl"])
+        try:
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            exercise_courtesy(page, host)
+            assert not errors, errors
+            print("RIHLA • Courtoisie vocale, vidéo, demande de service et urgence vérifiées.")
+        finally:
+            browser.close()

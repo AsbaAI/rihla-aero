@@ -12,7 +12,8 @@ from .terminal.guidance import BY_NAME
 from .terminal.schemas import Settings
 
 
-_READ = {"/", "/index.html", "/health", "/v2/status", "/tour/tour.js", "/tour/avatar.svg", "/vendor/three.js"}
+_READ = {"/", "/index.html", "/health", "/v2/status", "/tour/tour.js", "/tour/avatar.svg",
+         "/vendor/three.js", "/guide-walk.webp"}
 _WRITE = {"/v2/" + name for name in ("session", "end", "ask", "route", "route-qr", "coupon")}
 _ASSET = re.compile(
     r"/(?:[a-z0-9-]+\.(?:js|css|svg)|fonts/[a-z-]+\.woff2|voice/[a-zA-Z-]+\.mp3)"

@@ -1,0 +1,142 @@
+"""Expressions du voyageur et réponses pour les services absents du plan."""
+
+import re
+
+from .catalog import LANGUAGES
+
+
+def _words(pattern: str) -> re.Pattern:
+    return re.compile(r"\b(?:" + pattern + r")\b")
+
+
+# Les synonymes restent attachés à un seul service connu. Le routeur conserve
+# ainsi l'ordre des demandes multiples et applique les réglages de la borne.
+_TOILET = (
+    r"petit coin|pipi|lavabos?|vespasiennes?|water closets?|les cabinets|petits coins|"
+    r"(?:me |se |nous )?laver les mains|double (?:ve|v) (?:ce|c)|"
+    r"loo|wash (?:my|our) hands|lavarme las manos|"
+    r"بيت الماء|بيت الما|بيت الراحة|دار الراحة|الطواليطات|طواليطات|الطواليت|طواليت"
+)
+_PRAYER = (
+    r"(?:faire )?(?:mes |ses |les |des )?ablutions?|me recueillir|salle de recueillement|"
+    r"salle de culte|salate|salates|mousalla|moussala|msala|wudu|wudhu|"
+    r"abluciones|(?:ال)?وضوء|نتوضا|اتوضا|نصليو|لمصلي"
+)
+_PHARMACY = (
+    r"medicaments?|pharmaciens?|pharmaciennes?|acheter (?:des |un )?pansements?|"
+    r"pharmacist|medicines?|medication|medicamentos?|medicinas?|"
+    r"(?:ال)?(?:دواء|ادوية|دوا|فرماسيان|فارماسيان|فارماسي)"
+)
+_CAFE = (
+    r"grignoter|casser la croute|casse croute|me restaurer|se restaurer|boissons?(?: chaudes?| froides?)?|"
+    r"restauration|sandwichs?|encas|viennoiseries?|(?:du|un|le) (?:petit |bon )?the(?: a la menthe)?|the a la menthe|"
+    r"(?:un )?verre d eau|(?:une )?bouteille d eau|"
+    r"petit creux|(?:grab|have) a bite|a cup of tea|breakfast|lunch|"
+    r"desayunar|desayuno|almorzar|tengo hambre|tengo sed|(?:ال)?وجبة|جوعان|جيعان|عطشان|نتغدي"
+)
+# « Je cherche un médicament pour ma fille » ne signale pas une disparition.
+# Le routeur enlève seulement le groupe « cherche un médicament » de ce test.
+FAMILY_SERVICE = "|".join((_TOILET, _PRAYER, _PHARMACY, _CAFE, "table a langer|espace bebe"))
+
+_ALIASES = (
+    (_words(_TOILET), "toilettes"),
+    (_words(_PRAYER), "priere"),
+    (_words(_PHARMACY), "pharmacie"),
+    (_words(_CAFE), "cafe"),
+    (_words(r"faire (?:mon |le )?check in|faire enregistrer (?:mes |ma |mon )?"
+            r"(?:valises?|bagages?)|(?:confier|remettre|mettre en soute|faire partir en soute) "
+            r"(?:mes |ma |mon |les |la |le )?(?:valises?|bagages?)|"
+            r"(?:drop off|check) (?:my |our |a )?(?:luggage|baggage|suitcases?|bags?)|"
+            r"(?:تسليم|ندفع|نسلم) (?:ال)?(?:امتعة|حقايب|حقائب|باگاج|باݣاج)"), "enregistrement"),
+    (_words(r"tapis (?:roulant )?(?:a |des? |pour les )?(?:bagages?|valises?)|"
+            r"carrousel (?:des? |a )?(?:bagages?|valises?)|"
+            r"(?:bag(?:gage)?|luggage) (?:reclaim|carousel|belt)|cinta de (?:maletas|equipajes?)|"
+            r"(?:سير|حزام) (?:ال)?(?:حقايب|حقائب|امتعة)"), "livraison bagages"),
+    (_words(r"(?:chercher|reprendre|reprends|recupere|recuperons|ramasser) "
+            r"(?:mes|ma|mon|les|la|le|nos) (?:bagages?|valises?)"), "recuperer bagages"),
+    (_words(r"changer d avion|changement d avion|deuxieme avion|change planes|cambiar de avion|نبدل الطيارة"),
+     "correspondance"),
+    (_words(r"rejoindre le centre ville|aller (?:au|en) centre ville|aller en ville|"
+            r"get (?:downtown|to (?:the )?city cent(?:re|er))|ir al centro|نمشي لوسط المدينة"), "transport"),
+    (_words(r"guichet d orientation|point d orientation|comptoir d aide|information desk|mostrador de ayuda"),
+     "information"),
+    (_words(r"(?:je ne peux pas|je peux pas|je n arrive pas a|j ai du mal a) (?:monter|prendre|utiliser) "
+            r"(?:les |des |d )?(?:escaliers?|marches?)|sans montee d escalier|"
+            r"i (?:cannot|can t) (?:climb|use|take) (?:the )?stairs|no puedo subir escaleras|"
+            r"ما نقدرش نطلع الدروج"), "sans marches"),
+)
+
+
+# Un service non localisé mène au comptoir d'information. Les seules chaînes
+# qui pourront être affichées ou prononcées viennent de cette table.
+_UNMAPPED = (
+    (_words(r"wi ?fi(?: connection)?|internet(?: connection)?|connexion sans fil|acces au reseau|"
+            r"me connecter (?:au reseau|en ligne)|(?:ال)?(?:واي فاي|ويفي|وايفاي|انترنت|انترنيت)"),
+     ("Le Wi-Fi", "Wi-Fi access", "الواي فاي", "El wifi", "الويفي")),
+    (_words(r"(?:bureau|taux) de change|faire du change|(?:changer|echanger|convertir) "
+            r"(?:(?:de l|des|du|mes|les|mon|nos|ses|\d{1,6}) )?(?:argent|devises|euros?|dollars?|dirhams?)|"
+            r"(?:currency|money) exchange|exchange (?:cash|money|euros)|cambio de (?:divisas|moneda)|"
+            r"cambiar dinero|(?:مكتب )?(?:الصرف|صرف العملات)|نبدل الفلوس"),
+     ("Bureau de change", "Currency exchange", "مكتب الصرف", "Cambio de moneda", "مكتب الصرف")),
+    (_words(r"distributeur (?:automatique de billets|de billets|automatique)|"
+            r"retirer (?:de l argent|du liquide|du cash|des especes|des dirhams)|"
+            r"guichet automatique|dab|atm|cash machine|withdraw cash|cajero automatico|(?:ال)?صراف (?:ال)?الي"),
+     ("Retrait d’argent", "Cash withdrawal", "سحب المال", "Sacar dinero", "نسحب الفلوس")),
+    (_words(r"(?:borne|station|point) de recharge|(?:re)?charger (?:mon|un|le) (?:portable|telephone|mobile)|"
+            r"(?:plus|peu) de batterie|(?:batterie|telephone|portable) (?:est )?(?:a plat|vide)|"
+            r"prise (?:electrique|usb|pour (?:mon |le )?telephone)|"
+            r"charging (?:point|station)|charge my phone|cargar (?:mi |el )?(?:movil|telefono)|"
+            r"شحن (?:ال)?هاتف|نشارجي (?:ال)?تليفون"),
+     ("Recharge du téléphone", "Phone charging", "شحن الهاتف", "Cargar el móvil", "شحن التليفون")),
+    (_words(r"consignes? (?:a |de |pour les )?(?:bagages?|valises?)|consigne(?: svp| s il vous plait| merci)?$|"
+            r"(?:laisser|garder|stocker) (?:ma|mes|mon|les) (?:valises?|bagages?) (?:quelques heures|en consigne)|"
+            r"(?:luggage|baggage) (?:lockers?|storage)|left luggage|consigna de equipajes?|حفظ الامتعة"),
+     ("Consigne à bagages", "Luggage storage", "حفظ الأمتعة", "Consigna de equipaje", "حفظ الباگاج")),
+    (_words(r"table a langer|espace bebe|changer (?:la couche|mon bebe|le bebe)|"
+            r"baby changing (?:room|table)|cambiador de bebes|تغيير الحفاضات"),
+     ("Espace bébé", "Baby changing", "غرفة تغيير الحفاضات", "Cambiador de bebés", "تبديل الحفاظة")),
+    (_words(r"salon (?:vip|d affaires|business)|(?:airport |business |vip )?lounge|sala vip|(?:صالة|قاعة) كبار الشخصيات"),
+     ("Salon voyageurs", "Airport lounge", "صالة المسافرين", "Sala de pasajeros", "صالون المسافرين")),
+)
+_INFO = (
+    "Je n’ai pas les détails de ce service. Voici le trajet vers le comptoir d’information.",
+    "I’ll show you the information desk where you can ask about this service.",
+    "سأرشدك إلى مكتب الاستعلامات للسؤال عن هذه الخدمة.",
+    "Te indico el camino al mostrador de información para que preguntes por este servicio.",
+    "نورّيك فين كاين مكتب الاستعلامات باش تسوّل على هاد الخدمة.",
+)
+
+
+def airport_phrases(norm: str) -> str:
+    """Appliquer les variantes après détection des alertes et données sensibles."""
+    # Une demande de fauteuil reste destinée à l'assistance. Une personne
+    # déjà en fauteuil peut demander un trajet sans marches vers une porte.
+    gate = re.fullmatch(
+        r"(?:je suis |je me deplace )?en fauteuil(?: roulant)? "
+        r"(?:comment (?:aller a|rejoindre)|je dois rejoindre|ou est) (?:la )?porte "
+        r"([a-z] ?(?:\d{1,2}|(?:zero |un )?(?:un|deux|trois|quatre|cinq|six|sept|huit|neuf)))"
+        r"(?: svp| s il vous plait)?", norm)
+    if gate:
+        return "porte " + gate[1] + " sans marches"
+    for expression, replacement in _ALIASES:
+        norm = expression.sub(replacement, norm)
+    # Un distributeur de billets ne désigne pas un vol. Une consigne à
+    # bagages ne signale pas une perte de valise.
+    for expression, _ in _UNMAPPED:
+        norm, matches = expression.subn("information", norm)
+        if matches:
+            # « Avant mon vol » en incise n'est pas une demande d'horaire.
+            # On conserve les numéros, les villes et les demandes explicites.
+            norm = re.sub(r"^(?:avant mon vol|avant d embarquer) | (?:avant mon vol|avant d embarquer)$", "", norm)
+    return norm
+
+
+def describe_information(result: dict, norm: str) -> None:
+    """Associer au repli une reformulation courte dans la langue du voyageur."""
+    index = LANGUAGES.index(result["lang"])
+    matches = [(match.start(), labels[index]) for expression, labels in _UNMAPPED
+               if (match := expression.search(norm))]
+    if matches:
+        _, label = min(matches)
+        result["service_label"] = label
+        result["message"] = f"{label}. {_INFO[index]}"

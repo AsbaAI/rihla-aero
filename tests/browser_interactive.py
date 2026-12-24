@@ -197,6 +197,8 @@ def exercise_auto(page, host):
 
 
 if __name__ == "__main__":
+    from browser_courtesy import exercise_courtesy
+
     with TemporaryDirectory() as folder, patch.dict(os.environ, RIHLA_INTERACTIVE="1"):
         wav = Path(folder) / "capture.wav"
         source = Path(__file__).resolve().parents[1] / "apps/terminal/voice/coffee-fr.mp3"
@@ -209,7 +211,7 @@ if __name__ == "__main__":
             ])
             try:
                 errors = []
-                for test in (exercise, exercise_auto):
+                for test in (exercise, exercise_auto, exercise_courtesy):
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
                     page.on("pageerror", lambda error: errors.append(str(error)))
 

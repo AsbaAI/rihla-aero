@@ -5,31 +5,41 @@ const cues = {
     left: "Tournez à gauche vers",
     right: "Tournez à droite vers",
     straight: "Tout droit, suivez le panneau",
-    arrival: "Fin du parcours",
+    flight: "Bonne chance et bon voyage !",
+    arrival: "Bonne continuation !",
+    prayer: "Taqabbal Allah.",
   },
   en: {
     left: "Turn left towards",
     right: "Turn right towards",
     straight: "Keep straight and follow the sign",
-    arrival: "End of route",
+    flight: "Good luck and have a great flight!",
+    arrival: "Enjoy the rest of your trip!",
+    prayer: "Taqabbal Allah.",
   },
   es: {
     left: "Gira a la izquierda hacia",
     right: "Gira a la derecha hacia",
     straight: "Sigue recto hasta el cartel",
-    arrival: "Fin del recorrido",
+    flight: "¡Buena suerte y buen viaje!",
+    arrival: "¡Que tengas un buen día!",
+    prayer: "Taqabbal Allah.",
   },
   ar: {
     left: "انعطف يساراً.",
     right: "انعطف يميناً.",
     straight: "تابع السير إلى الأمام باتجاه لوحة",
-    arrival: "نهاية المسار",
+    flight: "بالتوفيق ورحلة سعيدة!",
+    arrival: "نتمنى لكم يوماً سعيداً!",
+    prayer: "تقبّل الله.",
   },
   ma: {
     left: "دور على اليسر.",
     right: "دور على الليمن.",
     straight: "كمّل نيشان وتبع البلاكة ديال",
-    arrival: "نهاية الطريق",
+    flight: "بالتوفيق وطريق السلامة!",
+    arrival: "نهارك مبروك!",
+    prayer: "تقبّل الله.",
   },
 };
 
@@ -44,12 +54,15 @@ export function showDirections(steps, lang, name, announce, silence) {
   for (const row of rows) row.removeAttribute("aria-current");
   return (index, turn, playing) => {
     const changed = index !== previous || sign.dataset.turn !== turn;
+    if (!changed && running === playing) return;
     if (running && !playing) silence();
     sign.classList.toggle("playing", playing);
     running = playing;
     if (!changed) return;
-    const target = name(steps[index].to);
-    const message = labels[turn] + (turn === "arrival" ? " · " : " ") + "« " + target + " »";
+    const { to } = steps[index];
+    const target = "« " + name(to) + " »";
+    const wish = to.startsWith("gate.") ? labels.flight : to === "poi.prayer" ? labels.prayer : labels.arrival;
+    const message = turn === "arrival" ? target + " · " + wish : labels[turn] + " " + target;
     rows[previous]?.removeAttribute("aria-current");
     rows[index].setAttribute("aria-current", "step");
     sign.dataset.turn = turn;

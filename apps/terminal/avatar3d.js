@@ -430,6 +430,25 @@ function armModel(parent, m, side) {
   };
 }
 
+function finishes() {
+  return {
+    face: paint(0x162638, 0, 0, 0, true),
+    dark: paint(0x172332, 0.17),
+    slate: paint(0x405060, 0.46, 0.25),
+    dome: paint(0xfff9f0, 0.47, 0, -2),
+    white: paint(0xfff9f0, 0.42),
+    body: paint(0xfff9f0, 0.47, 0, -1),
+    edge: paint(0x92a4ab, 0.46, 0.53),
+    green: paint(0x00765d, 0.312, 0.23),
+    gold: paint(0xffb548, 0.7, 0.908),
+    red: paint(0xe41634, 0.226, 0, 0.24),
+    garnet: paint(0x89122a, 0.11),
+  };
+}
+
+// Le rendu hors ligne du personnage qui marche réutilise exactement le modèle de la borne.
+export { armModel, bead, band, finishes, group, headModel, mesh, shell, torsoModel };
+
 export function createAvatar(canvas) {
   const renderer = new T.WebGLRenderer({
     canvas,
@@ -449,19 +468,7 @@ export function createAvatar(canvas) {
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-2.6, 2.6, 2.6, -2.6, 0.1, 40);
   camera.position.set(0.45, 0.82, 12);
-  const materials = {
-    face: paint(0x162638, 0, 0, 0, true),
-    dark: paint(0x172332, 0.17),
-    slate: paint(0x405060, 0.46, 0.25),
-    dome: paint(0xfff9f0, 0.47, 0, -2),
-    white: paint(0xfff9f0, 0.42),
-    body: paint(0xfff9f0, 0.47, 0, -1),
-    edge: paint(0x92a4ab, 0.46, 0.53),
-    green: paint(0x00765d, 0.312, 0.23),
-    gold: paint(0xffb548, 0.7, 0.908),
-    red: paint(0xe41634, 0.226, 0, 0.24),
-    garnet: paint(0x89122a, 0.11),
-  };
+  const materials = finishes();
   scene.userData.compact = compact;
   const body = group(scene);
   torsoModel(body, materials);

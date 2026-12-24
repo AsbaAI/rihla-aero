@@ -6,7 +6,11 @@ Sur B01, choisir **Services → Salle de prière**. Le trajet se trace, puis le 
 
 Sur grand écran, le guidage occupe environ les trois quarts de la largeur. Sur téléphone, le plan passe en pleine largeur. Le même avatar suit le trajet et reste présent dans les fenêtres de choix. Une fois la flèche de départ passée, l’étape courante est mise en évidence avec son numéro, une direction et un repère. Le dialogue reste disponible pour interrompre le parcours.
 
-La vidéo de démonstration et la visite 3D utilisent la même chronologie. Les consignes suivent les pauses et les sauts dans le film. Le café et les panneaux décrivent la maquette. Pour un film fourni par l’exploitant, seuls ses propres repères sont fiables. Il faudra valider des horodatages et des points de repère sur site avant de synchroniser des annonces avec ce film.
+Dans **Vidéo** et **Visite 3D**, Rihla marche dans le couloir, se dirige vers le côté indiqué, reprend la ligne droite puis se retourne et salue pendant les deux dernières secondes. L’arrivée à une porte s’accompagne d’un souhait de bon voyage. La salle de prière reçoit « Taqabbal Allah ». Ces messages restent visibles si le son est coupé ou si le micro est en train d’écouter.
+
+La vidéo de démonstration et la visite 3D utilisent la même chronologie. Les pas, les flèches et les consignes suivent les pauses, la reprise et les sauts dans le film. Sur les 48 parcours de simulation, l’interface superpose les poses du modèle à l’image pendant la lecture. Les fichiers MP4 sources gardent leurs panneaux d’origine. Avec la réduction des animations, le guide change de pose selon la direction sans cycle de marche. Si le chargement de l’avatar échoue, le film et ses panneaux restent utilisables.
+
+Le café et les panneaux décrivent la maquette. Pour un film fourni par l’exploitant, seuls ses propres repères sont fiables. Il faudra valider des horodatages et des points de repère sur site avant de synchroniser des annonces avec ce film.
 
 ## Temps d’affichage
 
@@ -56,3 +60,12 @@ RIHLA_BROWSER=/usr/bin/chromium python tests/browser_directions.py
 ```
 
 La [recette Chromium](../tests/browser_directions.py) démarre sa propre simulation sur un port local temporaire. Elle vérifie les orientations, le déroulement plan, flèche et film, la réécoute, la disposition arabe en portrait, la réduction du mouvement, une annonce lente, la reprise après actualisation, un détour et l’annulation en cours de trajet.
+
+Le [test des poses](../tests/test_walker.py) contrôle les 160 poses transparentes et le côté indiqué sur chaque image des 48 films. Pour recalculer les poses après une évolution du modèle 3D, exécuter les commandes suivantes avec Chromium et Node.js 24 disponibles.
+
+```sh
+RIHLA_BROWSER=/usr/bin/chromium python tools/guidage/build_walker.py
+python -B -m unittest discover -s tests -p 'test_walker.py'
+```
+
+Les seuils de rotation et la position du guide sont ajustés aux couloirs fictifs. Une modification des angles de caméra, du balisage ou du cadrage impose un nouveau contrôle visuel des virages.

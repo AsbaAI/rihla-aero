@@ -8,6 +8,14 @@ Ouvrir la borne lancée avec `python start.py`. Essayer ces messages dans le cha
 
 | Demande | Résultat attendu |
 | --- | --- |
+| Bonjour, comment allez-vous ? | Rihla répond et demande comment se passe le voyage. Une vidéo en cours continue et une pause reste active. |
+| Très bien, merci. | Rihla souhaite un bon voyage. |
+| Est-ce que vous appréciez le Maroc ? | Réponse d’accueil, sans changer le vol. |
+| Merci et à bientôt ! | Rihla prend congé et coupe l’écoute vocale. Le bouton **Terminer** efface la session. |
+| Bonjour, comment allez-vous ? Où est le petit coin ? | La demande de toilettes a priorité sur la salutation. |
+| Mon téléphone est à plat | La réponse précise le service de recharge puis indique le comptoir d’information. |
+| Où puis-je faire mes ablutions ? | Trajet vers la salle de prière. |
+| Où est le tapis à bagages ? | Information sur la récupération des bagages. Un bagage perdu suit le circuit de déclaration. |
 | Quel est le prochain vol ? | `next_flight` donne les embarquements confirmés triés. La sélection initiale est libérée. |
 | Toilettes et salle de prière | `service_choice` propose les deux fiches dans l’ordre demandé, sans recours au modèle. |
 | Où se trouve ma porte pour Séoul ? | Identification de RX101. Le calculateur de trajet choisit ensuite la porte et la durée. |
@@ -20,6 +28,10 @@ Ouvrir la borne lancée avec `python start.py`. Essayer ces messages dans le cha
 | Écris un poème sur Paris | Rappel du périmètre de l’aéroport. |
 
 Le module [router.py](../services/agents/router.py) repère la langue par caractères, mots et expressions. La langue sélectionnée sert de repli. Le catalogue couvre le français, l’anglais, l’espagnol, l’arabe et la darija. Sélectionner explicitement la darija pour conserver ce registre. Les variantes régionales restent à valider. Les textes de réponse se trouvent dans [catalog.py](../services/agents/catalog.py). Les cas médicaux et les enfants perdus sont prioritaires. Les cartes d’embarquement et les demandes de trajet passent par des circuits distincts.
+
+Les [échanges de courtoisie](../services/agents/courtesy.py) sont traités localement sans interroger le programme des vols ni le modèle distant. En mode vocal, ils ne nécessitent aucune confirmation. Les règles couvrent l’accueil, les nouvelles du voyage, l’appréciation du Maroc, les encouragements, les remerciements et les adieux. Une nouvelle demande aéroportuaire reprend le parcours de confirmation habituel. Les questions sans rapport avec l’aéroport ou l’accueil restent hors périmètre.
+
+Les [expressions de service](../services/agents/service_phrases.py) associent les formulations indirectes à des intentions existantes. Pour le Wi-Fi, le change, le retrait, la recharge, la consigne, l’espace bébé ou le salon voyageurs, les données de démonstration manquent. La réponse identifie la demande par un libellé localisé `service_label` et propose uniquement le comptoir d’information `poi.help`. Elle ne promet ni équipement, ni tarif, ni disponibilité.
 
 L’appel `answer(text, lang, data, flight_code=None, llm=False)` retourne un message localisé, la langue, l’agent, l’intention et éventuellement un code de vol, un lieu ou une demande de relais humain. Cette fonction ne contacte aucun service de secours. Un code identifié ne prouve pas la validité d’un billet. La borne doit demander le trajet au calculateur et tenir compte d’un refus.
 

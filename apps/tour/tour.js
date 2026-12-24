@@ -463,12 +463,12 @@ function renderLeg(canvas, leg, locale, rtl, captions = true) {
     ctx.direction = rtl ? "rtl" : "ltr";
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(16,44,50,.91)";
-    ctx.fillRect(23, 418, 388, 52);
+    ctx.fillRect(23, 20, 388, 52);
     ctx.fillStyle = "#c1f885";
-    ctx.fillRect(23, 466, 388 * progress, 4);
+    ctx.fillRect(23, 68, 388 * progress, 4);
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 23px Arial, sans-serif";
-    legend(ctx, text, 217, 452, 344);
+    legend(ctx, text, 217, 54, 344);
     ctx.fillStyle = "#102c32";
     ctx.fillRect(894, 20, 203, 33);
     ctx.fillStyle = "#c1f885";
@@ -547,7 +547,10 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}) {
   controls.dir = rtl ? "rtl" : "ltr";
   controls.style.cssText = "display:flex;align-items:center;gap:8px;padding-block:7px;flex-wrap:wrap";
   canvas.style.cssText = "width:100%;height:auto;display:block;border-radius:14px";
-  container.replaceChildren(canvas, controls);
+  const scene = document.createElement("div");
+  scene.className = "tourScene";
+  scene.append(canvas);
+  container.replaceChildren(scene, controls);
   let index = 0,
     t = 0,
     last = 0,
@@ -594,7 +597,7 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}) {
   }
   function report() {
     const current = t * (timeline.durations[index] - 1);
-    onStep(index, directionAt(steps, timeline, index, current), playing);
+    reportFrame(steps, timeline, index, current, playing, onStep);
   }
   function show(n) {
     index = n;
@@ -639,10 +642,14 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}) {
 }
 
 // Même seuil de sortie du virage et même arrêt que dans tools/guidage/footer.js.
-function directionAt(steps, timeline, index, frame) {
-  if (index === steps.length - 1 && frame >= timeline.durations[index] - timeline.arrival)
-    return "arrival";
-  return cameraAt(steps, timeline, index, frame) > 0.5 ? "straight" : steps[index].turn;
+function reportFrame(steps, timeline, index, frame, playing, onStep) {
+  const leg = steps[index].turn;
+  const camera = cameraAt(steps, timeline, index, frame);
+  const remaining = timeline.durations[index] - 1 - frame;
+  const arrival = index === steps.length - 1 && remaining <= timeline.arrival - 1
+    ? Math.max(0, 1 - remaining / (timeline.arrival - 1)) : null;
+  const turn = arrival !== null ? "arrival" : camera > .5 ? "straight" : leg;
+  onStep(index, turn, playing, { leg, camera, frame: Math.floor(frame), arrival });
 }
 
 // Les films de la maquette sont exportés à 24 i/s. Les films opérateur n'ont
@@ -650,9 +657,9 @@ function directionAt(steps, timeline, index, frame) {
 export function filmCues(steps, onStep) {
   const timeline = routeTimeline(steps, 24);
   return (seconds, playing) => {
-    let frame = Math.min(timeline.total - 1, Math.floor(seconds * 24));
+    let frame = Math.min(timeline.total - 1, Math.floor(seconds * 24 + .0001));
     let index = 0;
     while (frame >= timeline.durations[index]) frame -= timeline.durations[index++];
-    onStep(index, directionAt(steps, timeline, index, frame), playing);
+    reportFrame(steps, timeline, index, frame, playing, onStep);
   };
 }

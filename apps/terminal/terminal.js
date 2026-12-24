@@ -10,6 +10,7 @@ import { createConversation, spokenDecision } from "./conversation.js";
 import { microphone } from "./microphone.js";
 import { renderMap } from "./map.js";
 import { playFilm } from "./film.js";
+import { mountWalker, prepareWalker } from "./walker.js";
 import { showDirections } from "./directions.js";
 import { openVideo } from "./scan.js";
 import { openMatch, jerseyGreeting } from "./match.js";
@@ -68,6 +69,7 @@ let timeout,
   supporter,
   stopTour,
   stopFilm,
+  stopWalker,
   currentView = "map",
   tourVersion = 0,
   dialogVersion = 0,
@@ -383,13 +385,14 @@ function newConversation(auto) {
     preview: async (text, signal) => {
       const session_id = await session();
       if (signal.aborted) throw Error("cancelled");
-      return api("ask", {session_id, lang, text, preview: true}, null, signal);
+      const answer = await api("ask", { session_id, lang, text, preview: true }, null, signal);
+      if (!signal.aborted && answer.agent !== "welcome") pauseGuidance();
+      return answer;
     },
     execute: (text) => ask(text, true),
     interrupt: () => {
-      cue.stop();
-      document.querySelector("#film video")?.pause();
-      stopTour?.pause?.();
+      // Garder le film en mouvement jusqu’à ce que l'intention soit connue.
+      silenceDirections();
       robot.act("think");
       show("reply");
       show("error");
@@ -656,6 +659,8 @@ async function request(path, data = {}) {
   return api(path, { session_id, ...data });
 }
 function releaseFilm() {
+  stopWalker?.();
+  stopWalker = null;
   stopFilm?.();
   stopFilm = null;
   $("film").hidden = $("replay").hidden = true;
@@ -928,7 +933,8 @@ function silenceDirections() {
   directionVoice = null;
 }
 function announceDirection(message, turn) {
-  if (modal.open || listening || conversation?.busy() || document.hidden || state?.alert) return;
+  if (modal.open || listening || conversation?.busy() || $("send").disabled ||
+      document.hidden || state?.alert) return;
   silenceDirections();
   if (playback || utterance) return;
   if (turn === "left" || turn === "right") robot.act(turn, 2100);
@@ -953,13 +959,24 @@ async function view(mode, resume) {
   $("tourTab").setAttribute("aria-pressed", open);
   $("planTab").setAttribute("aria-pressed", mode === "map");
   $("filmTab").setAttribute("aria-pressed", mode === "film");
-  const report = showDirections(
+  const directions = showDirections(
     plan.steps,
     lang,
     (node) => node.startsWith("gate.") ? t("gate") + " " + station(node) : station(node),
     announceDirection,
     silenceDirections,
   );
+  let walker;
+  function report(index, turn, playing, shot) {
+    if (stamp !== tourVersion || !plan) return;
+    directions(index, turn, playing);
+    if (!shot) return;
+    if (!walker) {
+      walker = mountWalker(open ? $("tour").querySelector(".tourScene") : $("film"), !open);
+      stopWalker = walker.stop;
+    }
+    walker.draw(shot, turn);
+  }
   if (mode === "film") {
     let sync;
     if (film.source === "simulation") {
@@ -1139,6 +1156,7 @@ function renderGuide(preferred, announceCoupon = false, resume) {
     : t(first.turn) + " · " + station(first.to) + " · " + mins(first.minutes);
   $("firstTurn").querySelector("i").hidden = !!atShop;
   $("mobility").hidden = !accessible;
+  if (p.video?.source === "simulation") prepareWalker();
   $("filmTab").hidden = !p.video;
   $("seconds").textContent = p.video ? p.video.duration_s + " s" : "";
   $("tourTab").hidden = first.turn === "backTurn";
@@ -1414,14 +1432,17 @@ function assist(kind, message, intent) {
     });
   }
 }
+function pauseGuidance() {
+  cue.stop();
+  document.querySelector("#film video")?.pause();
+  stopTour?.pause?.();
+}
 async function ask(text, spoken = false) {
   if (!text) return;
   if (listening) stopSpeech();
   if (!spoken) endConversation();
   show("voiceStatus");
-  cue.stop();
-  document.querySelector("#film video")?.pause();
-  stopTour?.pause?.();
+  silenceDirections();
   $("comfortOffer").hidden = true;
   if (plan && choice?.flight_code) {
     const words = text
@@ -1439,6 +1460,7 @@ async function ask(text, spoken = false) {
       !suggestedShop &&
       invitations < 2
     ) {
+      pauseGuidance();
       $("question").value = "";
       invitations++;
       suggestedShop = true;
@@ -1471,6 +1493,21 @@ async function ask(text, spoken = false) {
   try {
     const answer = await request("ask", { text, lang });
     if (ticket !== turn) return;
+    if (answer.agent === "welcome") {
+      // Un merci ou une salutation préserve aussi bien la lecture que la pause.
+      if (!plan && answer.lang !== lang) translate(answer.lang, spoken);
+      const bye = answer.intent === "goodbye";
+      if (bye) {
+        if (handsFree) autoMuted = true;
+        endConversation();
+      }
+      if ($("turnCue").hidden)
+        robot.act(bye || answer.intent === "welcome" ? "wave" : "heart", 1600);
+      show("reply", answer.message);
+      say(answer.message, null, "", undefined, answer.lang);
+      return;
+    }
+    pauseGuidance();
     if (answer.agent === "guardrails" || answer.assist) show("voiceStatus");
     if (answer.lang !== lang) translate(answer.lang, spoken);
     robot.act("idle");
@@ -1514,7 +1551,7 @@ async function ask(text, spoken = false) {
       if (turn !== current || !plan) return;
       if (!activity && !["identified", "timing"].includes(answer.intent))
         show("reply", answer.message);
-      if (["pharmacy", "status"].includes(answer.intent))
+      if (answer.service_label || ["pharmacy", "status"].includes(answer.intent))
         say(answer.message + " " + $("firstStep").textContent);
     } else {
       if (answer.agent === "flight" || answer.intent === "already_here") {
@@ -1574,10 +1611,8 @@ function listen(confirmFlight = null) {
     );
     return;
   }
-  cue.stop();
-  document.querySelector("#film video")?.pause();
-  stopTour?.pause?.();
   if (local && !confirmFlight) return startConversation();
+  pauseGuidance();
   stopSpeech();
   try {
     let input;

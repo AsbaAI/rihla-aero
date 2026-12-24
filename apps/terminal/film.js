@@ -2,9 +2,17 @@
 export function playFilm(holder, film, title, fallback, control, t, resume, report) {
   const video = document.createElement("video");
   let active = true;
-  let loading;
+  let loading, callback;
+  const nativeFrames = typeof video.requestVideoFrameCallback === "function";
+  function cancelFrame() {
+    if (callback === undefined) return;
+    if (nativeFrames) video.cancelVideoFrameCallback(callback);
+    else cancelAnimationFrame(callback);
+    callback = undefined;
+  }
   function stop() {
     active = false;
+    cancelFrame();
     clearTimeout(loading);
     video.onloadedmetadata = video.onloadeddata = video.onerror = null;
     video.onplay = video.onpause = video.onended = null;
@@ -24,18 +32,41 @@ export function playFilm(holder, film, title, fallback, control, t, resume, repo
   video.playsInline = true;
   // Les contrôles natifs cacheraient les directions incrustées dans le film.
   control.textContent = t("playFilm");
-  // Utiliser le temps du média, y compris en cas de pause ou de recalcul.
-  const sync = () => report?.(video.currentTime, !video.paused);
-  video.ontimeupdate = video.onseeked = sync;
+  // timeupdate peut descendre à 4 Hz. Les pas suivent l’image décodée,
+  // y compris en cas de mise en mémoire tampon ou de changement de vitesse.
+  function sync() {
+    if (active && !video.seeking) report?.(video.currentTime, !video.paused);
+  }
+  function schedule() {
+    if (!report || !active || video.paused || callback !== undefined) return;
+    callback = nativeFrames ? video.requestVideoFrameCallback(frame) : requestAnimationFrame(frame);
+  }
+  function frame(now, metadata) {
+    callback = undefined;
+    if (!active || video.paused) return;
+    if (!video.seeking) report(metadata?.mediaTime ?? video.currentTime, true);
+    schedule();
+  }
+  video.onseeked = () => {
+    cancelFrame();
+    sync();
+    schedule();
+  };
   video.onplay = () => {
     control.textContent = t("pauseFilm");
     sync();
+    schedule();
   };
   video.onpause = () => {
+    cancelFrame();
     control.textContent = t("playFilm");
     sync();
   };
-  video.onended = () => { control.textContent = t("replay"); };
+  video.onended = () => {
+    cancelFrame();
+    sync();
+    control.textContent = t("replay");
+  };
   control.onclick = () => {
     if (video.paused || video.ended) video.play().catch(fail);
     else video.pause();

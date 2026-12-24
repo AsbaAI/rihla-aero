@@ -773,21 +773,37 @@ figure.scanner::after {
 }
 .dialogue {
   display: grid;
-  grid-template-columns: 3.5rem minmax(0, 1fr);
+  grid-template-columns: clamp(8rem, 12vw, 12rem) minmax(0, 1fr);
   align-items: center;
-  gap: 0 0.6rem;
+  gap: var(--g);
 }
 .companion {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  border-radius: 0.95rem;
+  overflow: hidden;
+  background: var(--mint);
+}
+.companion img,
+.companion video {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  grid-row: 1/3;
-  align-self: center;
+  height: 100%;
+  object-fit: contain;
+}
+.companion:is([data-state="speaking"], [data-state="video"]) {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
 }
 @media (max-width: 570px) {
-  .companion {
-    display: none;
-  }
   .dialogue {
-    display: block;
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+  }
+  .companion {
+    width: min(45vw, 10rem);
+    justify-self: center;
   }
 }
 @media (min-width: 1121px) {
@@ -891,12 +907,11 @@ figure.scanner::after {
   background-color: var(--primary);
   color: white;
 }
-.dialogue.speaking .companion {
-  animation: speaking 0.6s ease-in-out alternate infinite;
-}
-@keyframes speaking {
-  to {
-    transform: translateY(-3px);
-    filter: drop-shadow(0 3px 3px #50b49e75);
+@media (min-width: 760px) and (orientation: portrait) {
+  .dialogue {
+    grid-template-columns: min(32vw, 23rem) minmax(0, 1fr);
+  }
+  #reply {
+    font-size: 1.25rem;
   }
 }

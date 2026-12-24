@@ -102,26 +102,30 @@
           </div>
         </section>
         <div class="dialogue">
-          <img src="/tour/avatar.svg" alt="" class="companion" />
-          <div id="attentionPanel" hidden>
-            <span id="attentionState"></span>
-            <progress id="hold" max="4000" value="0" aria-label="4 s"></progress>
+          <div class="companion" data-state="idle" aria-hidden="true">
+            <img src="/portrait/01.webp" data-pose="01" alt="" />
           </div>
-          <p id="reply" role="status" aria-live="polite" hidden></p>
-          <form id="ask" autocomplete="off">
-            <button type="button" id="mic" class="minor">
-              <i data-i="mic"></i><span data-t="speak"></span>
-            </button>
-            <input
-              id="question"
-              maxlength="180"
-              required
-              enterkeyhint="send"
-              spellcheck="false"
-              dir="auto"
-            />
-            <button type="submit" id="send" class="major"><i data-i="go"></i></button>
-          </form>
+          <div class="conversation">
+            <div id="attentionPanel" hidden>
+              <span id="attentionState"></span>
+              <progress id="hold" max="4000" value="0" aria-label="4 s"></progress>
+            </div>
+            <p id="reply" role="status" aria-live="polite" hidden></p>
+            <form id="ask" autocomplete="off">
+              <button type="button" id="mic" class="minor">
+                <i data-i="mic"></i><span data-t="speak"></span>
+              </button>
+              <input
+                id="question"
+                maxlength="180"
+                required
+                enterkeyhint="send"
+                spellcheck="false"
+                dir="auto"
+              />
+              <button type="submit" id="send" class="major"><i data-i="go"></i></button>
+            </form>
+          </div>
         </div>
         <div class="tools">
           <button id="welcomeCam" class="plain" aria-pressed="false" disabled>
@@ -133,7 +137,7 @@
           <button id="clips" class="plain">
             <i data-i="play"></i><span data-t="clips"></span>
           </button>
-          <button id="resume" class="plain">
+          <button id="resume" class="plain" hidden>
             <i data-i="link"></i><span data-t="resume"></span>
           </button>
           <button id="sport" class="plain" hidden>

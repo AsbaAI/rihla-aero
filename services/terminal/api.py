@@ -15,7 +15,7 @@ from starlette.responses import FileResponse
 
 from preparer_visage import verify as verify_face
 from services.agents import FeedError, answer, display_flights, load_dataset
-from services.core.app import DEMO
+from services.core.app import DEMO, ROOT
 
 from .guidance import BY_NAME, inventory, media, select_film
 from .navigation import EDGES, POIS, ZONE_ONE, navigate
@@ -121,6 +121,10 @@ def status(kiosk: Kiosk = "B01"):
         "match": c.match if c.alert == "off" else None,
         "present": bool(carrier.get("kiosk") == kiosk and carrier.get("present")),
         "vision": c.vision,
+        "greetings": [
+            lang for lang in ("fr", "en", "ar")
+            if (ROOT / "apps/terminal/portrait" / f"greet-{lang}.mp4").is_file()
+        ],
         "attention": c.vision and face_available(),
         "voice": c.voice,
         "scan": c.scan and c.vision,

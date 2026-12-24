@@ -1,3 +1,4 @@
+import { createPortrait } from "./portrait.js";
 import { languages, label } from "./labels.js";
 import { icon } from "./icons.js";
 import { api } from "./network.js";
@@ -57,7 +58,7 @@ let stopWelcome,
   hasOutfit = false,
   savedCode = "",
   expires;
-const bubble = document.querySelector(".dialogue");
+const portrait = createPortrait(document.querySelector(".companion"));
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 function element(tag, text, style) {
@@ -72,20 +73,15 @@ function show(id, text, warning = false) {
   el.hidden = !text;
   el.classList.toggle("warning", warning);
 }
-function say(text) {
-  if (!audio || !state?.voice || !window.speechSynthesis || !text || listening) return;
-  speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = locale();
-  utterance.onstart = () => bubble.classList.add("speaking");
-  utterance.onend = utterance.onerror = () => bubble.classList.remove("speaking");
-  speechSynthesis.speak(utterance);
+function say(text, options = {}) {
+  if (!text || listening) return;
+  portrait.present({ text, locale: locale(), audio: audio && state?.voice, ...options });
 }
-function respond(message) {
+function respond(message, options) {
   show("reply", message);
-  say(message);
+  say(message, options);
 }
-function stopSpeech() {
+function stopSpeech(mode) {
   if (speech) {
     speech.onresult = speech.onend = speech.onerror = null;
     speech.abort();
@@ -93,8 +89,7 @@ function stopSpeech() {
   speech = null;
   listening = false;
   $("mic").setAttribute("aria-pressed", "false");
-  window.speechSynthesis?.cancel();
-  bubble.classList.remove("speaking");
+  portrait.stop(mode);
 }
 function notice(key, warning = false) {
   show("modalNotice", t(key), warning);
@@ -291,7 +286,7 @@ async function update() {
     $("alert").hidden = !next.alert;
     $("alertText").textContent = next.alert || "";
     if (next.alert) return;
-    if (!next.voice) {
+    if (!next.voice && (audio || listening)) {
       stopSpeech();
       audio = false;
       $("sound").setAttribute("aria-pressed", "false");
@@ -415,7 +410,14 @@ function renderGuide(preferred) {
   $("seconds").textContent = p.video ? p.video.duration_s + " s" : "";
   view(preferred || (p.video ? "film" : "map"));
 }
+function announceGuide() {
+  const intro = [$("destination").textContent, mins(plan.duration_min), t(plan.advice)].join(". ");
+  const step = $("steps").firstChild.textContent;
+  respond(intro + " " + step, { turn: plan.steps[0].turn, stepIndex: intro.length + 1 });
+}
+
 async function navigate(target, pause = false, automatic = false) {
+  stopSpeech("pending");
   const ticket = ++turn;
   const priorGate = automatic && plan?.gate_id;
   const priorVideo = automatic && plan?.video?.url;
@@ -461,13 +463,18 @@ async function navigate(target, pause = false, automatic = false) {
           p.flight_id !== target.flight_id ||
           Date.parse(flight.boarding_at) !== Date.parse(p.boarding_at))) ||
       p.gate_id !== expected ||
+      !Number.isSafeInteger(p.duration_min) ||
+      p.duration_min <= 0 ||
       !p.steps?.length ||
       p.node_ids[0] !== from ||
       p.node_ids.at(-1) !== expected ||
       p.steps.length !== p.node_ids.length - 1 ||
       !p.steps.every(
         (s, i) =>
-          s.from === p.node_ids[i] && s.to === p.node_ids[i + 1] && (!accessible || s.step_free),
+          s.from === p.node_ids[i] &&
+          s.to === p.node_ids[i + 1] &&
+          ["straight", "left", "right"].includes(s.turn) &&
+          (!accessible || s.step_free),
       )
     ) {
       throw Error("invalid guidance");
@@ -478,23 +485,18 @@ async function navigate(target, pause = false, automatic = false) {
     // À trajet inchangé, ne pas relancer la vidéo à chaque actualisation périodique.
     const samePath = automatic && priorGate === p.gate_id && priorVideo === p.video?.url;
     renderGuide(samePath ? (priorView === "film" ? "map" : priorView) : undefined);
+    portrait.stop();
     if (priorGate && priorGate !== p.gate_id) respond(t("gateChanged"));
     if (!automatic) {
       $("destination").focus();
-      say(
-        [
-          $("destination").textContent,
-          mins(p.duration_min),
-          t(p.advice),
-          $("steps").firstChild.textContent,
-        ].join(". "),
-      );
+      announceGuide();
     }
     refresh = setTimeout(() => navigate(choice, coffee, true), refreshIn);
   } catch (e) {
     if (ticket !== turn) return;
     clearPlan();
     choice = null;
+    portrait.stop("error");
     problem(e, "blocked");
   }
 }
@@ -522,8 +524,10 @@ function assist(kind, message) {
 }
 async function ask(text) {
   if (!text) return;
+  stopSpeech("pending");
   const ticket = ++turn;
   show("error");
+  show("reply");
   $("question").value = "";
   $("send").disabled = true;
   try {
@@ -536,13 +540,8 @@ async function ask(text) {
       return;
     }
     if (answer.flight_code || answer.poi) {
-      const pending = navigate(
-        answer.poi ? { poi: answer.poi } : { flight_code: answer.flight_code },
-      );
-      const current = turn;
-      await pending;
-      if (turn !== current || !plan) return;
-      show("reply", answer.message);
+      // Le sous-titre, comme la parole, provient du trajet validé.
+      await navigate(answer.poi ? { poi: answer.poi } : { flight_code: answer.flight_code });
     } else {
       if (answer.agent === "flight" || answer.intent === "already_here") {
         clearPlan();
@@ -551,7 +550,10 @@ async function ask(text) {
       respond(answer.message);
     }
   } catch (e) {
-    if (ticket === turn) problem(e);
+    if (ticket === turn) {
+      portrait.stop("error");
+      problem(e);
+    }
   } finally {
     if (ticket === turn) $("send").disabled = false;
   }
@@ -577,6 +579,7 @@ $("mic").onclick = () => {
     () => {
       dismiss();
       try {
+        stopSpeech("listening");
         speech = new Recognition();
         speech.lang = locale();
         speech.interimResults = false;
@@ -604,18 +607,16 @@ $("mic").onclick = () => {
   );
 };
 $("sound").onclick = () => {
-  if (!window.speechSynthesis) {
+  if (!audio && !window.speechSynthesis) {
     show("reply", t("voiceUnavailable"));
     return;
   }
   audio = !audio;
   stopSpeech();
   $("sound").setAttribute("aria-pressed", audio);
-  say(
-    plan
-      ? $("destination").textContent + ". " + $("advice").textContent
-      : $("reply").textContent || t("hello") + " " + t("subtitle"),
-  );
+  if (!audio) return;
+  if (plan) announceGuide();
+  else respond($("reply").textContent || t("hello") + " " + t("subtitle"));
 };
 $("help").onclick = () => assist();
 $("access").onclick = () => {
@@ -688,7 +689,8 @@ $("welcomeCam").onclick = () => {
     return;
   }
   content.append(element("p", t("privacyCam")));
-  const speak = state.voice && window.speechSynthesis && option("camAudio", "voiceCam", true);
+  const canSpeak = window.speechSynthesis || state.greetings?.includes(lang);
+  const speak = state.voice && canSpeak && option("camAudio", "voiceCam", true);
   const colors = option("camOutfit", "outfit");
   action(
     t("startCam"),
@@ -702,6 +704,8 @@ $("welcomeCam").onclick = () => {
       $("welcomeCam").setAttribute("aria-pressed", "true");
       $("attentionPanel").hidden = false;
       $("attentionState").textContent = t("faceWait");
+      portrait.stop("presence");
+      document.querySelector(".dialogue").scrollIntoView({ block: "nearest" });
       stopWelcome = watchFace({
         session,
         outfit: colors.checked,
@@ -721,7 +725,10 @@ $("welcomeCam").onclick = () => {
           audio = !!(speak?.checked && state.voice);
           $("sound").setAttribute("aria-pressed", audio);
           $("resume").classList.toggle("suggest", hint);
-          respond(t(hint ? "suggest" : "greet"));
+          respond(t(hint ? "suggest" : "greet"), {
+            greeting: true,
+            movie: !hint && state.greetings?.includes(lang) && "/portrait/greet-" + lang + ".mp4",
+          });
         },
         error: (err) => {
           reset();
@@ -926,6 +933,7 @@ $("clips").onclick = () => {
 };
 $("end").onclick = reset;
 $("back").onclick = () => {
+  stopSpeech();
   turn++;
   $("send").disabled = false;
   choice = null;
@@ -955,12 +963,16 @@ document.addEventListener("visibilitychange", () => {
 function manual(e) {
   if (stopWelcome && !e.target.closest?.("#welcomeCam")) {
     finishWelcome();
+    portrait.stop();
     if (sid) api("vision/reset", { session_id: sid }).catch(() => {});
   }
   interact();
 }
 document.addEventListener("click", manual, true);
-document.addEventListener("keydown", manual);
+document.addEventListener("keydown", (event) => {
+  manual(event);
+  if (event.key === "Escape") stopSpeech();
+});
 $("clips").disabled = $("scan").disabled = $("services").disabled = true;
 translate(lang);
 update();

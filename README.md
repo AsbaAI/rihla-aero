@@ -18,7 +18,7 @@ Activer **Accueil caméra** pour un essai volontaire. Après quatre secondes de 
 
 Le PC 1 exécute RIHLA. Le PC 2 lance `py -3.12 lancer_b02.py demo@PC1` sous Windows en remplaçant le compte et l’hôte par ceux du PC 1. Il faut un accès SSH autorisé. Pour faire le test sur un seul ordinateur, ouvrir B01 et B02 dans deux profils du navigateur.
 
-[Installer et tester les deux postes](docs/deux-pc.md) · [Flux caméra et métadonnées](docs/accueil.md) · [Essai d’âge hors borne](docs/age.md)
+[Installer et tester les deux postes](docs/deux-pc.md) · [Flux caméra et métadonnées](docs/accueil.md) · [RIHLA Live et recette du portrait](docs/VALIDATION.md) · [Essai d’âge hors borne](docs/age.md)
 
 ## Résumé et documents de référence
 

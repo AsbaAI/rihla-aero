@@ -48,7 +48,9 @@ def exercise_immersive(page):
         expect(page.locator("body")).to_have_attribute("data-last-prompt", "/voice/original/greet-fr.mp3", timeout=10000)
         expect(page.locator("#stage")).to_have_attribute("data-pose", "wave")
         assert page.evaluate("window.prompts") == ["/voice/original/greet-fr.mp3"]
-        page.locator('[data-flight="RX101"]').click()
+        # Un appui légèrement prolongé pendant le salut doit rester sur le
+        # même départ, même si une nouvelle image a été affichée entre-temps.
+        page.locator('[data-flight="RX101"]').click(delay=125)
         expect(page.locator("#destination")).to_contain_text("A03")
         expect(page.locator("body")).to_have_attribute("data-last-prompt", "/voice/early-fr.mp3")
         expect(page.locator("#end")).to_be_hidden(timeout=13000)

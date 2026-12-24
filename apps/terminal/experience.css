@@ -95,6 +95,7 @@ header::before {
 }
 
 /* Salutation brève. La première interaction restitue immédiatement la borne. */
+body[data-arrival] #home { min-height: var(--arrival-height); }
 body[data-arrival] #stageSlot {
   position: fixed;
   inset: 0;

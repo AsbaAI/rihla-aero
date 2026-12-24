@@ -2333,17 +2333,20 @@ let saluteTimer;
 function endSalute() {
   clearTimeout(saluteTimer);
   delete document.body.dataset.arrival;
+  $("home").style.removeProperty("--arrival-height");
   $("salute").hidden = true;
 }
 function salute() {
   robot.act("wave");
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   endSalute();
+  // Le portrait devient fixe. Garder sa place dans la grille pour empêcher
+  // les vols de glisser sous le doigt entre l'appui et le relâchement.
+  $("home").style.setProperty("--arrival-height", $("home").getBoundingClientRect().height + "px");
   document.body.dataset.arrival = "";
   $("salute").hidden = false;
   saluteTimer = setTimeout(endSalute, 3700);
 }
-document.addEventListener("pointerdown", endSalute, true);
 function proposeComfort() {
   if (!comfortEligible || !state?.comfort || !$("comfortOffer").hidden) return;
   clearTimeout(comfortTimer);

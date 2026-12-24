@@ -1,5 +1,6 @@
 """Interface v2. Le graphe reste fictif même si une source externe de test est reliée."""
 
+import json
 import os
 import secrets
 import threading
@@ -11,7 +12,7 @@ from shutil import which
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
-from starlette.responses import FileResponse, HTMLResponse
+from starlette.responses import FileResponse, HTMLResponse, StreamingResponse
 
 from preparer_visage import verify as verify_face
 from services.agents import FeedError, answer, display_flights, live, load_dataset
@@ -212,11 +213,8 @@ def create_session(req: Open, request: Request):
         settings = lab.settings
         journey = lab.get(sid)
         journey.interactive = request.app.state.interactive
-    if journey.interactive:
-        if settings.voice:
-            speech.prewarm()
-        if settings.llm and live.enabled():
-            live.prewarm()
+    if journey.interactive and settings.voice:
+        speech.prewarm()
     return {"session_id": sid, "ttl_s": 120}
 
 
@@ -270,6 +268,8 @@ def route(req: Route, request: Request):
         commerce.remember_route(lab, s, result, source == "simulation")
         s.accessible = req.accessible
         s.poi = None
+        if req.poi not in s.offered_pois or result["decision"] != "GUIDE":
+            s.offered_pois = ()
         if result["decision"] == "GUIDE":
             if req.poi and req.poi != ZONE_ONE["id"]:
                 s.poi = req.poi
@@ -304,18 +304,52 @@ def film_file(name: str, request: Request):
 
 
 @router.post("/ask")
+async def ask_http(req: Ask, request: Request):
+    wants_stream = request.headers.get("accept") == "application/x-ndjson"
+    if not request.app.state.interactive or req.preview or not wants_stream:
+        return await run_in_threadpool(ask, req)
+    # La même analyse contrôle les alertes et le préambule. Les erreurs HTTP
+    # de session doivent être produites avant l’envoi des premiers octets.
+    result, finish = await run_in_threadpool(_prepare, req)
+    first = live.opening(result)
+    if not first:
+        return await run_in_threadpool(finish)
+
+    async def sentences():
+        yield json.dumps({"first": first, "lang": result["lang"]}) + "\n"
+        if await request.is_disconnected():
+            return
+        try:
+            final = await run_in_threadpool(finish)
+        except HTTPException as exc:
+            yield json.dumps({"error": exc.status_code}) + "\n"
+            return
+        yield json.dumps({"answer": final}) + "\n"
+
+    return StreamingResponse(sentences(), media_type="application/x-ndjson",
+                             headers={"X-Accel-Buffering": "no"})
+
+
 def ask(req: Ask):
+    _, finish = _prepare(req)
+    return finish()
+
+
+def _prepare(req: Ask):
     with lab.lock:
         s = lab.get(req.session_id)
         c = lab.settings
         running()
         previous = (s.flight_code, s.flight_id)
         previous_poi = s.poi
+        offered = s.offered_pois
+        last_social = s.last_social
     context = {
         "kiosk": "kiosk." + s.kiosk.lower(),
         "agents": c.agents.model_dump(),
         "match": c.match.model_dump() if c.match else None,
         "selected_poi": previous_poi,
+        "offered_pois": offered,
         "scan": c.vision and c.scan,
     }
     # Traiter les alertes humaines sans attendre la source des vols.
@@ -337,39 +371,52 @@ def ask(req: Ask):
             result["departure_options"] = [
                 by_code[code] for code in result["departures"]
             ]
-    if s.interactive and not req.preview and (not c.llm or live.enabled()):
-        live.refine(result, req.text, bool(previous[0] or previous_poi), c)
-    with lab.lock:
-        running()
-        s = lab.get(req.session_id)
-        if req.preview:
-            # Une correction orale doit retrouver le vol et le trajet initiaux.
-            return result
-        s.lang = result["lang"]
-        # Un refus ou un changement de destination retire la carte. Seul un
-        # nouveau /route accepté autorise un transfert vers la seconde borne.
-        if (
-            (s.flight_code, s.flight_id) == previous
-            and s.poi == previous_poi
-            and (
-                result["assist"]
-                or result["poi"]
-                or result["intent"] in ("already_here", "service_choice")
-                or (previous[0] and selected is None)
-                or (
-                    result["agent"] == "flight"
-                    and (previous_poi or result["flight_code"] != selected)
+
+    if result["agent"] == "welcome" and result["lang"] == "fr" and result["intent"] == last_social:
+        # Ne pas reposer exactement la même question deux fois de suite.
+        result["message"] = live.ALTERNATIVES.get(last_social, result["message"])
+
+    def finish():
+        if s.interactive and not req.preview and (not c.llm or live.enabled()):
+            live.refine(result, req.text, bool(previous[0] or previous_poi), c)
+        with lab.lock:
+            running()
+            lab.get(req.session_id)
+            if req.preview:
+                # Une correction orale doit retrouver le vol et le trajet initiaux.
+                return result
+            s.lang = result["lang"]
+            if result["agent"] == "welcome":
+                s.last_social = None if result["intent"] == last_social else result["intent"]
+            elif result["intent"] == "service_choice":
+                s.offered_pois = tuple(result["choices"])
+            elif result.get("poi") not in offered:
+                s.offered_pois = ()
+            # Un refus ou un changement de destination retire la carte. Seul un
+            # nouveau /route accepté autorise un transfert vers la seconde borne.
+            if (
+                (s.flight_code, s.flight_id) == previous
+                and s.poi == previous_poi
+                and (
+                    result["assist"]
+                    or result["poi"]
+                    or result["intent"] in ("already_here", "service_choice")
+                    or (previous[0] and selected is None)
+                    or (
+                        result["agent"] == "flight"
+                        and (previous_poi or result["flight_code"] != selected)
+                    )
                 )
-            )
-        ):
-            s.flight_code = s.flight_id = s.poi = None
-            s.route_memo = None
-        lab.count("questions")
-        lab.count("agent_" + result["agent"])
-        lab.count("tokens", result["tokens"])
-        if result["model"] != "rules":
-            lab.count("model_calls")
-        return result
+            ):
+                s.flight_code = s.flight_id = s.poi = None
+                s.route_memo = None
+            lab.count("questions")
+            lab.count("agent_" + result["agent"])
+            lab.count("tokens", result["tokens"])
+            if result["model"] != "rules":
+                lab.count("model_calls")
+            return result
+    return result, finish
 
 
 @router.post("/assist")
@@ -550,7 +597,7 @@ def _analyse(sid, role, scan, raw, attention=False, outfit=False, age_opt_in=Fal
 
 @router.post("/transcribe")
 async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | None = Header(None),
-                     preview: bool = False):
+                     preview: bool = False, partial: bool = False):
     if not request.app.state.interactive:
         raise HTTPException(404)
     if not x_session_id:
@@ -568,7 +615,12 @@ async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | No
         raw.extend(part)
     if len(raw) < 9600 or len(raw) % 2:
         raise HTTPException(422, "INVALID_AUDIO")
-    text = await run_in_threadpool(speech.recognize, raw, lang)
+    if partial:
+        if preview:
+            raise HTTPException(422, "PARTIAL_ONLY")
+        text = await run_in_threadpool(speech.recognize, raw, lang, partial=True)
+    else:
+        text = await run_in_threadpool(speech.recognize, raw, lang)
     lab.get(x_session_id, touch=False)
     running()
     # Regrouper la transcription et la lecture sans engagement. Les commandes

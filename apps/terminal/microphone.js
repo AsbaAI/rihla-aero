@@ -19,18 +19,27 @@ function pcm16(samples, rate) {
 
 // Pendant la veille, seules les 320 dernières millisecondes restent en mémoire.
 // Elles préservent l'attaque des mots courts, y compris « oui » et « non ».
-function utterance(rate, confirmation, slow, onSpeech) {
+export function utterance(rate, confirmation, slow, onSpeech, overlapping = () => false, partial) {
   const before = new Float32Array(Math.ceil(0.32 * rate));
-  const onset = (confirmation ? 0.055 : 0.09) * rate;
+  let onset = 0, elapsed = 0, nextPreview = 2.2 * rate;
   let hesitant = false;
   let samples, offset = 0, voiced = 0, lastVoice = 0, noise = 0.003;
   return function receive(block) {
     let energy = 0;
     for (const x of block) energy += x * x;
     const rms = Math.sqrt(energy / block.length);
-    const loud = rms > Math.max(confirmation ? 0.0055 : 0.008, noise * (samples ? 1.6 : 2.3));
+    const barge = !samples && overlapping();
+    elapsed += block.length;
+    // Apprendre un fond stable sans incorporer les syllabes ni les pics.
+    const threshold = barge ? Math.max(.021, noise * 3) :
+      Math.max(confirmation ? .0055 : .007, noise * (samples ? 1.55 : 2.05));
+    const loud = rms > threshold;
     if (!samples) {
-      if (!loud) noise += 0.08 * (rms - noise);
+      onset = (barge ? .14 : confirmation ? .05 : .07) * rate;
+      if (!loud || (elapsed < .12 * rate && rms < .019)) {
+        const alpha = elapsed < .12 * rate ? .32 : rms < noise ? .12 : .045;
+        noise = Math.max(.0015, noise + alpha * (rms - noise));
+      }
       for (const x of block) before[offset++ % before.length] = x;
       voiced = loud ? voiced + block.length : Math.max(0, voiced - block.length);
       if (voiced < onset) return;
@@ -51,8 +60,12 @@ function utterance(rate, confirmation, slow, onSpeech) {
       lastVoice = offset;
     }
     const duration = (lastVoice - before.length + onset) / rate;
-    const end = slow || hesitant ? .54
-      : confirmation && duration < .65 ? .22 : duration < .32 ? .46 : .38;
+    if (partial && loud && !confirmation && duration < 7.2 && duration >= nextPreview / rate) {
+      nextPreview += rate * 2.4;
+      partial(samples.subarray(0, offset));
+    }
+    const end = slow || hesitant ? .56
+      : confirmation && duration < .65 ? .20 : duration < .32 ? .46 : .32;
     if (offset === samples.length || offset - lastVoice >= Math.round(end * rate))
       return samples.subarray(0, Math.min(offset, lastVoice + Math.round(0.16 * rate)));
   };
@@ -108,6 +121,7 @@ export function microphone(session, lang, progress, result, fail) {
     const old = turn;
     turn = null;
     old.controller.abort();
+    old.partial?.abort();
     old.mute();
     clearTimeout(old.finalTimer);
     stopRecognizer(old);
@@ -121,10 +135,10 @@ export function microphone(session, lang, progress, result, fail) {
     context = null;
   }
 
-  async function start({ confirmation, handsFree, slow, onSpeech, onInterim, locale } = {}) {
+  async function start({ confirmation, handsFree, slow, onSpeech, onInterim, locale, duringReply, streamText = false } = {}) {
     if (closed) return;
     pause();
-    let node, source, track, watchdog, silence, sessionReady;
+    let node, source, filter, track, watchdog, silence, sessionReady;
     let speaking = false, sending = false;
     const current = { controller: new AbortController(), mute };
     turn = current;
@@ -137,6 +151,7 @@ export function microphone(session, lang, progress, result, fail) {
         track.enabled = false;
       }
       node?.disconnect();
+      filter?.disconnect();
       source?.disconnect();
       if (node?.port) {
         // Un contexte est réutilisé pendant plusieurs tours. Mettre aussi
@@ -159,8 +174,8 @@ export function microphone(session, lang, progress, result, fail) {
       speaking = true;
       clearTimeout(silence);
       onSpeech?.();
-      // Préparer Whisper pendant la phrase, sans envoyer de son en cours de
-      // capture. Une session refusée peut être retentée à la fin du tour.
+      // Préparer la session avant le premier aperçu. En cas d’échec,
+      // retenter une fois à la fin de la prise de parole.
       if (turn === current) sessionReady = session().catch(() => null);
     }
 
@@ -171,7 +186,7 @@ export function microphone(session, lang, progress, result, fail) {
       if (!stream || stream.getAudioTracks()[0]?.readyState !== "live") {
         progress("micPermission");
         const media = await navigator.mediaDevices.getUserMedia({
-          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           video: false,
         });
         if (turn !== current) return media.getTracks().forEach((t) => t.stop());
@@ -186,12 +201,29 @@ export function microphone(session, lang, progress, result, fail) {
       if (!running || track.readyState !== "live") return unavailable();
       const rate = context.sampleRate;
       if (rate < 16000) return unavailable();
-      let voiced = false;
+      // Les aperçus Whisper restent provisoires et ne lancent jamais une action.
+      async function interim(samples) {
+        if (!streamText || !onInterim || current.recognizer || current.partial || sending) return;
+        const pending = new AbortController();
+        current.partial = pending;
+        try {
+          const id = await sessionReady;
+          if (!id || pending.signal.aborted) return;
+          const data = pcm16(samples, rate);
+          const out = await api("transcribe?lang=" + lang + "&partial=1", data, id, pending.signal);
+          if (!pending.signal.aborted && turn === current && !sending && out.text) onInterim(out.text);
+        } catch {
+          // Une saturation de la borne ne doit pas interrompre la question.
+        } finally {
+          current.partial = null;
+        }
+      }
+      let voiced = false, overlap = false;
       const detect = utterance(rate, confirmation, slow, () => {
         voiced = true;
         speechStarted();
-      });
-      let ready = false;
+      }, () => overlap, interim);
+      let ready = false, announced = false;
       let send;
       // Le moteur local peut échouer ou s'arrêter de lui-même. Le tampon PCM
       // du même tour prend alors le relais sans redemander la question.
@@ -255,13 +287,20 @@ export function microphone(session, lang, progress, result, fail) {
           context.onstatechange = () => {
             if (turn === current && context.state !== "running") unavailable();
           };
-          progress("listening");
-          if (turn !== current) return;
-          if (!handsFree) silence = setTimeout(() => finish(""), 7000);
-          if (localEngine) localEngine.then(local);
+        }
+        if (!announced && !speaking) {
+          overlap = !!duringReply?.();
+          if (!overlap) {
+            announced = true;
+            progress("listening");
+            if (turn !== current) return;
+            if (!handsFree) silence = setTimeout(() => finish(""), 7000);
+            if (localEngine) localEngine.then(local);
+          } else if (track.getSettings?.().echoCancellation === false) return;
         }
         const samples = detect(input);
         if (!samples || turn !== current) return;
+        current.partial?.abort();
         send = () => transcribe(samples);
         mute();
         progress("transcribing");
@@ -284,7 +323,14 @@ export function microphone(session, lang, progress, result, fail) {
         node.onaudioprocess = (event) => receive(event.inputBuffer.getChannelData(0));
       }
       track.enabled = true;
-      source.connect(node).connect(context.destination);
+      // Atténuer les vibrations continues et le souffle de ventilation.
+      filter = context.createBiquadFilter?.();
+      if (filter) {
+        filter.type = "highpass";
+        filter.frequency.value = 90;
+        source.connect(filter);
+      }
+      (filter || source).connect(node).connect(context.destination);
     } catch {
       unavailable();
     }

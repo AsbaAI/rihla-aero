@@ -107,7 +107,7 @@ assert.equal(tracks.length, 1);
 input(2000);
 input(60, 0.025);
 assert.deepEqual(events.splice(0), ["listening", "heard"]);
-input(200);
+input(180);
 assert.equal(packets.length, 1);
 input(20);
 await tick();
@@ -183,12 +183,12 @@ assert.equal(tracks[0].readyState, "ended");
 delete window.SpeechRecognition;
 const adaptive = mic();
 for (const [slow, pause, end, confirmation, length] of [
-  [false, 0, 380, false, 800],
+  [false, 0, 320, false, 800],
   [false, 0, 460, false, 160],
-  [false, 240, 540, false, 800],
-  [true, 0, 540, false, 800],
-  [true, 0, 540, true, 300],
-  [false, 0, 380, true, 1000], // « Non, plutôt la salle de prière. »
+  [false, 240, 560, false, 800],
+  [true, 0, 560, false, 800],
+  [true, 0, 560, true, 300],
+  [false, 0, 320, true, 1000], // « Non, plutôt la salle de prière. »
 ]) {
   expectedConfirmation = confirmation;
   await adaptive.start({ ...options, slow, confirmation });
@@ -234,3 +234,27 @@ grant(media());
 await waiting;
 assert.equal(tracks.at(-1).readyState, "ended");
 assert.deepEqual(events.splice(0), ["micPermission"]);
+
+// Un fond continu ne doit pas déclencher le micro. Le pic isolé en cours
+// d'annonce est ignoré et une vraie interruption prend le tour.
+const { utterance } = await import("../apps/terminal/microphone.js");
+let onset = 0;
+const feed = (handler, count, level) => {
+  let output;
+  const frame = new Float32Array(960).fill(level);
+  for (let i = 0; i < count; i++) output = handler(frame);
+  return output;
+};
+const noisy = utterance(48000, false, false, () => onset++);
+feed(noisy, 50, .012);
+assert.equal(onset, 0);
+feed(noisy, 40, .046);
+assert.equal(onset, 1);
+assert.ok(feed(noisy, 16, .012));
+const overlap = utterance(48000, false, false, () => onset++, () => true);
+feed(overlap, 15, .009);
+feed(overlap, 3, .05);
+feed(overlap, 10, .009);
+assert.equal(onset, 1);
+feed(overlap, 8, .05);
+assert.equal(onset, 2);

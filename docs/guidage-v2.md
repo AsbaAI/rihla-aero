@@ -1,6 +1,6 @@
 # Départ guidé sur une borne Rihla
 
-Sur B01, choisir **Services → Salle de prière**. Le trajet se trace, puis le plan reste entièrement visible. Au bout de 4 secondes, l’avatar pointe à gauche et la flèche apparaît de ce côté. Elle disparaît automatiquement 3 secondes après son apparition, même si la consigne vocale est encore en cours. Le film montre ensuite le virage et l’arrivée pendant 12 secondes. Le passager peut ainsi voir la séquence entière en une vingtaine de secondes. Pour vérifier la droite, choisir **Toilettes**.
+Sur B01, choisir **Services → Salle de prière**. Le trajet se trace, puis le plan reste entièrement visible. Au bout de 4 secondes, l’avatar pointe à gauche et la flèche apparaît de ce côté. Elle disparaît automatiquement 3 secondes après son apparition, même si la consigne vocale est encore en cours. Le fondu occupe les 240 dernières millisecondes, sauf en mode de réduction des animations. Une nouvelle consigne réinitialise le délai et le fondu. Le film montre ensuite le virage et l’arrivée pendant 12 secondes. Le passager peut ainsi voir la séquence entière en une vingtaine de secondes. Pour vérifier la droite, choisir **Toilettes**.
 
 ## Pendant le guidage
 

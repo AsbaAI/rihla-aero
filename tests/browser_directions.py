@@ -117,6 +117,13 @@ def exercise(page, url):
     expect(page.locator("#firstStep")).to_contain_text("gauche")
     check_side(page, "left")
     expect(cue.locator(".turnName")).to_have_text("À gauche")
+    assert cue.evaluate("""el => {
+        const animation = el.getAnimations().find(a => a.animationName === "cueExit");
+        if (!animation) return false;
+        const frames = animation.effect.getKeyframes();
+        return animation.effect.getTiming().duration === 3000 &&
+               frames.at(-1).opacity === "0" && frames.at(-2).offset === .92;
+    }""")
     assert page.evaluate("spoken.length") == 1
     # L’introduction ne libère jamais la synthèse. La flèche doit quand
     # même disparaître, et le rappel vocal en attente est annulé.

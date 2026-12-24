@@ -44,6 +44,8 @@ class Journey:
     epoch: int = 0
     assist: dict = field(default_factory=dict)
     interactive: bool = False
+    offered_pois: tuple[str, ...] = ()
+    last_social: str | None = None
     route_memo: tuple | None = None
     coupon_refs: dict = field(default_factory=dict)
 

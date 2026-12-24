@@ -25,16 +25,31 @@ async def lifespan(app):
             await asyncio.sleep(5)
             lab.clean()
 
+    async def keep_connected():
+        # Garder le même client HTTP pour la borne, sans rejouer une inférence.
+        retry = 2
+        while True:
+            if await asyncio.to_thread(live.connect):
+                retry = 2
+                await asyncio.sleep(30)
+            else:
+                await asyncio.sleep(retry)
+                retry = min(30, retry * 2)
+
     app.state.presence = presence.Presence()
     if not app.state.web_demo:
         await asyncio.to_thread(presence.start_usb)
-    task = asyncio.create_task(clean())
+    tasks = [asyncio.create_task(clean())]
+    if app.state.interactive and lab.settings.llm and live.enabled():
+        tasks.append(asyncio.create_task(keep_connected()))
     try:
         yield
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task
         for role in list(lab.captures):
             lab.stop(role)
         live.close()

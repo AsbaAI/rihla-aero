@@ -189,3 +189,13 @@
     animation: none;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .turnCue:not([hidden]) {
+    animation: cueExit var(--cue-duration) linear both;
+  }
+  @keyframes cueExit {
+    0%, 92% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+}

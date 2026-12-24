@@ -339,7 +339,7 @@ $("standby").onclick = () => {
 $("handsFree").onclick = () => {
   if (!canApproach() || handsFree) return;
   dialog("handsFree");
-  content.append(element("p", t("autoPrivacy")), element("p", t("checkNotice")),
+  content.append(element("p", t("autoPrivacy")), element("p", t("privateVoice")), element("p", t("checkNotice")),
     element("p", t("autoData"), "privacyDetail"));
   action(t("enableAuto"), async () => {
     if (!canApproach() || document.hidden) return dismiss();
@@ -390,7 +390,7 @@ function newConversation(auto) {
       if (!signal.aborted && answer.agent !== "welcome") pauseGuidance();
       return answer;
     },
-    execute: (text) => ask(text, true),
+    execute: (text, signal, started) => ask(text, true, signal, started),
     interrupt: () => {
       // Garder le film en mouvement jusqu’à ce que l'intention soit connue.
       silenceDirections();
@@ -660,9 +660,9 @@ function session() {
   }
   return creating;
 }
-async function request(path, data = {}) {
+async function request(path, data = {}, onFirst, signal) {
   const session_id = await session();
-  return api(path, { session_id, ...data });
+  return api(path, { session_id, ...data }, null, signal, onFirst);
 }
 function releaseFilm() {
   stopWalker?.();
@@ -1445,7 +1445,7 @@ function pauseGuidance() {
   document.querySelector("#film video")?.pause();
   stopTour?.pause?.();
 }
-async function ask(text, spoken = false) {
+async function ask(text, spoken = false, signal, started) {
   if (!text) return;
   if (listening) stopSpeech();
   if (!spoken) endConversation();
@@ -1499,11 +1499,21 @@ async function ask(text, spoken = false) {
   $("question").value = "";
   $("send").disabled = true;
   try {
-    const answer = await request("ask", { text, lang });
-    if (ticket !== turn) return;
+    let lead, firstVoice;
+    const begin = (first, language) => {
+      if (ticket !== turn || signal?.aborted) return;
+      lead = first;
+      if ($("turnCue").hidden) robot.act("heart", 1600);
+      show("reply", first);
+      say(first, null, "", undefined, language);
+      firstVoice = utterance;
+      started?.();
+    };
+    const answer = await request("ask", { text, lang }, state?.interactive && (!spoken || continuous) ? begin : null, signal);
+    if (ticket !== turn || signal?.aborted) return;
     if (answer.dialogue) {
       await refineReply(answer, text);
-      if (ticket !== turn) return;
+      if (ticket !== turn || signal?.aborted) return;
     }
     if (answer.agent === "welcome") {
       // Un merci ou une salutation préserve aussi bien la lecture que la pause.
@@ -1515,8 +1525,30 @@ async function ask(text, spoken = false) {
       }
       if ($("turnCue").hidden)
         robot.act(bye || answer.intent === "welcome" ? "wave" : "heart", 1600);
-      show("reply", answer.message);
-      say(answer.message, null, "", undefined, answer.lang);
+      if (lead && answer.message.startsWith(lead + " ")) {
+        const rest = answer.message.slice(lead.length).trim();
+        const continueReply = () => {
+          if (ticket !== turn || signal?.aborted) return;
+          show("reply", answer.message);
+          say(rest, null, "", undefined, answer.lang);
+        };
+        if (firstVoice && utterance === firstVoice) {
+          const done = firstVoice.onend;
+          firstVoice.onend = () => {
+            if (utterance !== firstVoice) return;
+            done();
+            continueReply();
+          };
+          // Si le navigateur ne signale jamais la fin, le texte reste lisible.
+          setTimeout(() => {
+            if (ticket === turn && !signal?.aborted && $("reply").textContent === lead)
+              show("reply", answer.message);
+          }, 2200);
+        } else continueReply();
+      } else {
+        show("reply", answer.message);
+        say(answer.message, null, "", undefined, answer.lang);
+      }
       return;
     }
     pauseGuidance();
@@ -1578,7 +1610,7 @@ async function ask(text, spoken = false) {
       } else respond(answer.message);
     }
   } catch (e) {
-    if (ticket === turn) {
+    if (ticket === turn && !signal?.aborted) {
       robot.act("idle");
       show("reply");
       problem(e);

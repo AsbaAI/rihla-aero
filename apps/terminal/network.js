@@ -1,7 +1,7 @@
 /** Transient, same-origin calls. Session identifiers never go into page URLs. */
-export async function api(path, data, sessionID, signal) {
+export async function api(path, data, sessionID, signal, onFirst) {
   const binary = data instanceof Blob;
-  const headers = {};
+  const headers = onFirst ? { Accept: "application/x-ndjson" } : {};
   const options = { cache: "no-store", headers, credentials: "same-origin", redirect: "error" };
   if (data) {
     headers["X-Rihla"] = "1";
@@ -13,13 +13,35 @@ export async function api(path, data, sessionID, signal) {
   }
   const abort = new AbortController();
   const cancel = () => abort.abort();
-  signal?.addEventListener("abort", cancel, { once: true });
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener("abort", cancel, { once: true });
   const timeout = path.startsWith("transcribe?") ? 45000 : path === "ask" ? 18000 : 6000;
   const timer = setTimeout(cancel, timeout);
   try {
     const response = await fetch("/v2/" + path, { ...options, signal: abort.signal });
     if (!response.ok) throw Object.assign(new Error(path), { status: response.status });
-    return await response.json();
+    if (!onFirst || !response.headers.get("content-type")?.startsWith("application/x-ndjson"))
+      return await response.json();
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "", started = false;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) throw Error("incomplete answer");
+      buffer += decoder.decode(value, { stream: true });
+      if (buffer.length > 65536) throw Error("answer too large");
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (event.error) throw Object.assign(new Error(path), { status: event.error });
+        if (event.answer) return event.answer;
+        if (event.first && !started) {
+          started = true;
+          onFirst(event.first, event.lang);
+        }
+      }
+    }
   } finally {
     signal?.removeEventListener("abort", cancel);
     clearTimeout(timer);

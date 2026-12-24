@@ -44,8 +44,8 @@ export function createConversation({
   interrupt, onEnd, interact, continuous, handsFree, windowState,
 }) {
   const t = (key) => label(key, lang());
-  let input, inputLanguage, clock, timer, pending, stopped = false, phase = "idle";
-  let attempt = 0, checking = false;
+  let input, inputLanguage, clock, pending, stopped = false, phase = "idle";
+  let attempt = 0, checking = false, response, awaiting = false;
   const cancel = new AbortController();
   const card = $("checkRequest");
   function status(text, warning = false) {
@@ -65,7 +65,6 @@ export function createConversation({
     $("intentTitle").textContent = "";
   }
   function pause() {
-    clearTimeout(timer);
     input?.pause();
     capture(false);
     disarm();
@@ -74,7 +73,7 @@ export function createConversation({
     if (stopped) return;
     stopped = true;
     cancel.abort();
-    clearTimeout(timer);
+    response?.abort();
     input?.abort();
     hideCard();
     capture(false);
@@ -108,6 +107,9 @@ export function createConversation({
     if (stopped) return;
     disarm();
     if (phase !== "hearing") {
+      response?.abort();
+      awaiting = false;
+      if (phase === "reply" || speaking()) silence();
       interrupt();
       capture(true, "listening");
     }
@@ -115,7 +117,7 @@ export function createConversation({
     setPhase("hearing");
   }
   function progress(key) {
-    if (stopped) return;
+    if (stopped || (key === "micPermission" && phase === "reply")) return;
     if (key === "listening") {
       setPhase("listening");
       if (pending) {
@@ -138,13 +140,15 @@ export function createConversation({
     }
     return input;
   }
-  function listen() {
+  function listen(duringReply) {
     if (!active()) return;
-    setPhase("starting");
-    capture(true);
+    if (!duringReply) {
+      setPhase("starting");
+      capture(true);
+    }
     try {
       device().start({
-        confirmation: !!pending, handsFree, slow: slow(), locale: locale(), onSpeech: onVoice,
+        confirmation: !!pending, handsFree, duringReply, streamText: true, slow: slow(), locale: locale(), onSpeech: onVoice,
         onInterim: (text) => {
           if (stopped || !text) return;
           onVoice();
@@ -158,20 +162,17 @@ export function createConversation({
   function afterReply(maxDuration = 24000) {
     if (!active()) return;
     setPhase("reply");
-    // Ne jamais écouter la borne elle-même, même si le moteur de synthèse se bloque.
+    // La piste est réutilisée. Pendant la réponse, un signal vocal soutenu
+    // prend la parole. Le compte à rebours ne commence qu'après la voix.
     const until = performance.now() + (pending ? 5500 : maxDuration);
-    function resume() {
-      if (!active()) return;
-      if (speaking()) {
-        if (performance.now() < until) {
-          timer = setTimeout(resume, 40);
-          return;
-        }
-        silence();
-      }
-      timer = setTimeout(listen, 85);
-    }
-    resume();
+    let tail;
+    listen(() => {
+      const now = performance.now();
+      if ((speaking() || awaiting) && now < until) return true;
+      if (speaking()) silence();
+      tail ??= now + 60;
+      return now < tail;
+    });
   }
   function correct() {
     if (!active()) return;
@@ -186,8 +187,17 @@ export function createConversation({
     if (!active()) return;
     status("");
     setPhase("answer");
-    await execute(question);
-    if (!active()) return;
+    const current = response = new AbortController();
+    let started = false;
+    await execute(question, current.signal, () => {
+      if (!continuous || !active() || current.signal.aborted) return;
+      started = awaiting = true;
+      status(t("speakingNow"));
+      afterReply();
+    });
+    if (!active() || current.signal.aborted) return;
+    awaiting = false;
+    if (started) return;
     if (!continuous) return stop();
     if (speaking()) status(t("speakingNow"));
     afterReply();
@@ -209,7 +219,7 @@ export function createConversation({
     attempt = 0;
     text = text.trim();
     const decision = spokenDecision(text);
-    if (decision === "stop") return stop("stop");
+    if (decision === "stop") { silence(); return stop("stop"); }
     if (pending) {
       if (decision !== "other") return decide(decision === "yes");
       // « Non, la salle de prière » remplace la proposition, sans accepter la première.

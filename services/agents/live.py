@@ -4,8 +4,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from functools import lru_cache
 import os
 import re
-from threading import BoundedSemaphore, Lock
-from time import monotonic
+from threading import BoundedSemaphore
 
 import httpx
 
@@ -21,11 +20,11 @@ BRIEF = (
     "Keep all choices available. Return only one exact key from options."
 )
 ALTERNATIVES = {
-    "welcome": "Marhaban ! Je suis Rihla. Comment puis-je vous aider ?",
-    "how_are_you": "Très bien, merci de demander ! Et vous, tout se passe bien ?",
-    "feeling_well": "Tant mieux ! Est-ce que je peux vous aider à trouver quelque chose ?",
+    "welcome": "Bonjour et bienvenue au Maroc ! Comment puis-je vous aider ?",
+    "how_are_you": "Très bien, merci ! Et vous, tout se passe bien ?",
+    "feeling_well": "Ça fait plaisir à entendre ! Je peux vous aider à trouver quelque chose ?",
     "encouragement": "Prenez votre temps. Je peux vous guider pas à pas. Bon courage !",
-    "thanks": "Avec plaisir ! Je reste là si vous avez une autre question.",
+    "thanks": "Avec plaisir. Je reste là si vous avez une autre question.",
     "goodbye": "À bientôt, et bon voyage !",
     "morocco": "Bienvenue au Maroc ! Je vous souhaite un très beau séjour.",
     "appreciation": "Oui, j’aime vous aider à trouver votre chemin. Bienvenue au Maroc !",
@@ -33,8 +32,6 @@ ALTERNATIVES = {
 _SERVICES = {value: key for key, value in POIS.items()}
 _pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="live")
 _slots = BoundedSemaphore(2)
-_lock = Lock()
-_next_warmup = 0.0
 BUDGET_S = 0.65
 
 
@@ -54,21 +51,21 @@ def close():
         _client.cache_clear()
 
 
-def _connect():
+def connect():
     try:
         # Aucun identifiant ni demande d'inférence. Même un 405 prépare TLS.
-        _client().head(endpoint("LLM").geturl())
+        return _client().head(endpoint("LLM").geturl()).status_code < 500
     except (SourceError, httpx.HTTPError, httpx.InvalidURL, OSError, ValueError):
-        pass
+        return False
 
 
-def prewarm():
-    global _next_warmup
-    with _lock:
-        now = monotonic()
-        if now >= _next_warmup:
-            _next_warmup = now + 30
-            _pool.submit(_connect)
+def opening(result):
+    """Seule une phrase commune à toutes les réponses peut précéder le modèle."""
+    if result.get("agent") != "welcome" or result["lang"] != "fr":
+        return ""
+    other = ALTERNATIVES.get(result["intent"], "")
+    first = re.split(r"(?<=[.!?]) ", result["message"], maxsplit=1)[0]
+    return first if other.startswith(first + " ") else ""
 
 
 def task_for(result, text, guiding):

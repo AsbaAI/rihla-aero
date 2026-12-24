@@ -111,6 +111,45 @@ def exercise(page, host):
     expect(ui("#voiceStatus")).to_be_hidden()
 
 
+def exercise_interrupt(page, host):
+    setup(page)
+    page.add_init_script("""
+        window.synthetic = true;
+        window.blockedSpeech = false;
+        speechSynthesis.speak = item => {
+            lines.push(item.text);
+            item.onstart?.();
+            window.blockedSpeech = true;
+        };
+        speechSynthesis.cancel = () => {
+            if (window.blockedSpeech) window.interrupted = performance.now();
+            window.blockedSpeech = false;
+        };
+    """)
+    ui = page.locator
+    with patch.object(speech, "recognize", side_effect=["Comment allez-vous ?", "Où sont les toilettes ?", "Non"]):
+        page.goto(host)
+        ui("#mic").click()
+        ui("#content .major").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        page.evaluate("talk()")
+        expect(ui("#reply")).to_contain_text("Très bien")
+        expect(ui("#mic")).to_have_attribute("data-phase", "reply")
+        page.wait_for_function("() => tracks.at(-1).enabled && window.blockedSpeech")
+        page.evaluate("window.onset = performance.now(); talk()")
+        page.wait_for_function("() => window.interrupted > onset", timeout=1800)
+        print("Interruption vocale (ms)", page.evaluate("Math.round(interrupted-onset)"), flush=True)
+        expect(ui("#intentTitle")).to_contain_text("toilettes")
+        assert not page.evaluate("lines.some(t => t.includes('votre voyage'))")
+        expect(ui("#voiceClock")).to_be_hidden()
+        page.wait_for_function("() => tracks.at(-1).enabled && window.blockedSpeech")
+        page.evaluate("talk()")
+        expect(ui("#voiceStatus")).to_contain_text("reformuler")
+        expect(ui("#guide")).to_be_hidden()
+        ui("#mic").click()
+        assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
+
+
 def exercise_device(page, host):
     # Simuler un navigateur muni du modèle, sans télécharger de poids.
     page.add_init_script("""
@@ -124,9 +163,11 @@ def exercise_device(page, host):
             destroy() {},
             async clone() {
               return {
-                async prompt(text) {
+                async *promptStreaming(text) {
                   window.calls.push(JSON.parse(text));
-                  return window.modelReply || "warm";
+                  const result = window.modelReply || "warm";
+                  yield result.slice(0, 2);
+                  yield result.slice(2);
                 },
                 destroy() { window.destroyed++; }
               };
@@ -137,13 +178,13 @@ def exercise_device(page, host):
     """)
     page.goto(host)
     ui = page.locator
-    page.wait_for_function("window.connected")
+    page.wait_for_function("() => window.connected")
     expect(ui('#stage[data-portrait="ready"] .portrait img.front')).to_be_visible()
     expect(ui("#robot")).to_be_hidden()
     assert page.evaluate("calls.length === 0")
     ui("#question").fill("Comment allez-vous ?")
     ui("#send").click()
-    expect(ui("#reply")).to_contain_text("merci de demander")
+    expect(ui("#reply")).to_contain_text("tout se passe bien")
     assert page.evaluate("calls.length === 1 && destroyed === 1")
     page.evaluate('window.modelReply = "une porte inventée"')
     ui("#question").fill("Merci")
@@ -260,15 +301,17 @@ if __name__ == "__main__":
             ])
             try:
                 errors = []
-                for test in (exercise, exercise_auto, exercise_courtesy, exercise_device):
+                for test in (exercise, exercise_auto, exercise_courtesy, exercise_device, exercise_interrupt):
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
                     page.on("pageerror", lambda error: errors.append(str(error)))
 
                     if test == exercise:
                         with patch.object(speech, "recognize", return_value="R X cent un") as recognize:
                             test(page, host)
-                            assert recognize.call_count == 1
-                            data, lang = recognize.call_args.args
+                            final = [call for call in recognize.call_args_list if not call.kwargs.get("partial")]
+                            assert len(final) == 1
+                            assert any(call.kwargs.get("partial") for call in recognize.call_args_list)
+                            data, lang = final[0].args
                             assert 9600 <= len(data) <= 448000 and any(data) and lang == "fr"
                     else:
                         test(page, host)

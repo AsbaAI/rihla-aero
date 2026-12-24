@@ -37,3 +37,23 @@
 @media (prefers-reduced-motion: reduce) {
   .portrait img { transition: none; }
 }
+
+/* Donner plus de place au visage sans déplacer les commandes du guidage. */
+@media (min-width: 961px) and (min-aspect-ratio: 4/5) {
+  body:not([data-arrival]) #home #stage:not(.docked) {
+    width: min(111%, 72svh);
+  }
+}
+@media (max-width: 960px), (max-aspect-ratio: 4/5) {
+  body:not([data-arrival]) #normal:not(:has(#cameraPanel:not([hidden]))) #home #stage:not(.docked) {
+    width: min(45svh, 91vw);
+  }
+  body:not([data-arrival]) #normal:has(#mic[data-conversation]) #home #stage:not(.docked) {
+    width: min(39svh, 86vw);
+  }
+}
+@media (max-height: 670px) and (max-width: 735px) {
+  body:not([data-arrival]) #normal:not(:has(#cameraPanel:not([hidden]))) #home #stage:not(.docked) {
+    width: min(32svh, 76vw);
+  }
+}

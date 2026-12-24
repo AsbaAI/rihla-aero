@@ -521,6 +521,28 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         return reply("guardrails", "privacy")
     if courtesy:
         return reply("welcome", courtesy)
+    # Les références courtes ne peuvent pointer que vers une option affichée
+    # au même voyageur. Ne conserver ni dictée, ni nom ou numéro de billet.
+    offered = data.get("offered_pois") or ()
+    if offered:
+        ordinal = {
+            0: r"(?:le |la )?premiere?|(?:the )?first(?: one)?|el primero|la primera|الاول|الاولي",
+            1: r"(?:le |la )?(?:deuxieme|seconde?)|(?:the )?second(?: one)?|el segundo|la segunda|الثاني|الثانية",
+            2: r"(?:le |la )?troisieme|(?:the )?third(?: one)?|el tercero|la tercera|الثالث|الثالثة",
+        }
+        choice = next((offered[i] for i, pattern in ordinal.items() if i < len(offered)
+                       and re.fullmatch(r"(?:(?:je veux|je choisis|plutot) )?(?:" + pattern +
+                                        r")(?: svp| s il vous plait| please)?", norm)), None)
+        if re.fullmatch(r"(?:et )?(?:ensuite|apres|l autre|le suivant|puis|and then|next|the other one|despues|ثم|من بعد)", norm):
+            prior = data.get("selected_poi")
+            if prior in offered:
+                i = offered.index(prior) + 1
+                if i < len(offered):
+                    choice = offered[i]
+                elif len(offered) == 2 and norm.endswith(("l autre", "the other one")):
+                    choice = offered[0]
+        if choice in POIS.values():
+            return reply("poi", next(label for label, poi in POIS.items() if poi == choice))
     norm = airport_phrases(norm)
     if has(norm, ACCESS):
         return reply("assistance", "accessibility", assist="staff")
@@ -537,6 +559,10 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     step_free = bool(STEP_FREE.search(norm))
     if step_free:
         norm = " ".join(STEP_FREE.sub(" ", norm).split())
+    # « Pas la gare, plutôt les toilettes » conserve la correction après
+    # examen des urgences et des données confidentielles.
+    norm = re.sub(r"^(?:non )?(?:pas|je ne veux pas) (?:la |le |les |de |du )?"
+                  r"(?:gare|toilettes|salle de priere|cafe) (?:mais |plutot )", "", norm)
     if has(norm, PHARMACY):
         return reply("poi", "pharmacy", poi=POIS["information"])
     if passport_desk or has(norm, CUSTOMS):
@@ -564,7 +590,7 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
 
     if re.fullmatch(
         r"(?:et |alors )?(?:c est par ou|par ou|comment (?:je peux |puis je |je dois )?y aller|"
-        r"comment j y vais|montre[z]? moi (?:le chemin|l itineraire)|repete[z]?|encore une fois|"
+        r"comment j y vais|c est (?:loin|dans quel sens)|je vais (?:ou|de quel cote)|tu peux repeter|pouvez vous repeter|montre[z]? moi (?:le chemin|l itineraire)|repete[z]?|encore une fois|"
         r"how do i get there|which way|show me the way|repeat|como llego|repite|كيف اصل|عاود)"
         r"(?: svp| s il vous plait| please| por favor| عفاك)?", norm
     ):

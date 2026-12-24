@@ -1,6 +1,7 @@
 """Politesse en cours de guidage, demande de service et appel à l’aide."""
 
 import os
+import json
 from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
@@ -16,7 +17,17 @@ def exercise_courtesy(page, host):
     from browser_interactive import setup
 
     setup(page)
-    page.add_init_script("window.synthetic = true")
+    page.add_init_script("""
+        window.synthetic = true;
+        window.answers = [];
+        const fetchResponse = window.fetch;
+        window.fetch = async (...args) => {
+            const r = await fetchResponse(...args);
+            if (r.headers.get("content-type")?.includes("ndjson"))
+                r.clone().text().then(t => answers.push(t));
+            return r;
+        };
+    """)
     page.emulate_media(reduced_motion="no-preference")
     ui = page.locator
     video = ui("#film video")
@@ -25,12 +36,20 @@ def exercise_courtesy(page, host):
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=10000)
         page.evaluate("talk()")
 
+    def read(response):
+        if "ndjson" in response.headers["content-type"]:
+            page.wait_for_function("() => answers.length > 0", timeout=5000)
+            first, last = (json.loads(line) for line in page.evaluate("answers.shift()").splitlines())
+            assert last["answer"]["message"].startswith(first["first"])
+            return last["answer"]
+        return response.json()
+
     def ask(text):
         ui("#question").fill(text)
         with page.expect_response("**/v2/ask") as answer:
             ui("#send").click()
         assert answer.value.ok
-        return answer.value.json()
+        return read(answer.value)
 
     settings = lab.settings.model_copy(update={"arrow_seconds": 0, "voice_style": "system"})
     with patch.object(lab, "settings", settings), patch.object(
@@ -62,13 +81,13 @@ def exercise_courtesy(page, host):
         ), timeout=10000) as answer:
             speak()
         assert answer.value.ok
-        greeting = answer.value.json()
+        greeting = read(answer.value)
         assert greeting["agent"] == "welcome" and greeting["intent"] == "how_are_you", greeting
         expect(ui("#reply")).to_contain_text(greeting["message"])
         expect(ui("#reply")).to_be_in_viewport()
         expect(ui("#checkRequest")).to_be_hidden()
         expect(ui("#mic")).to_have_attribute("data-phase", "listening")
-        assert page.evaluate("text => lines.includes(text)", greeting["message"])
+        assert page.evaluate("text => lines.join(' ').includes(text)", greeting["message"])
         expect(video).to_have_js_property("paused", False)
         assert not page.evaluate("Boolean(window.askedToConfirm || window.routePaused)")
         assert video.evaluate("(v, from) => v === routeVideo && v.currentTime > from", start)

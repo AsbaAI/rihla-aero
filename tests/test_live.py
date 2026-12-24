@@ -55,9 +55,7 @@ class FirstExchange(unittest.TestCase):
             web_demo.configure(self.lab, interactive=True, protected=True)
         self.assertTrue(self.lab.settings.llm)
         self.assertTrue(self.client.get("/v2/status").json()["live_llm"])
-        with patch.object(live, "prewarm") as connect:
-            self.session()
-            connect.assert_called_once()
+        self.session()
 
     def test_early_connection_and_restricted_exchange(self):
         self.private()
@@ -72,7 +70,7 @@ class FirstExchange(unittest.TestCase):
 
         with httpx.Client(transport=httpx.MockTransport(send)) as client, \
                 patch.object(live, "_client", return_value=client):
-            live._connect()
+            self.assertTrue(live.connect())
             self.assertNotIn("authorization", requests[0].headers)
             self.assertEqual(requests[0].content, b"")
             for question in ("Je cherche mon enfant, il est perdu", "Je suis malade", "Ma porte RX101",
@@ -132,3 +130,64 @@ class FirstExchange(unittest.TestCase):
         self.assertEqual(send("Une salle de prière")["preview"]["poi"], "poi.prayer")
         self.assertEqual(journey.poi, "poi.wc")
         self.assertEqual(self.lab.totals["questions"], 0)
+
+    def test_streaming_and_context(self):
+        self.session()
+        headers = {"Accept": "application/x-ndjson"}
+        response = self.client.post("/v2/ask", headers=headers, json={
+            "session_id": self.sid, "text": "Comment allez-vous ?"})
+        first, final = map(json.loads, response.text.splitlines())
+        self.assertEqual(first["first"], "Très bien, merci !")
+        self.assertTrue(final["answer"]["message"].startswith(first["first"]))
+        self.assertNotEqual(self.ask("Comment allez-vous ?")["message"], final["answer"]["message"])
+        self.assertEqual(self.ask("Les toilettes puis la salle de prière")["choices"], ["poi.wc", "poi.prayer"])
+        self.assertEqual(self.ask("La première", preview=True)["poi"], "poi.wc")
+        self.assertEqual(self.ask("La première")["poi"], "poi.wc")
+        route = self.client.post("/v2/route", json={"session_id": self.sid, "poi": "poi.wc"})
+        self.assertEqual(route.json()["decision"], "GUIDE")
+        self.ask("Merci")
+        self.assertEqual(self.ask("Et ensuite ?")["poi"], "poi.prayer")
+        self.assertEqual(self.ask("Pas la gare, plutôt les toilettes")["poi"], "poi.wc")
+        self.assertEqual(self.ask("J'ai perdu mon enfant, plutôt les toilettes")["assist"], "lost_child")
+        self.session()
+        self.assertIsNone(self.ask("La première")["poi"])
+
+    def test_provider_sse_and_reconnection(self):
+        self.private()
+        responses = iter([httpx.ConnectError("offline"), 405])
+        def send(request):
+            if request.method == "HEAD":
+                response = next(responses)
+                if isinstance(response, Exception):
+                    raise response
+                return httpx.Response(response)
+            self.assertTrue(json.loads(request.content)["stream"])
+            if str(request.url).endswith("/responses"):
+                events = [{"type": "response.output_text.delta", "delta": "wa"},
+                          {"type": "response.completed", "response": {"status": "completed",
+                           "output": [{"type": "message", "content": [{"type": "output_text", "text": "warm"}]}]}}]
+            else:
+                events = [{"choices": [{"delta": {"content": chunk}, "finish_reason": end}]}
+                          for chunk, end in (("wa", None), ("rm", "stop"))]
+            return httpx.Response(200, headers={"Content-Type": "text/event-stream"},
+                                  content="".join("data: " + json.dumps(item) + "\n\n" for item in events))
+        with httpx.Client(transport=httpx.MockTransport(send)) as client, \
+                patch.object(live, "_client", return_value=client):
+            self.assertFalse(live.connect())
+            self.assertTrue(live.connect())
+            self.assertEqual(self.ask("Bonjour")["model"], "model-1")
+            with patch.dict(os.environ, RIHLA_LLM_URL="https://example.invalid/chat/completions"):
+                self.assertEqual(self.ask("Merci")["message"], live.ALTERNATIVES["thanks"])
+
+    def test_partial_never_executes(self):
+        self.session()
+        with patch.object(speech, "available", return_value=True), \
+                patch.object(speech, "recognize", return_value="Vol RX101") as decode:
+            for preview, status in ((0, 200), (1, 422)):
+                response = self.client.post(f"/v2/transcribe?partial=1&preview={preview}", content=b"x"*9600,
+                    headers={"X-Session-ID": self.sid, "Content-Type": "application/octet-stream"})
+                self.assertEqual(response.status_code, status)
+                if status == 200:
+                    self.assertEqual(response.json(), {"text": "Vol RX101"})
+            self.assertTrue(decode.call_args.kwargs["partial"])
+            self.assertEqual(self.lab.totals["questions"], 0)

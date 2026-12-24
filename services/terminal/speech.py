@@ -12,6 +12,8 @@ import numpy as np
 
 
 _lock = Lock()
+# Les aperçus n'attendent jamais et cèdent la priorité à la phrase finale.
+_final = Lock()
 _loading = Lock()
 _loader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="whisper-load")
 _pending = None
@@ -49,13 +51,29 @@ def prewarm():
         _load(path)
 
 
-def recognize(raw, lang):
+def recognize(raw, lang, *, partial=False):
+    if partial:
+        if _final.locked() or not _lock.acquire(blocking=False):
+            return ""
+    else:
+        if not _final.acquire(blocking=False):
+            raise HTTPException(429, "VOICE_BUSY")
+        if not _lock.acquire(timeout=1.5):
+            _final.release()
+            raise HTTPException(429, "VOICE_BUSY")
+    try:
+        return _decode(raw, lang)
+    finally:
+        _lock.release()
+        if not partial:
+            _final.release()
+
+
+def _decode(raw, lang):
     samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
     # Pas de requête inventée lors d'une plage de silence.
     if np.max(np.abs(samples)) < 0.01 or np.std(samples) < 0.001:
         return ""
-    if not _lock.acquire(blocking=False):
-        raise HTTPException(429, "VOICE_BUSY")
     try:
         if not available():
             raise HTTPException(503, "VOICE_UNAVAILABLE")
@@ -69,7 +87,10 @@ def recognize(raw, lang):
             # Un seul mot, tel que « non », a besoin de marge pour Tiny.
             samples = np.pad(samples, (0, int(1.8 * 16_000) - len(samples)))
         # Arrondir par blocs de 32 unités, puis ajouter un bloc de silence.
-        context = max(256, (ceil(seconds / (32 * 0.020)) + 1) * 32)
+        # Conserver plus de contexte pour les consonnes en fin de phrase.
+        # Sous 3,6 s, 192 unités suffisent avec une marge d’au moins 320 ms.
+        minimum = 192 if seconds <= 3.6 else 256
+        context = max(minimum, (ceil(seconds / (32 * 0.020)) + 1) * 32)
         options = dict(
             audio_ctx=512 if brief else context,
             no_timestamps=brief,
@@ -87,5 +108,3 @@ def recognize(raw, lang):
         raise
     except Exception:
         raise HTTPException(503, "VOICE_UNAVAILABLE") from None
-    finally:
-        _lock.release()

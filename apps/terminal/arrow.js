@@ -28,6 +28,7 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
   const stage = $("stage");
   const overlay = element("div", "turnCue");
   overlay.id = "turnCue";
+  overlay.style.setProperty("--cue-duration", CUE_MS + "ms");
   overlay.hidden = true;
   overlay.dir = "ltr";
   const sign = element("div", "turnSign");
@@ -98,7 +99,12 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
       heading.textContent = t(turn);
       // L'intitulé contient aussi la station traduite et la durée du tronçon.
       detail.textContent = text.split(" · ").slice(1).join(" · ");
+      clearTimeout(timer);
+      clearTimeout(voiceTimer);
+      // Rejouer la transition même si deux consignes arrivent dans la même image.
       overlay.hidden = false;
+      for (const effect of overlay.getAnimations())
+        if (effect.animationName === "cueExit") effect.currentTime = 0;
       overlay.append(stage);
       // L’écran se libère même si la voix est lente, bloquée ou indisponible.
       // La consigne déjà lancée peut finir pendant la lecture du film.

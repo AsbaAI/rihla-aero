@@ -93,7 +93,10 @@ def choose(categories: list[str], cfg: Policy, *, client=None, task: dict | None
     """Ne restituer qu'une des catégories soumises, même si le fournisseur répond librement."""
     tokens = 0
     try:
-        response = request_json("LLM", _payload(task or categories, cfg, instructions), client=client)
+        body = _payload(task or categories, cfg, instructions)
+        if task:
+            body["stream"] = True
+        response = request_json("LLM", body, client=client)
         usage = response.get("usage")
         total = usage.get("total_tokens") if isinstance(usage, dict) else None
         if type(total) is int and 0 <= total < 1_000_000:

@@ -3,6 +3,11 @@
 import * as T from "./vendor/three.js";
 
 const PI = Math.PI;
+// Sur une borne sans accélération matérielle, conserver les articulations
+// et les reflets en réduisant le nombre de facettes des petites pièces.
+function segments(parent, count) {
+  return parent.userData.compact ? Math.max(8, 2 * Math.round(count / 5)) : count;
+}
 const vertexShader = `
   varying vec3 vNormal, local;
   void main() {
@@ -90,6 +95,7 @@ const fragmentShader = `
 
 function group(parent, x = 0, y = 0, z = 0) {
   const g = new T.Group();
+  g.userData.compact = parent.userData.compact;
   parent.add(g);
   g.position.set(x, y, z);
   return g;
@@ -115,7 +121,8 @@ function paint(tint, shine = 0.48, metal = 0, shade = 0, face = false) {
 
 // Superellipsoïdes à rayon continu, avec normales analytiques. Un exposant
 // proche de 1 donne une ellipse, inférieur à 1 une forme plus rectangulaire.
-function shell(rx, ry, rz, e = 0.74, k = e, count = 36) {
+function shell(parent, rx, ry, rz, e = 0.74, k = e, count = 36) {
+  count = segments(parent, count);
   const positions = [],
     normals = [],
     indices = [];
@@ -155,23 +162,27 @@ function mesh(parent, geo, material, x = 0, y = 0, z = 0) {
   return obj;
 }
 function bead(parent, m, x, y, z, r) {
-  return mesh(parent, new T.SphereGeometry(r, r > 0.2 ? 24 : 16, r > 0.2 ? 16 : 10), m, x, y, z);
+  const sides = segments(parent, r > 0.2 ? 24 : 16);
+  const rows = parent.userData.compact ? 6 : r > 0.2 ? 16 : 10;
+  return mesh(parent, new T.SphereGeometry(r, sides, rows), m, x, y, z);
 }
 function band(parent, m, r, y, t) {
-  const ring = mesh(parent, new T.TorusGeometry(r, t, 8, r > 0.45 ? 54 : 32), m, 0, y, 0);
+  const sides = segments(parent, r > 0.45 ? 54 : 32);
+  const ring = mesh(parent, new T.TorusGeometry(r, t, parent.userData.compact ? 5 : 8, sides), m, 0, y, 0);
   ring.rotation.x = PI / 2;
   return ring;
 }
 function filament(parent, m, r, points) {
   const path = new T.CatmullRomCurve3(points.map((p) => new T.Vector3(...p)));
-  return mesh(parent, new T.TubeGeometry(path, points.length * 5, r, 8, false), m);
+  const sides = segments(parent, points.length * 5);
+  return mesh(parent, new T.TubeGeometry(path, sides, r, parent.userData.compact ? 5 : 8, false), m);
 }
 function turned(parent, m, profile) {
   return mesh(
     parent,
     new T.LatheGeometry(
       profile.map(([x, y]) => new T.Vector2(x, y)),
-      64,
+      segments(parent, 64),
     ),
     m,
   );
@@ -179,7 +190,7 @@ function turned(parent, m, profile) {
 
 function headModel(body, m) {
   const head = group(body, 0, 1.39, 0);
-  mesh(head, shell(1.665, 1.225, 1.12, 0.76, 0.79, 76), m.dome).renderOrder = -1;
+  mesh(head, shell(head, 1.665, 1.225, 1.12, 0.76, 0.79, 76), m.dome).renderOrder = -1;
   for (const sign of [-1, 1]) {
     const ear = group(head, sign * 1.51, -0.016, 0.01);
     ear.rotation.z = (-sign * PI) / 2;
@@ -200,11 +211,11 @@ function headModel(body, m) {
     ]);
     band(ear, m.green, 0.403, 0.379, 0.026);
     band(ear, m.gold, 0.34, 0.402, 0.012);
-    mesh(ear, shell(0.325, 0.074, 0.325, 0.86, 1), m.red, 0, 0.393);
+    mesh(ear, shell(ear, 0.325, 0.074, 0.325, 0.86, 1), m.red, 0, 0.393);
   }
-  mesh(head, shell(1.508, 0.982, 0.57, 0.765, 0.77, 84), m.edge, 0, -0.02, 0.626).renderOrder = -2;
-  mesh(head, shell(1.48, 0.946, 0.585, 0.765, 0.77, 84), m.dark, 0, -0.02, 0.664).renderOrder = -3;
-  mesh(head, shell(1.448, 0.909, 0.608, 0.78, 0.78, 88), m.face, 0, -0.02, 0.704).renderOrder = -4;
+  mesh(head, shell(head, 1.508, 0.982, 0.57, 0.765, 0.77, 84), m.edge, 0, -0.02, 0.626).renderOrder = -2;
+  mesh(head, shell(head, 1.48, 0.946, 0.585, 0.765, 0.77, 84), m.dark, 0, -0.02, 0.664).renderOrder = -3;
+  mesh(head, shell(head, 1.448, 0.909, 0.608, 0.78, 0.78, 88), m.face, 0, -0.02, 0.704).renderOrder = -4;
 
   const hat = group(head, -0.14, 1.064, 0);
   hat.rotation.set(0.19, -0.16, 0.116);
@@ -254,7 +265,7 @@ function headModel(body, m) {
 
 function torsoModel(body, m) {
   const core = group(body, 0, -1.25, 0);
-  mesh(core, shell(1.006, 1.27, 0.786, 0.83, 0.79, 60), m.body);
+  mesh(core, shell(core, 1.006, 1.27, 0.786, 0.83, 0.79, 60), m.body);
   turned(body, m.slate, [
     [0.4, -0.05],
     [0.38, 0.41],
@@ -300,7 +311,7 @@ function armModel(parent, m, side) {
   const shoulder = group(body, 1.02, -0.594, -0.04);
 
   bead(shoulder, m.slate, -0.083, 0.055, -0.055, 0.344);
-  mesh(shoulder, shell(0.349, 0.653, 0.391, 0.825, 0.9), m.white, 0, -0.306);
+  mesh(shoulder, shell(shoulder, 0.349, 0.653, 0.391, 0.825, 0.9), m.white, 0, -0.306);
   const elbow = group(body, 1.604, -1.29, 0.169);
   bead(elbow, m.slate, 0, 0, 0, 0.269);
   turned(elbow, m.white, [
@@ -319,8 +330,8 @@ function armModel(parent, m, side) {
 
   const hand = group(body);
   bead(hand, m.dark, 0, 0.012, 0, 0.194);
-  mesh(hand, shell(0.401, 0.371, 0.204, 0.686, 0.69), m.white, 0, 0.371, 0.018);
-  mesh(hand, shell(0.375, 0.347, 0.184, 0.665, 0.75), m.slate, 0, 0.421, -0.062);
+  mesh(hand, shell(hand, 0.401, 0.371, 0.204, 0.686, 0.69), m.white, 0, 0.371, 0.018);
+  mesh(hand, shell(hand, 0.375, 0.347, 0.184, 0.665, 0.75), m.slate, 0, 0.421, -0.062);
   const fingers = [];
   for (let i = 0; i < 4; i++) {
     const size = [0.945, 1, 0.915, 0.748][i];
@@ -333,18 +344,18 @@ function armModel(parent, m, side) {
     const digit = group(base);
     digit.scale.y = size;
     bead(digit, m.slate, 0, 0.017, 0, 0.09);
-    mesh(digit, shell(0.091, 0.172, 0.116, 0.658, 0.832, 22), m.white, 0, 0.192);
+    mesh(digit, shell(digit, 0.091, 0.172, 0.116, 0.658, 0.832, 22), m.white, 0, 0.192);
     bead(digit, m.dark, 0, 0.369, 0, 0.08);
     const tip = group(digit, 0, 0.372);
-    mesh(tip, shell(0.09, 0.157, 0.109, 0.78, 0.85, 22), m.white, 0, 0.16);
+    mesh(tip, shell(tip, 0.09, 0.157, 0.109, 0.78, 0.85, 22), m.white, 0, 0.16);
     fingers.push({ base, digit, tip });
   }
   const thumbBase = group(hand, -0.275, 0.254, 0.033);
   const thumb = group(thumbBase);
-  mesh(thumb, shell(0.14, 0.222, 0.149, 0.83, 0.9, 28), m.white, 0, 0.161);
+  mesh(thumb, shell(thumb, 0.14, 0.222, 0.149, 0.83, 0.9, 28), m.white, 0, 0.161);
   bead(thumb, m.slate, 0, 0.364, 0, 0.104);
   const thumbTip = group(thumb, 0, 0.36);
-  mesh(thumbTip, shell(0.111, 0.165, 0.123, 0.764, 0.97, 28), m.white, 0, 0.164);
+  mesh(thumbTip, shell(thumbTip, 0.111, 0.165, 0.123, 0.764, 0.97, 28), m.white, 0, 0.164);
 
   const up = new T.Vector3(0, 1, 0),
     reach = new T.Vector3();
@@ -427,6 +438,14 @@ export function createAvatar(canvas) {
     powerPreference: "low-power",
   });
   renderer.setClearColor(0, 0);
+  // Laisser le traitement des images caméra et les paquets de voix passer
+  // avant une nouvelle animation si le dessin précédent reste en attente.
+  const gl = renderer.getContext();
+  let fence;
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const compact = info && /swiftshader|llvmpipe|software rasterizer|microsoft basic render/i.test(
+    gl.getParameter(info.UNMASKED_RENDERER_WEBGL),
+  );
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-2.6, 2.6, 2.6, -2.6, 0.1, 40);
   camera.position.set(0.45, 0.82, 12);
@@ -443,6 +462,7 @@ export function createAvatar(canvas) {
     red: paint(0xe41634, 0.226, 0, 0.24),
     garnet: paint(0x89122a, 0.11),
   };
+  scene.userData.compact = compact;
   const body = group(scene);
   torsoModel(body, materials);
   const { head, tassel } = headModel(body, materials);
@@ -458,6 +478,7 @@ export function createAvatar(canvas) {
     attentive = 0,
     speaking = false,
     changedAt = 0,
+    transitionUntil = 0,
     frame = 0,
     point = 0,
     below = 0,
@@ -471,23 +492,35 @@ export function createAvatar(canvas) {
     time = 0,
     closed = false,
     slow = 0,
-    maxPixels = 1100,
+    maxPixels = compact ? 320 : 1100,
     wave = 0;
   function draw(now) {
     if (!active) return;
     const gap = now - last;
     const dt = Math.min(0.1, gap / 1000);
-    if (!reduce.matches) frame = requestAnimationFrame(draw);
+    // Un rendu logiciel de la pose d’écoute en boucle peut bloquer la
+    // prochaine image du capteur. Garder la dernière pose 3D entre les gestes.
+    const settling = compact && !speaking && !["wave", "clap", "cheer", "talk"].includes(state);
+    const hold = settling && now >= transitionUntil;
+    if (!reduce.matches && !hold) frame = requestAnimationFrame(draw);
     const waiting = zone === "away" && seated > 0.99;
-    const interval = state === "idle" && !speaking ? (waiting ? 100 : 40) : 16;
-    if (gap < interval && !reduce.matches && last !== 0) return;
+    const idleFrame = state === "idle" && !speaking;
+    const interval = compact
+      ? (idleFrame || state === "listen" || state === "think" ? 300 : 140)
+      : idleFrame ? (waiting ? 100 : 40) : 16;
+    if (gap < interval && !reduce.matches && !hold && last !== 0) return;
+    if (fence) {
+      if (!reduce.matches && !hold && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return;
+      gl.deleteSync(fence);
+      fence = null;
+    }
     // Une carte intégrée peut saturer au rendu Retina. Ajuster la résolution
     // après plusieurs images lentes, jamais à la suite d'un seul à-coup.
-    if (!reduce.matches && last && maxPixels > 490 && interval < 100) {
-      slow = gap > 50 && gap < 500 ? slow + 1 : Math.max(0, slow - 1);
-      if (slow >= 10) {
+    if (!reduce.matches && last && maxPixels > 224) {
+      slow = gap > Math.max(interval + 35, 65) && gap < 1800 ? slow + 1 : Math.max(0, slow - 1);
+      if (slow >= 6) {
         slow = 0;
-        maxPixels = Math.max(490, Math.round(maxPixels * 0.72));
+        maxPixels = Math.max(224, Math.round(Math.min(maxPixels, Math.max(canvas.width, canvas.height)) * 0.78));
         resize();
       }
     }
@@ -497,7 +530,7 @@ export function createAvatar(canvas) {
     const age = t - changedAt;
     // Un appareil lent doit pouvoir lever la main avant le palier suivant.
     const elapsed = Math.min(0.45, gap / 1000);
-    const fade = reduce.matches ? 1 : 1 - Math.exp(-elapsed * 7.6);
+    const fade = reduce.matches || hold ? 1 : 1 - Math.exp(-elapsed * 7.6);
     for (const name of poses) {
       gestures[name] += (Number(state === name) - gestures[name]) * fade;
     }
@@ -516,7 +549,7 @@ export function createAvatar(canvas) {
     // À distance, le robot salue depuis sa position basse. Il redresse
     // le buste avant de se pencher légèrement vers son interlocuteur.
     const resting = (zone === "away" || zone === "far") && (state === "idle" || state === "wave");
-    const approachFade = reduce.matches ? 1 : 1 - Math.exp(-elapsed * 5.4);
+    const approachFade = reduce.matches || hold ? 1 : 1 - Math.exp(-elapsed * 5.4);
     seated += (Number(resting) - seated) * approachFade;
     attentive += (Number(zone === "near") - attentive) * approachFade;
     const delight = zone === "middle" ? 1 : zone === "near" ? 0.7 : zone === "far" ? 0.25 : 0;
@@ -556,7 +589,7 @@ export function createAvatar(canvas) {
     );
     head.position.y = 1.391 + 0.029 * breath + 0.057 * lean;
     tassel.rotation.z = 0.105 + 0.065 * drift - 0.129 * wave;
-    led.blink.value = reduce.matches
+    led.blink.value = reduce.matches || hold
       ? 1
       : 1 - 0.897 * Math.pow(Math.max(0, Math.cos(t * 1.923 + 1.2)), 164);
     led.gaze.value.set(
@@ -597,6 +630,7 @@ export function createAvatar(canvas) {
     });
 
     renderer.render(scene, camera);
+    if (!reduce.matches && !hold) fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   }
   function schedule() {
     cancelAnimationFrame(frame);
@@ -606,7 +640,10 @@ export function createAvatar(canvas) {
       !document.hidden &&
       canvas.clientWidth > 0 &&
       canvas.clientHeight > 0;
-    if (active) frame = requestAnimationFrame(draw);
+    if (active) {
+      transitionUntil = performance.now() + (state === "listen" || state === "think" ? 0 : 460);
+      frame = requestAnimationFrame(draw);
+    }
   }
   function resize() {
     const w = canvas.clientWidth,
@@ -645,7 +682,9 @@ export function createAvatar(canvas) {
     // La synthèse peut coïncider avec le salut ou le geste de scan.
     setSpeaking(enabled) {
       if (closed) return;
+      if (speaking === Boolean(enabled)) return;
       speaking = Boolean(enabled);
+      if (compact) schedule();
     },
     setState(name) {
       if (closed) return;
@@ -665,6 +704,7 @@ export function createAvatar(canvas) {
       canvas.removeEventListener("webglcontextrestored", schedule);
       scene.traverse((o) => o.geometry?.dispose());
       Object.values(materials).forEach((m) => m.dispose());
+      if (fence) gl.deleteSync(fence);
       renderer.dispose();
     },
   };

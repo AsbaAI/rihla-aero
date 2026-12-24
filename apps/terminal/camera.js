@@ -159,7 +159,7 @@ export function createCamera({
     swap.hidden = true;
     const close = node("button", "minor", actions, t("close"));
     const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d", { alpha: false });
+    const ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
     let generation = 0,
       timer,
       watchdog,

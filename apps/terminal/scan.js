@@ -25,7 +25,7 @@ export function openVideo({
   const canvas = document.createElement("canvas");
   canvas.width = 640;
   canvas.height = 360;
-  const context = canvas.getContext("2d", { alpha: false });
+  const context = canvas.getContext("2d", { alpha: false, willReadFrequently: !live });
   let timer,
     active = true,
     occupied = false,
@@ -36,6 +36,7 @@ export function openVideo({
     if (!active) return;
     active = false;
     clearTimeout(timer);
+    video.onloadeddata = video.onseeked = null;
     video.pause();
     video.srcObject?.getTracks().forEach((track) => track.stop());
     video.srcObject = null;
@@ -55,6 +56,17 @@ export function openVideo({
     if (!active) return;
     const start = performance.now();
     try {
+      // Un rendu lent peut laisser défiler tout un clip entre deux analyses.
+      // Revenir à une image intermédiaire et attendre son décodage réel.
+      if (clip && !answered && !occupied && lastFrame >= 0 && video.currentTime > lastFrame + 1.6) {
+        video.pause();
+        video.onseeked = () => {
+          video.onseeked = null;
+          sample();
+        };
+        video.currentTime = lastFrame + 1.5;
+        return;
+      }
       if (video.ended) {
         stop();
         if (!occupied && !answered) notice(scan ? "cameraError" : "done", scan);
@@ -69,6 +81,7 @@ export function openVideo({
         context.fillStyle = "#111";
         context.fillRect(0, 0, 640, 360);
         context.drawImage(video, (640 - w) / 2, (360 - h) / 2, w, h);
+        if (clip && video.paused) video.play().catch(fail);
         const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
         if (!active) return;
         if (!jpeg) throw Error("JPEG");
@@ -126,7 +139,15 @@ export function openVideo({
         video.srcObject = stream;
         stream.getTracks().forEach((track) => (track.onended = fail));
       } else {
+        // Le fond de référence doit être la première image, avant toute lecture.
+        video.preload = "auto";
+        video.onerror = fail;
+        video.onloadeddata = () => {
+          video.onloadeddata = null;
+          sample();
+        };
         video.src = "/clips/" + clip + ".mp4";
+        return;
       }
       video.onerror = fail;
       await video.play();

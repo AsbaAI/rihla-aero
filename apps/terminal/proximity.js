@@ -33,9 +33,13 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
     if (current || document.hidden) return false;
     const video = document.createElement("video");
     video.playsInline = video.muted = true;
-    const canvas = document.createElement("canvas");
+    // Chrome peut attendre une période d’inactivité avant d’encoder un canvas
+    // DOM. Le tampon hors écran évite cette attente lorsque la 3D est active.
+    const canvas = typeof OffscreenCanvas !== "undefined" && OffscreenCanvas.prototype.convertToBlob
+      ? new OffscreenCanvas(SIDE, SIDE)
+      : document.createElement("canvas");
     canvas.width = canvas.height = SIDE;
-    const ctx = canvas.getContext("2d", { alpha: false });
+    const ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
     let timer, expire, watchdog, lastFrame = -1, failures = 0, previous, zone = "away";
     let track, interrupted = 0;
     const request = new AbortController();
@@ -86,7 +90,9 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
           const edge = Math.floor(Math.max(w, h) / 2);
           if (edge < 32) throw Error("CAMERA_SIZE");
           ctx.drawImage(video, (w - edge) / 2, (h - edge) / 2, edge, edge, 0, 0, SIDE, SIDE);
-          const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.76));
+          const jpeg = await (canvas.convertToBlob
+            ? canvas.convertToBlob({ type: "image/jpeg", quality: 0.76 })
+            : new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.76)));
           ctx.clearRect(0, 0, SIDE, SIDE);
           if (!live()) return;
           if (epoch !== interrupted || track.muted) throw Error("INTERRUPTED");

@@ -8,7 +8,9 @@ Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa
 
 [Tester le micro, la conversation, la caméra et le guidage](docs/demo-interactive.md) · Profil privé pour téléphone et ordinateur avec OpenCV, YOLO et Whisper optionnels.
 
-[Déployer depuis GitHub sur Render Free](docs/hebergement-render.md) · Choisir `render-private.yaml` pour l’essai personnel avec micro et caméra. Le fichier `render.yaml` ouvre la simulation publique sans capteurs.
+[Déployer RIHLA sur Render Free](https://render.com/deploy?repo=https://github.com/AsbaAI/rihla-aero/tree/rihla-render-private)
+
+Cette branche fournit le fichier [render.yaml](render.yaml) pour une démo personnelle protégée par mot de passe. Le service `rihla-prive` utilise la branche applicative `feat/rihla-v2` avec le micro et la caméra. [Accès et essais](docs/hebergement-render.md).
 
 ## État de la version candidate
 

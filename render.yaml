@@ -1,22 +1,29 @@
+# Démo personnelle avec authentification. Ne pas associer de groupe de variables.
 services:
   - type: web
-    name: rihla-demo
+    name: rihla-prive
     runtime: python
     region: frankfurt
     plan: free
     branch: feat/rihla-v2
     autoDeployTrigger: checksPass
-    buildCommand: python -m pip install --no-cache-dir -r requirements.txt
+    buildCommand: python -m pip install --no-cache-dir -r requirements.txt -r requirements-voice.txt && python preparer_render.py
     startCommand: python -m uvicorn services.main:app --host 0.0.0.0 --port $PORT --workers 1 --no-access-log
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.14"
-      - key: RIHLA_WEB_DEMO
+      - key: RIHLA_RENDER_PRIVATE
+        value: "1"
+      - key: RIHLA_ACCESS_PASSWORD
+        generateValue: true
+      - key: RIHLA_INTERACTIVE
         value: "1"
       - key: RIHLA_SETTINGS_PATH
         value: ":memory:"
       - key: OPENBLAS_NUM_THREADS
         value: "1"
-      - key: OPENCV_FFMPEG_CAPTURE_OPTIONS
-        value: "threads;1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: MALLOC_ARENA_MAX
+        value: "2"

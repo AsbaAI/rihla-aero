@@ -1,11 +1,13 @@
 # Héberger la démonstration RIHLA sur Render
 
-Le dépôt GitHub peut rester privé. **Pour un essai personnel avec micro et caméra, sélectionner explicitement `render-private.yaml`.** Le fichier par défaut `render.yaml` correspond à une autre démonstration, publique et sans capteurs. Un seul service suffit.
+[Déployer la démo personnelle sur Render](https://render.com/deploy?repo=https://github.com/AsbaAI/rihla-aero/tree/rihla-render-private)
+
+La branche `rihla-render-private` sert de point d’entrée pour le bouton de déploiement. Son fichier [render.yaml](../render.yaml) reprend la configuration privée validée. Le service déploie le code de `feat/rihla-v2` après la réussite des contrôles GitHub. Si la configuration du service change, actualiser aussi le fichier de cette branche. Le dépôt peut rester privé.
 
 ## Démo personnelle sur téléphone et ordinateur
 
 1. Dans [Render](https://dashboard.render.com/), choisir un espace Hobby et autoriser la lecture du seul dépôt GitHub `AsbaAI/rihla-aero`.
-2. Dans **New → Blueprint**, sélectionner le dépôt et la branche `feat/rihla-v2`. Dans **Blueprint Path**, saisir [`render-private.yaml`](../render-private.yaml) à la racine. Si le service existe déjà, ouvrir son Blueprint et synchroniser la dernière révision au lieu de le recréer.
+2. Ouvrir le lien de déploiement ci-dessus ou, dans **New → Blueprint**, sélectionner le dépôt, la branche `rihla-render-private` et le fichier `render.yaml` à la racine. Si le service existe déjà, ouvrir son Blueprint et synchroniser la dernière révision au lieu de le recréer.
 3. Vérifier le récapitulatif. Il doit indiquer **rihla-prive**, une seule instance Web **Free** à Francfort, sans base, disque ou groupe de variables partagé. Si le prix est nul, choisir **Deploy Blueprint**. Render télécharge les modèles pendant la compilation et vérifie leurs empreintes.
 4. Quand le statut est **Live**, ouvrir **rihla-prive → Environment**. Copier le mot de passe généré dans `RIHLA_ACCESS_PASSWORD`. Ne le placer ni dans un lien ni dans Git. Toute personne disposant du mot de passe peut utiliser la borne. Pour révoquer les accès, remplacer la valeur par une nouvelle chaîne aléatoire de 32 caractères ou plus et redéployer.
 5. Dans Safari ou Chrome, ouvrir l’adresse HTTPS affichée par Render. Saisir **rihla** comme identifiant et le mot de passe de l’étape 4. Autoriser le micro après avoir choisi **Parler à Rihla**. Demander « Où est le café ? ». Ouvrir **Caméra → Flux → Accepter et activer**, vérifier la mention **OpenCV · YOLO** puis couper la caméra. Pour le scanner, afficher le QR fictif RX102 sur le deuxième appareil. [Parcours détaillé](demo-interactive.md).
@@ -16,31 +18,6 @@ Le dépôt GitHub peut rester privé. **Pour un essai personnel avec micro et ca
 - Render termine la connexion HTTPS. Le serveur reçoit les extraits audio et les images uniquement après activation. L’application les traite en mémoire sans les enregistrer. Utiliser des billets fictifs et cadrer uniquement des volontaires. **Terminer** coupe les capteurs et efface la session applicative. Fermer toutes les fenêtres privées pour supprimer les identifiants mémorisés par le navigateur.
 - Whisper Tiny multilingue et YOLO11n s’exécutent sur l’instance gratuite. Les temps de réponse dépendent de sa charge. En cas de lenteur, arrêter la caméra avant de parler ou utiliser la saisie texte. Le dialogue est simulé avec des règles aéroportuaires. Aucun vol réel ni appel de secours. Vérifier les licences des modèles avant tout usage commercial.
 - Garder `RIHLA_RENDER_PRIVATE=1` et `RIHLA_INTERACTIVE=1` ensemble. Si un modèle manque, relancer la compilation et consulter les journaux. En cas de configuration incomplète, corriger les variables du service privé. Ne jamais transférer de secrets vers le service public.
-
-## Alternative publique sans capteurs
-
-Le [Blueprint public](../render.yaml) relie la même branche GitHub à un service Python gratuit. Toute personne qui ouvre son adresse HTTPS peut utiliser les parcours fictifs.
-
-1. Se connecter à [Render](https://dashboard.render.com/) et choisir un espace **Hobby**. Autoriser [Render sur GitHub](https://github.com/apps/render/installations/new) à lire le dépôt `AsbaAI/rihla-aero` uniquement.
-2. Dans **New → Blueprint**, sélectionner le dépôt, la branche `feat/rihla-v2` et le fichier `render.yaml` à la racine. Créer un service neuf sans groupe de variables partagé.
-3. Vérifier que le récapitulatif indique un seul service **Web Service · Free** à Francfort, sans disque ni base payante. Valider avec **Deploy Blueprint** si le tarif affiché est nul.
-4. Une fois le statut **Live** obtenu, consulter `/health` sous l’adresse fournie en `.onrender.com`. Vérifier `status = ok`, `mode = simulation`, puis `web_demo = true` sur `/v2/status`.
-5. À la racine, choisir **Simuler une arrivée**. Essayer **RX102 · Paris** pour le risque de retard. Terminer puis choisir **RX101 · Séoul** pour la pause et le QR fictif. Demander ensuite « Où est la salle de prière ? » pour contrôler le guidage.
-
-Les prochains envois sur cette branche déclenchent le déploiement après la réussite des contrôles GitHub. Vérifier l’onglet **Events**. Si le dépôt ou la branche change, adapter également le champ `branch` dans le Blueprint.
-
-### Ce que le profil public expose
-
-L’avatar, le son, les cinq langues, la saisie de questions, les services, les itinéraires, les films fournis et les QR de démonstration sont disponibles. Utiliser uniquement des données fictives. Les questions sont traitées par le serveur. La console, les flux vidéo, le micro, les scanners, les transferts entre bornes, la caisse et les connexions externes sont désactivés. Aucun agent ni service de secours ne reçoit d’appel.
-
-Uvicorn utilise le port fourni par Render et un seul processus. Les sessions et les bons restent en mémoire. Ils disparaissent au redémarrage. Le domaine Render exact est contrôlé à partir de `RENDER_EXTERNAL_HOSTNAME`. Ne pas ajouter de domaine personnalisé sans adapter la liste des hôtes et la sonde HTTP. Retirer les variables de caméra, les identifiants administratifs et les paramètres de connexion FIDS ou LLM. Leur présence peut empêcher le démarrage. Lancer la démo avec la commande du Blueprint. Le lanceur `start.py` est réservé à la borne locale.
-
-Pour vérifier le profil hors ligne après installation des dépendances, sous Linux ou macOS, dans un environnement propre, lancer cette commande puis ouvrir [la démo locale](http://127.0.0.1:8765/).
-
-```sh
-RIHLA_WEB_DEMO=1 RENDER_EXTERNAL_HOSTNAME=rihla-demo.onrender.com \
-  python -m uvicorn services.main:app --host 127.0.0.1 --port 8765 --workers 1 --no-access-log
-```
 
 ## Limites de l’offre gratuite
 

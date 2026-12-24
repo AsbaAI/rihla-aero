@@ -98,7 +98,7 @@ async def guard(request: Request, call_next):
             return JSONResponse({"detail": "ORIGIN"}, status_code=403)
         if request.url.path != "/v2/vision/frame":
             length = request.headers.get("content-length", "")
-            limit = 32768 if request.url.path == "/v2/admin/config" else 8192
+            limit = 32768 if request.url.path in {"/v2/admin/config", "/v2/realtime"} else 8192
             if request.url.path == "/v2/transcribe":
                 limit = 448000  # 14 secondes à 16 kHz, PCM mono 16 bits.
             if request.url.path == "/v2/vision/proximity":

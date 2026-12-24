@@ -15,7 +15,7 @@ export async function api(path, data, sessionID, signal, onFirst) {
   const cancel = () => abort.abort();
   if (signal?.aborted) cancel();
   else signal?.addEventListener("abort", cancel, { once: true });
-  const timeout = path.startsWith("transcribe?") ? 45000 : path === "ask" ? 18000 : 6000;
+  const timeout = path.startsWith("transcribe?") ? 45000 : ["ask", "realtime"].includes(path) ? 18000 : 6000;
   const timer = setTimeout(cancel, timeout);
   try {
     const response = await fetch("/v2/" + path, { ...options, signal: abort.signal });

@@ -57,6 +57,26 @@ class FirstExchange(unittest.TestCase):
         self.assertTrue(self.client.get("/v2/status").json()["live_llm"])
         self.session()
 
+    def test_private_audio_signalling(self):
+        self.session()
+        os.environ["OPENAI_API_KEY"] = "private-test-only"
+        headers = {"X-Session-ID": self.sid, "Content-Type": "application/sdp"}
+        offer = b"v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
+
+        def call(data=offer):
+            return self.client.post("/v2/realtime", headers=headers, content=data)
+
+        self.assertEqual(call().status_code, 403)
+        with patch.object(main.app.state, "protected", True):
+            self.assertTrue(self.client.get("/v2/status").json()["realtime"])
+            self.assertEqual(call(offer + b"m=video 9").status_code, 400)
+            with patch.object(httpx.AsyncClient, "post", return_value=httpx.Response(201, text="v=0")) as post:
+                self.assertEqual(call().json(), {"sdp": "v=0"})
+                config = json.loads(post.call_args.kwargs["files"]["session"][1])
+                self.assertFalse(config["audio"]["input"]["turn_detection"]["create_response"])
+                self.assertEqual(config["audio"]["output"]["voice"], "coral")
+            self.assertEqual(self.ask("mon toilette", True)["intent"], "toilet")
+
     def test_early_connection_and_restricted_exchange(self):
         self.private()
         requests = []

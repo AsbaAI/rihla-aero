@@ -25,7 +25,7 @@ _ASSET = re.compile(
 def allowed(method, path, interactive=False):
     if interactive:
         if method == "POST" and path in {
-            "/v2/vision/frame", "/v2/vision/reset", "/v2/vision/proximity", "/v2/transcribe",
+            "/v2/vision/frame", "/v2/vision/reset", "/v2/vision/proximity", "/v2/transcribe", "/v2/realtime",
         }:
             return True
         if method in {"GET", "HEAD"} and re.fullmatch(r"/v2/ticket/RX10[123]\.png", path):

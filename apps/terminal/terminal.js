@@ -386,6 +386,12 @@ function micLabel() {
   $("mic").querySelector("span").textContent = text;
   $("mic").setAttribute("aria-label", text);
 }
+let voiceMode = "";
+function voiceNotice() {
+  $("webNotice").textContent = state.realtime
+    ? t("liveAudio") + (voiceMode ? " · " + voiceMode : "")
+    : t(state.cloud_chat ? "cloudChat" : "webNotice");
+}
 function newConversation(auto, initialDevice) {
   const current = createConversation({
     session, lang: () => lang, locale, slow: () => slowVoice, windowState: () => state, handsFree: auto,
@@ -393,7 +399,16 @@ function newConversation(auto, initialDevice) {
     ready: () => conversation === current && !modal.open && !document.hidden &&
       !!state?.transcription && state.voice && !state.alert &&
       (!auto || (handsFree && !suspended && zone === "near")),
-    speaking: () => !!(playback || utterance),
+    speaking: () => !!(playback || utterance || current.speaking()),
+    voiceUI: {
+      audible: () => audio && state.voice,
+      animate: (active, text) => robot.speak(active, { text, rate: 1 }),
+      caption: text => show("reply", text),
+      mode: key => {
+        voiceMode = ({ live: "Realtime ✓", connecting: "Realtime…", fallback: "Whisper" })[key] || "";
+        voiceNotice();
+      },
+    },
     silence: cancelVoice,
     say: (message, language) => say(message, null, "", undefined, language || lang),
     capture: (active, key) => {
@@ -491,6 +506,7 @@ function show(id, text, warning = false) {
   el.classList.toggle("warning", warning);
 }
 function cancelVoice() {
+  conversation?.cancelSpeech();
   if (playback) {
     playback.onplaying = playback.onended = playback.onerror = null;
     playback.pause();
@@ -503,6 +519,7 @@ function cancelVoice() {
 function say(text, line, directions = "", fallback, language = lang) {
   cancelVoice();
   if ((!audio && line !== "goodbye") || !state?.voice || !text || listening) return;
+  if (conversation?.speak(text)) return;
   const host = !!$("home").querySelector('#stage:not([data-portrait="unavailable"])');
   const original = state.voice_style === "original" ||
     (host && line === "greet" && originalLines.greet.includes(language));
@@ -823,7 +840,7 @@ function renderStatus() {
   $("stopVideo").setAttribute("aria-label", t("stopVideo"));
   $("stopVideo").title = t("stopVideo");
   $("webNotice").hidden = !state.web_demo;
-  $("webNotice").textContent = t(state.cloud_chat ? "cloudChat" : "webNotice");
+  voiceNotice();
   $("simulate").hidden = !state.web_demo || canApproach();
   drawZone();
   $("tryWelcome").hidden = !!state.web_demo && !canApproach();
@@ -1681,7 +1698,7 @@ function listen(confirmFlight = null) {
   if (handsFree && (zone !== "near" || suspended)) return;
   if (!voiceAccepted) {
     dialog("speak");
-    content.append(element("p", t(local ? "privateVoice" : "voiceNotice")));
+    content.append(element("p", t(local ? (state.realtime ? "liveAudio" : "privateVoice") : "voiceNotice")));
     if (local && !confirmFlight) content.append(element("p", t("checkNotice")));
     const follow = local && !confirmFlight && option("followUp", "followUp", true);
     action(

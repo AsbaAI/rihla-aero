@@ -21,6 +21,8 @@ Le dépôt GitHub peut rester privé. **Pour un essai personnel avec micro et ca
 
 Dans **rihla-prive → Environment**, enregistrer une clé de projet OpenAI en tant que secret `OPENAI_API_KEY`, puis redéployer. Utiliser une clé réservée à cet essai et surveiller sa consommation. Les requêtes peuvent être facturées. Ne jamais intégrer la clé à Git, à l’application cliente ni à une capture. La retirer ou définir `RIHLA_LLM_CALLS_PER_MIN=0` pour couper les appels. Le plafond par défaut de huit tentatives par minute est partagé avec le classifieur.
 
+Par défaut, cette clé active aussi [le micro Realtime](agents.md#conversation-audio-sur-la-démo-privée) en mode personnel continu. Le plafond limite les ouvertures de sessions, sans limiter les minutes ni les tours audio facturables. Définir `RIHLA_REALTIME=0` pour conserver uniquement la discussion texte et la transcription classique. « Realtime ✓ » indique une session ouverte. « Whisper » signale le repli sur la transcription classique. Relancer le micro pour réessayer après une déconnexion.
+
 Le statut authentifié `cloud_chat=true` indique une configuration active. Vérifier une inférence réelle avec « On peut discuter un moment ? » puis contrôler le champ `model` de la réponse à `/v2/ask`. Le succès affiche `gpt-4.1-mini`. Les valeurs `rules` et `fallback` indiquent une réponse locale. Voir [les données transmises](agents.md#dialogue-interactif). La configuration ci-dessous du classifieur est indépendante de cette clé.
 
 ### Modèle facultatif

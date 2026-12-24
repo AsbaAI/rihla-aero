@@ -286,6 +286,55 @@ def exercise_auto(page, host):
         assert page.evaluate("tracks.every(t=>t.readyState === 'ended')")
 
 
+def exercise_realtime(page, host):
+    from services.main import app
+    page.add_init_script("""
+      window.sent = [];
+      window.emit = (type, data={}) => channel.onmessage({data:JSON.stringify({type,...data})});
+      window.turn = (item_id, transcript) => {
+        emit("input_audio_buffer.speech_started", {item_id});
+        emit("input_audio_buffer.speech_stopped", {item_id});
+        emit("conversation.item.input_audio_transcription.completed", {item_id,transcript});
+      };
+      window.RTCPeerConnection = class {
+        addTrack(track) { window.micTrack = track; }
+        createDataChannel() {
+          return window.channel = {readyState:"open", close(){}, send(raw) {
+            const e = JSON.parse(raw);
+            sent.push(e);
+            if (e.type === "response.create") queueMicrotask(() => {
+              emit("response.created", {response:{...e.response,id:"test"}});
+              emit("output_audio_buffer.started", {response_id:"test"});
+            });
+          }};
+        }
+        createOffer() { return {sdp:"v=0"}; }
+        setLocalDescription(s) { this.localDescription = s; }
+        setRemoteDescription() { emit("session.created"); }
+        close() {}
+      };
+    """)
+    page.route("**/v2/realtime", lambda route: route.fulfill(json={"sdp": "v=0"}))
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test"):
+        page.goto(host)
+        expect(page.locator("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
+        page.evaluate("turn('a', 'mon toilette')")
+        expect(page.locator("#intentTitle")).to_contain_text("toilettes")
+        assert page.evaluate("sent.some(e => e.type === 'response.create')")
+        page.evaluate("turn('b', 'Non, la pharmacie')")
+        expect(page.locator("#intentTitle")).to_contain_text("pharmacie")
+        assert page.evaluate("sent.some(e => e.type === 'output_audio_buffer.clear')")
+        page.evaluate("turn('c', 'non')")
+        expect(page.locator("#checkRequest")).to_be_hidden()
+        page.evaluate("turn('d', 'Comment allez-vous ?')")
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "reply")
+        assert page.evaluate("sent.some(e => e.response && !e.response.instructions)")
+        page.evaluate("emit('response.output_audio_transcript.delta',{response_id:'test',delta:'Très bien !'})")
+        expect(page.locator("#reply")).to_contain_text("Très bien")
+        page.evaluate("turn('e', 'stop')")
+        assert page.evaluate("micTrack.readyState === 'ended'")
+
+
 def exercise_direct(page, host):
     """Un seul appel combiné, deux pistes, aucune interruption entre deux tours."""
     from services.main import app
@@ -400,7 +449,7 @@ if __name__ == "__main__":
             try:
                 errors = []
                 for test in (exercise, exercise_auto, exercise_courtesy, exercise_device, exercise_interrupt,
-                             exercise_direct, exercise_refusal):
+                             exercise_direct, exercise_refusal, exercise_realtime):
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
                     page.on("pageerror", lambda error: errors.append(str(error)))
 

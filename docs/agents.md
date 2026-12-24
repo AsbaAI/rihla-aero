@@ -95,7 +95,13 @@ Les dates incluent le fuseau. La révision entière positive est facultative. Le
 
 Le routeur local traite en premier les urgences, les services, le trajet et les données de vol. La discussion libre est réservée au profil interactif. Elle conserve la destination et la lecture du film. La réponse du modèle est du texte affiché et prononcé, sans accès aux actions de la borne. Les aperçus de dictée ne déclenchent aucune inférence de discussion.
 
-### Discussion avec OpenAI
+### Conversation audio sur la démo privée
+
+Le mode personnel continu ouvre une session WebRTC avec OpenAI via le relais SDP authentifié `/v2/realtime`. La clé reste sur le serveur. Le micro est transmis en continu pendant cette session, avant filtrage, sans vidéo. Le modèle reçoit aussi les textes lus à voix haute. Utiliser des données fictives dans un endroit privé. Le bouton micro ferme la connexion.
+
+`gpt-4o-mini-transcribe` transcrit les tours. Le serveur RIHLA prévisualise la demande avant toute réponse. Les services gardent leur confirmation et leur guidage. `gpt-realtime` (Coral) lit les indications et répond directement aux échanges libres. Ces réponses audio ne passent pas par le filtre de sortie du mode texte. Vérifier les consignes avant tout usage public.
+
+### Discussion avec OpenAI en mode texte
 
 Sur Render privé authentifié, la présence de `OPENAI_API_KEY` active [la discussion](../services/agents/dialogue.py) via Responses avec `gpt-4.1-mini`. Une connexion HTTPS réutilisable est préparée sans jeton ni message. La vérification se répète toutes les 30 secondes et reprend après 5 secondes en cas de panne réseau. Le modèle reçoit le texte de la demande admissible et au maximum trois échanges de discussion, avec `store: false`. Le texte peut provenir du clavier ou de la transcription. Les identifiants de session, flux audio, images et dossiers de trajet ne sont pas joints. Le filtre exclut notamment les adresses électroniques, les longues suites de chiffres et certaines mentions d’identité. Il ne garantit pas l’anonymat. Utiliser exclusivement des données fictives. Les conditions de traitement du fournisseur restent applicables.
 

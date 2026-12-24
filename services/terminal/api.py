@@ -20,7 +20,7 @@ from services.agents.llm import policy
 from services.agents.router import normalize, probe_llm
 from services.core.app import DEMO
 
-from . import commerce, speech
+from . import commerce, realtime, speech
 from .guidance import BY_NAME, inventory, media, select_film
 from .navigation import EDGES, POIS, ZONE_ONE, navigate
 from .runtime import lab
@@ -171,6 +171,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "auto_media": interactive and request.app.state.protected and os.getenv("RIHLA_AUTO_MEDIA", "1") == "1",
         "live_llm": interactive and c.llm and live.enabled(),
         "cloud_chat": interactive and request.app.state.protected and dialogue.enabled(),
+        "realtime": realtime.enabled(request) and c.voice,
         "transcription": interactive and speech.available(),
         "kiosk": kiosk,
         "orientation": getattr(c.orientation, kiosk),
@@ -854,3 +855,14 @@ def acknowledge(ref: str):
 
 
 router.include_router(ops)
+
+
+@router.post("/realtime")
+async def start_realtime(request: Request, x_session_id: str = Header()):
+    if not realtime.enabled(request) or not lab.settings.voice:
+        raise HTTPException(403, "VOICE_DISABLED")
+    if request.headers.get("content-type") != "application/sdp":
+        raise HTTPException(415, "SDP")
+    running()
+    lab.get(x_session_id)
+    return await realtime.connect(await request.body())

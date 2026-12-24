@@ -1,5 +1,6 @@
 // Une question n'engage aucun trajet avant validation. Les mots du passager
 // ne sont jamais lus à voix haute : le libellé vient du catalogue de la borne.
+import { realtime } from "./realtime.js";
 import { microphone } from "./microphone.js";
 import { label } from "./labels.js";
 
@@ -41,7 +42,7 @@ const DRAIN = 120;
 
 export function createConversation({
   session, lang, locale, slow, ready, speaking, say, silence, capture, preview, execute,
-  interrupt, onEnd, interact, continuous, handsFree, windowState, initialDevice,
+  interrupt, onEnd, interact, continuous, handsFree, windowState, initialDevice, voiceUI,
 }) {
   const t = (key) => label(key, lang());
   let input, clock, pending, stopped = false, phase = "idle";
@@ -134,7 +135,10 @@ export function createConversation({
   }
   function device() {
     if (!input) {
-      input = microphone(session, lang(), progress, result, fail, { ...initialDevice, continuous });
+      const local = device => microphone(session, lang(), progress, result, fail, { ...device, continuous });
+      input = !handsFree && continuous && windowState()?.realtime && window.RTCPeerConnection
+        ? realtime(session, initialDevice, local, progress, result, voiceUI)
+        : local(initialDevice);
       initialDevice = null;
     }
     return input;
@@ -248,6 +252,12 @@ export function createConversation({
       if (!active()) return;
       checking = false;
       if (wasCorrection && answer.intent === "blocked") return correct();
+      if (answer.agent === "welcome" && !answer.assist && !answer.choices?.length &&
+          answer.intent !== "goodbye" && input?.speak?.()) {
+        status(t("speakingNow"));
+        afterReply();
+        return;
+      }
       const title = shortRequest(answer, windowState());
       // Aide immédiate, questions imprécises, refus et salutations n'attendent pas un oui.
       if (!title) return accept(text, answer.agent === "welcome" && answer.intent !== "goodbye");
@@ -271,5 +281,9 @@ export function createConversation({
       afterReply(8000);
     } else listen();
   }
-  return { stop, start, decide, prime: () => device().prime(), busy: () => checking || !!pending || phase === "answer" };
+  return { stop, start, decide,
+    speak: text => input?.speak?.(text),
+    speaking: () => input?.speaking?.(),
+    cancelSpeech: () => input?.cancelSpeech?.(),
+    prime: () => device().prime(), busy: () => checking || !!pending || phase === "answer" };
 }

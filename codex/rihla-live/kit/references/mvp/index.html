@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Rihla • Guidage aéroportuaire</title>
+<link rel="icon" href="rihla.svg">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<header><div class="wrap head">
+  <div class="logo"><img src="rihla.svg" alt="">Rihla</div>
+  <div class="site">Casablanca Mohammed V <span>CMN</span></div>
+  <div class="end">
+    <button class="text" id="import" title="Essayer un clip local" aria-label="Essayer un clip local"><i data-i="upload"></i><span>Importer un clip</span></button>
+    <button class="primary" id="verify"><i data-i="check"></i><span>Tester les 3 vidéos</span></button>
+  </div>
+</div></header>
+<main class="wrap">
+  <div class="title">
+    <div><div class="eyebrow">Simulation &nbsp; / &nbsp; Départs</div><h1>Du hall à la porte</h1></div>
+    <div class="controls"><button id="settings"><i data-i="sliders"></i><span id="settingsLabel">RX101 · 15:00</span><i data-i="down"></i></button></div>
+  </div>
+  <nav aria-label="Sélectionner une séquence" id="choices">
+    <button data-clip="0" aria-pressed="true"><span class="number">01</span><span>Accueil<small>Arrêt devant la borne</small></span><i data-i="person"></i></button>
+    <button data-clip="1" aria-pressed="false"><span class="number">02</span><span>Lecture du billet<small>Vol à confirmer</small></span><i data-i="ticket"></i></button>
+    <button data-clip="2" aria-pressed="false"><span class="number">03</span><span>Affluence<small>Passage central chargé</small></span><i data-i="people"></i></button>
+  </nav>
+  <div class="bench" id="bench" hidden><div><b id="benchName">Vérification automatique</b><div id="benchNote"></div></div><button id="abort">Arrêter</button></div>
+  <div class="workspace">
+    <section class="card left">
+      <div class="cardhead"><h2><i data-i="camera"></i><span id="cameraName">Caméra B01</span></h2><span class="badge" id="source">Vidéo synthétique</span></div>
+      <div class="screen" id="screen">
+        <video id="movie" muted playsinline preload="auto" disablepictureinpicture></video>
+        <img id="coverImage" alt="Aperçu de la vidéo synthétique" hidden>
+        <canvas id="analysis" width="960" height="540" aria-hidden="true"></canvas>
+        <div class="state" id="state">Prête à analyser</div>
+        <button id="posterPlay" aria-label="Lire la vidéo et analyser les images"><i data-i="play"></i></button>
+        <div class="screenError" id="error" role="alert" hidden></div>
+      </div>
+      <div class="progress"><div id="progress"></div></div>
+      <div class="transport">
+        <button id="play" class="primary"><i data-i="play"></i><span>Lancer l’analyse</span></button>
+        <span id="pos">0:00 / 0:08</span>
+        <button class="spacer icon" id="restart" aria-label="Recommencer" title="Recommencer"><i data-i="again"></i></button>
+        <button class="icon" id="boxes" aria-label="Afficher ou masquer la zone de mesure" title="Zone de mesure" aria-pressed="true"><i data-i="scan"></i></button>
+      </div>
+      <div class="measure">
+        <div><span>Images lues</span><strong id="frames">0</strong></div>
+        <div><span>Surface modifiée</span><strong id="area">—</strong></div>
+        <div><span>Pic de variation</span><strong id="peak">—</strong></div>
+      </div>
+      <div class="events">
+        <div class="line"><h3>Événements</h3><button class="link" id="meta"><i data-i="code"></i>Voir le JSON</button></div>
+        <ol id="events"></ol>
+      </div>
+    </section>
+    <section class="card right">
+      <div class="cardhead"><h2><i data-i="map"></i>Itinéraire intérieur</h2><button class="link" id="film" disabled>Voir en 3D <i data-i="arrow"></i></button></div>
+      <div class="flight" id="flight"></div>
+      <div class="map" id="map"></div>
+      <div class="metrics" id="metrics"></div>
+      <div class="advice" id="advice" aria-live="polite"></div>
+      <div class="routeFoot"><button id="steps" class="link" disabled><i data-i="list"></i>Étapes et horaires</button><span id="reference">Plan fictif</span></div>
+    </section>
+  </div>
+  <div class="resultbar" id="summary" hidden><div><h3 id="score"></h3><p id="summaryText"></p></div><button id="results">Voir le détail <i data-i="arrow"></i></button></div>
+  <footer><span>Traitement local · Données fictives · Aucun flux externe</span><button class="link" id="about">Méthode et limites <i data-i="info"></i></button></footer>
+</main>
+<div id="cover" hidden>
+  <article class="popup" id="popup" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="line"><h2 id="modalTitle"></h2><button class="icon" id="close" aria-label="Fermer"><i data-i="close"></i></button></div>
+    <div id="body"></div>
+  </article>
+</div>
+<input type="file" accept="video/mp4,video/webm,video/quicktime" id="file" hidden>
+<noscript>Ouvrez ce fichier avec JavaScript activé dans votre navigateur.</noscript>
+<!-- BUNDLE -->
+<script src="vision.js"></script>
+<script src="parcours.js"></script>
+<script src="session.js"></script>
+<script src="recette.js"></script>
+<script src="hall.js"></script>
+<script src="plan.js"></script>
+<script src="app.js"></script>
+</body></html>

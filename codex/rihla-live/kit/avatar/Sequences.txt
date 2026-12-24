@@ -1,0 +1,51 @@
+RIHLA  |  رحلة
+Repères pour l’animation
+
+Les numéros renvoient aux photos du dossier PNG. Les durées proposées concernent le geste entier. Générer les mouvements entre les poses en gardant la caméra fixe. Vérifier la continuité des mains, des bijoux, du billet et des broderies avant le montage.
+
+ACCUEIL
+
+01 → 02 → 01     3 s     Bienvenue
+RIHLA croise le regard du voyageur, pose la main droite sur son cœur et incline la tête. Elle redresse la tête puis abaisse la main.
+« السلام عليكم، مرحبا بكم فالمغرب »
+
+01 → 03 → 04     3 s     Bonjour
+RIHLA sourit en levant la main. Elle fait un petit mouvement du poignet, puis baisse la main en gardant le sourire.
+« Bonjour, je suis RIHLA. Comment puis-je vous aider ? »
+
+CONVERSATION
+
+01 → 07 → 01     0,2 s     Clignement
+Les paupières se ferment puis se rouvrent. Garder la tête immobile. Varier l’intervalle entre les clignements.
+
+01 → 11 → 10 → 01     3 s     Écoute
+Elle incline légèrement la tête, marque une courte pause, puis acquiesce une fois sans perdre le contact visuel.
+
+01 → 08 → 01 → 09 → 01     4 s     Regard
+Les yeux anticipent chaque rotation de la tête. Les épaules restent de face. Pour un simple regard de côté, utiliser une seule moitié de la séquence.
+
+01, 05, 06     Articulation
+Utiliser les lèvres au repos, arrondies et ouvertes comme repères visuels. Pour une phrase complète, synchroniser les lèvres avec la voix dans l’outil d’animation. Ces trois poses ne couvrent pas tous les sons.
+
+ORIENTATION
+
+La gauche et la droite sont celles du voyageur face à l’écran. Désactiver tout effet miroir. Garder les doigts dans le cadre.
+
+01 → 08 → 12 → 01     4 s     Vers la gauche de l’écran
+Elle regarde brièvement vers les arches puis revient vers le voyageur en ouvrant la paume du côté des arches.
+« Prenez le couloir sur votre gauche. »
+
+01 → 09 → 13 → 01     4 s     Vers la droite de l’écran
+Elle regarde brièvement vers les fenêtres puis présente cette direction de la main, en souriant.
+« Les portes d’embarquement sont sur votre droite. »
+
+BILLET
+
+14 → 15 → 16     5 s     Vérification du billet
+La main levée rejoint le billet. RIHLA baisse les yeux pour le lire, relève le regard puis le tend au voyageur. Conserver le même billet pendant tout le geste.
+« Je vérifie votre billet… Voilà, bon voyage ! »
+
+PLAN EN PIED
+
+17 → 18 → 19 → 20     5 s     Se lever et avancer
+Commencer par un plan séparé du cadrage à la taille. RIHLA penche le buste vers l’avant, prend appui et se redresse. Après une brève pause debout, elle fait un pas vers le voyageur. Le cadrage varie légèrement entre 19 et 20. Recaler la chaise et le sol avant de créer la transition, puis vérifier le contact des pieds avec le sol.

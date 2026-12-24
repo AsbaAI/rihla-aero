@@ -1,0 +1,130 @@
+{
+  "dataset": "aero-demo-v1",
+  "graph_version": "terminal-demo-v1",
+  "simulation": true,
+  "zone": "Africa/Casablanca",
+  "clock": "2030-06-17T15:00:00Z",
+  "revision": 1,
+  "reserve_min": 20,
+  "pause_min": 10,
+  "delay_busy_min": 12,
+  "kiosk": "kiosk.b01",
+  "origin": "node.b01",
+  "flights": [
+    {
+      "id": "sim.20300617.RX101",
+      "code": "RX101",
+      "city": "Séoul",
+      "gate_id": "gate.A03",
+      "boarding_at": "2030-06-17T16:45:00Z",
+      "state": "PLANNED"
+    },
+    {
+      "id": "sim.20300617.RX102",
+      "code": "RX102",
+      "city": "Paris",
+      "gate_id": "gate.A01",
+      "boarding_at": "2030-06-17T15:36:00Z",
+      "state": "PLANNED"
+    },
+    {
+      "id": "sim.20300617.RX103",
+      "code": "RX103",
+      "city": "Dakar",
+      "gate_id": "gate.B04",
+      "boarding_at": "2030-06-17T16:00:00Z",
+      "state": "PLANNED"
+    }
+  ],
+  "edges": [
+    {
+      "id": "central_in",
+      "origin": "node.b01",
+      "destination": "node.central",
+      "minutes": 5,
+      "step_free": null,
+      "turn": null
+    },
+    {
+      "id": "central_out",
+      "origin": "node.central",
+      "destination": "node.checkin",
+      "minutes": 3,
+      "step_free": null,
+      "turn": null
+    },
+    {
+      "id": "east_in",
+      "origin": "node.b01",
+      "destination": "node.east",
+      "minutes": 7,
+      "step_free": null,
+      "turn": null
+    },
+    {
+      "id": "east_out",
+      "origin": "node.east",
+      "destination": "node.checkin",
+      "minutes": 7,
+      "step_free": null,
+      "turn": null
+    },
+    {
+      "id": "cafe_in",
+      "origin": "node.b01",
+      "destination": "poi.cafe",
+      "minutes": 8,
+      "step_free": null,
+      "turn": null
+    },
+    {
+      "id": "cafe_out",
+      "origin": "poi.cafe",
+      "destination": "node.checkin",
+      "minutes": 8,
+      "step_free": null,
+      "turn": null
+    },
+    {
+      "id": "hall_a",
+      "origin": "node.checkin",
+      "destination": "node.hallA",
+      "minutes": 18,
+      "step_free": null,
+      "turn": null
+    },
+    {
+      "id": "hall_b",
+      "origin": "node.checkin",
+      "destination": "node.hallB",
+      "minutes": 18,
+      "step_free": null,
+      "turn": null
+    },
+    {
+      "id": "gate_a01",
+      "origin": "node.hallA",
+      "destination": "gate.A01",
+      "minutes": 3,
+      "step_free": null,
+      "turn": null
+    },
+    {
+      "id": "gate_a03",
+      "origin": "node.hallA",
+      "destination": "gate.A03",
+      "minutes": 4,
+      "step_free": null,
+      "turn": null
+    },
+    {
+      "id": "gate_b04",
+      "origin": "node.hallB",
+      "destination": "gate.B04",
+      "minutes": 5,
+      "step_free": null,
+      "turn": null
+    }
+  ],
+  "busy_edge": "central_in"
+}

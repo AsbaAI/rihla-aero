@@ -1,0 +1,628 @@
+{
+  "node": "v24.24.0",
+  "source": "3 × 8 s MP4; pré-décodage FFmpeg 640x360 RGBA, 10 Hz",
+  "runs": 25,
+  "summary": [
+    {
+      "fps": "10",
+      "samples_per_24s": 240,
+      "cpu_ms_median": 193.709,
+      "wall_per_frame_ms_p95": 1.313,
+      "equivalent_one_core_percent": 0.807,
+      "variants": [
+        {
+          "offset_ms": 0,
+          "seq": [
+            [
+              [
+                "presence.stable",
+                3600
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "presence.stable",
+                3500
+              ],
+              [
+                "ticket.read RX102",
+                3600
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "corridor.busy",
+                2800
+              ],
+              [
+                "zone.clear",
+                7200
+              ]
+            ]
+          ],
+          "passed": [
+            true,
+            true,
+            true
+          ],
+          "count": 240
+        }
+      ]
+    },
+    {
+      "fps": "5",
+      "samples_per_24s": 120,
+      "cpu_ms_median": 92.135,
+      "wall_per_frame_ms_p95": 1.153,
+      "equivalent_one_core_percent": 0.384,
+      "variants": [
+        {
+          "offset_ms": 0,
+          "seq": [
+            [
+              [
+                "presence.stable",
+                3800
+              ],
+              [
+                "zone.clear",
+                7000
+              ]
+            ],
+            [
+              [
+                "presence.stable",
+                3600
+              ],
+              [
+                "ticket.read RX102",
+                3800
+              ],
+              [
+                "zone.clear",
+                7000
+              ]
+            ],
+            [
+              [
+                "corridor.busy",
+                2800
+              ],
+              [
+                "zone.clear",
+                7200
+              ]
+            ]
+          ],
+          "passed": [
+            true,
+            true,
+            true
+          ],
+          "count": 120
+        },
+        {
+          "offset_ms": 100,
+          "seq": [
+            [
+              [
+                "presence.stable",
+                3700
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "presence.stable",
+                3700
+              ],
+              [
+                "ticket.read RX102",
+                3900
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "corridor.busy",
+                2900
+              ],
+              [
+                "zone.clear",
+                7300
+              ]
+            ]
+          ],
+          "passed": [
+            true,
+            true,
+            true
+          ],
+          "count": 120
+        }
+      ]
+    },
+    {
+      "fps": "2",
+      "samples_per_24s": 48,
+      "cpu_ms_median": 38.057,
+      "wall_per_frame_ms_p95": 1.415,
+      "equivalent_one_core_percent": 0.159,
+      "variants": [
+        {
+          "offset_ms": 0,
+          "seq": [
+            [
+              [
+                "presence.stable",
+                4000
+              ],
+              [
+                "zone.clear",
+                7000
+              ]
+            ],
+            [
+              [
+                "presence.stable",
+                4000
+              ],
+              [
+                "ticket.read RX102",
+                4500
+              ],
+              [
+                "zone.clear",
+                7000
+              ]
+            ],
+            [
+              [
+                "corridor.busy",
+                3000
+              ],
+              [
+                "zone.clear",
+                7500
+              ]
+            ]
+          ],
+          "passed": [
+            true,
+            true,
+            true
+          ],
+          "count": 48
+        },
+        {
+          "offset_ms": 100,
+          "seq": [
+            [
+              [
+                "presence.stable",
+                4100
+              ],
+              [
+                "zone.clear",
+                7100
+              ]
+            ],
+            [
+              [
+                "presence.stable",
+                4100
+              ],
+              [
+                "ticket.read RX102",
+                4600
+              ],
+              [
+                "zone.clear",
+                7100
+              ]
+            ],
+            [
+              [
+                "corridor.busy",
+                3100
+              ],
+              [
+                "zone.clear",
+                7600
+              ]
+            ]
+          ],
+          "passed": [
+            true,
+            true,
+            true
+          ],
+          "count": 48
+        },
+        {
+          "offset_ms": 200,
+          "seq": [
+            [
+              [
+                "presence.stable",
+                4200
+              ],
+              [
+                "zone.clear",
+                7200
+              ]
+            ],
+            [
+              [
+                "presence.stable",
+                4200
+              ],
+              [
+                "ticket.read RX102",
+                4700
+              ],
+              [
+                "zone.clear",
+                7200
+              ]
+            ],
+            [
+              [
+                "corridor.busy",
+                3200
+              ],
+              [
+                "zone.clear",
+                7700
+              ]
+            ]
+          ],
+          "passed": [
+            true,
+            true,
+            true
+          ],
+          "count": 48
+        },
+        {
+          "offset_ms": 300,
+          "seq": [
+            [
+              [
+                "presence.stable",
+                3800
+              ],
+              [
+                "zone.clear",
+                7300
+              ]
+            ],
+            [
+              [
+                "presence.stable",
+                3800
+              ],
+              [
+                "ticket.read RX102",
+                4300
+              ],
+              [
+                "zone.clear",
+                7300
+              ]
+            ],
+            [
+              [
+                "corridor.busy",
+                2800
+              ],
+              [
+                "zone.clear",
+                7300
+              ]
+            ]
+          ],
+          "passed": [
+            true,
+            true,
+            true
+          ],
+          "count": 48
+        },
+        {
+          "offset_ms": 400,
+          "seq": [
+            [
+              [
+                "presence.stable",
+                3900
+              ],
+              [
+                "zone.clear",
+                7400
+              ]
+            ],
+            [
+              [
+                "presence.stable",
+                3900
+              ],
+              [
+                "ticket.read RX102",
+                4400
+              ],
+              [
+                "zone.clear",
+                7400
+              ]
+            ],
+            [
+              [
+                "corridor.busy",
+                2900
+              ],
+              [
+                "zone.clear",
+                7400
+              ]
+            ]
+          ],
+          "passed": [
+            true,
+            true,
+            true
+          ],
+          "count": 48
+        }
+      ]
+    },
+    {
+      "fps": "2->10",
+      "samples_per_24s": 194,
+      "cpu_ms_median": 153.773,
+      "wall_per_frame_ms_p95": 1.281,
+      "equivalent_one_core_percent": 0.641,
+      "variants": [
+        {
+          "offset_ms": 0,
+          "seq": [
+            [
+              [
+                "presence.stable",
+                3600
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "presence.stable",
+                3500
+              ],
+              [
+                "ticket.read RX102",
+                3600
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "corridor.busy",
+                2800
+              ],
+              [
+                "zone.clear",
+                7200
+              ]
+            ]
+          ],
+          "passed": [
+            true,
+            true,
+            true
+          ],
+          "count": 194
+        },
+        {
+          "offset_ms": 100,
+          "seq": [
+            [
+              [
+                "presence.stable",
+                3600
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "presence.stable",
+                3500
+              ],
+              [
+                "ticket.read RX102",
+                3600
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "corridor.busy",
+                2800
+              ],
+              [
+                "zone.clear",
+                7200
+              ]
+            ]
+          ],
+          "passed": [
+            true,
+            true,
+            true
+          ],
+          "count": 191
+        },
+        {
+          "offset_ms": 200,
+          "seq": [
+            [
+              [
+                "presence.stable",
+                3600
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "presence.stable",
+                3500
+              ],
+              [
+                "ticket.read RX102",
+                3600
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "corridor.busy",
+                2800
+              ],
+              [
+                "zone.clear",
+                7200
+              ]
+            ]
+          ],
+          "passed": [
+            true,
+            true,
+            true
+          ],
+          "count": 188
+        },
+        {
+          "offset_ms": 300,
+          "seq": [
+            [
+              [
+                "presence.stable",
+                3600
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "presence.stable",
+                3500
+              ],
+              [
+                "ticket.read RX102",
+                3600
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "corridor.busy",
+                2900
+              ],
+              [
+                "zone.clear",
+                7200
+              ]
+            ]
+          ],
+          "passed": [
+            true,
+            true,
+            true
+          ],
+          "count": 185
+        },
+        {
+          "offset_ms": 400,
+          "seq": [
+            [
+              [
+                "presence.stable",
+                3600
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "presence.stable",
+                3500
+              ],
+              [
+                "ticket.read RX102",
+                3600
+              ],
+              [
+                "zone.clear",
+                6900
+              ]
+            ],
+            [
+              [
+                "corridor.busy",
+                3000
+              ],
+              [
+                "zone.clear",
+                7200
+              ]
+            ]
+          ],
+          "passed": [
+            true,
+            true,
+            true
+          ],
+          "count": 190
+        }
+      ]
+    }
+  ]
+}

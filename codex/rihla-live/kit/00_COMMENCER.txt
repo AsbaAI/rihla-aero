@@ -1,0 +1,14 @@
+RIHLA   |   رحلة     •     Projet pour Codex
+
+1. Extraire tout le ZIP en conservant les sous-dossiers.
+2. Pour voir les photos et les gestes, ouvrir avatar/index.html dans un navigateur.
+   Pour voir l’écran intégré, ouvrir docs/borne.png.
+3. Ouvrir le dossier RIHLA dans Codex. Si une version plus récente de l’application
+   existe, placer ce dossier à côté de son code dans le même espace de travail.
+4. Envoyer cette consigne à Codex.
+
+Lis AGENTS.md, MISSION_CODEX.md et README.md. Implémente RIHLA Live dans l’application existante. Commence par tester le projet, puis réalise le premier parcours complet, de l’accueil à l’indication de la porte. Utilise les 20 poses comme références et conserve le calcul d’itinéraire. Travaille jusqu’aux tests en navigateur, même sans GPU. Fournis les modifications, une démo vérifiable et les limites réellement constatées.
+
+La version fournie fonctionne avec des photos et des messages à l’écran.
+La parole animée nécessite une voix et un moteur vidéo. Aucun modèle, identifiant
+ou abonnement n’est inclus. Le guide pour lancer la borne se trouve dans README.md.

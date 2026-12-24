@@ -1,0 +1,1018 @@
+{
+  "format": "rihla.validation.v1",
+  "site": "CMN fictif",
+  "size": [
+    640,
+    360
+  ],
+  "fps": 10,
+  "note": "Un clic simulé confirme le billet après lecture. Chaque flux est également testé en répétant uniquement la première image.",
+  "results": [
+    {
+      "filename": "01.mp4",
+      "negative_control": "pass",
+      "clip": 1,
+      "pass": true,
+      "tests": [
+        {
+          "label": "Lecture depuis le fond vide jusqu’à la fin",
+          "pass": true
+        },
+        {
+          "label": "Zone libérée à la fin",
+          "pass": true
+        },
+        {
+          "label": "Un seul accueil, sans billet ni affluence",
+          "pass": true
+        },
+        {
+          "label": "Séoul · A03 · 30 min",
+          "pass": true
+        },
+        {
+          "label": "Pause proposée · 55 min de marge",
+          "pass": true
+        }
+      ],
+      "report": {
+        "schema": "rihla.test.v1",
+        "frames": 80,
+        "duration_ms": 7900,
+        "peak_coverage": 0.0874,
+        "peak_center": 0.3854,
+        "events": [
+          {
+            "type": "presence.stable",
+            "atMs": 3600,
+            "coverage": 0.0862,
+            "center": 0.3802
+          },
+          {
+            "type": "zone.clear",
+            "atMs": 6900,
+            "coverage": 0,
+            "center": 0
+          }
+        ],
+        "actions": [],
+        "context": {
+          "schema": "rihla.context.v1",
+          "mode": "simulation",
+          "kiosk": "B01",
+          "state": "guided",
+          "evidence": "presence.stable",
+          "flight_source": "choix fictif",
+          "flight": "RX101",
+          "time_local": "15:00",
+          "corridor_penalty_min": 0,
+          "journey": {
+            "gate": "A03",
+            "terminal": "T1",
+            "arrival": "15:30",
+            "boarding": "16:45",
+            "duration_min": 30,
+            "reserve_min": 20,
+            "margin_min": 55,
+            "path": [
+              "B01",
+              "B02",
+              "checkin",
+              "hallA",
+              "A03"
+            ]
+          },
+          "suggestion": "Une pause de 10 min au café vous laisserait encore 37 min de marge après la réserve."
+        },
+        "result": {
+          "ok": true,
+          "flight": "RX101",
+          "city": "Séoul",
+          "gate": "A03",
+          "terminal": "T1",
+          "boarding": "16:45",
+          "now": "15:00",
+          "busy": false,
+          "via": null,
+          "pauseSkipped": false,
+          "minutes": 30,
+          "arrival": "15:30",
+          "etaToBoarding": 75,
+          "buffer": 20,
+          "margin": 55,
+          "path": [
+            "B01",
+            "B02",
+            "checkin",
+            "hallA",
+            "A03"
+          ],
+          "steps": [
+            {
+              "id": "B01",
+              "label": "Accueil",
+              "minutes": 0,
+              "at": "15:00",
+              "arrivedAt": "15:00",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "B02",
+              "label": "Passage central",
+              "minutes": 5,
+              "at": "15:05",
+              "arrivedAt": "15:05",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "checkin",
+              "label": "Formalités",
+              "minutes": 3,
+              "at": "15:08",
+              "arrivedAt": "15:08",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "hallA",
+              "label": "Galerie A",
+              "minutes": 18,
+              "at": "15:26",
+              "arrivedAt": "15:26",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "A03",
+              "label": "Porte A03",
+              "minutes": 4,
+              "at": "15:30",
+              "arrivedAt": "15:30",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            }
+          ],
+          "comparison": {
+            "normalMinutes": 30,
+            "centralMinutes": 30,
+            "bypassMinutes": 36,
+            "coffeeMinutes": 48,
+            "coffeeMargin": 37,
+            "savedMinutes": 0
+          },
+          "suggestion": {
+            "kind": "pause",
+            "via": "coffee",
+            "text": "Une pause de 10 min au café vous laisserait encore 37 min de marge après la réserve."
+          }
+        }
+      }
+    },
+    {
+      "filename": "02.mp4",
+      "negative_control": "pass",
+      "clip": 2,
+      "pass": true,
+      "tests": [
+        {
+          "label": "Lecture depuis le fond vide jusqu’à la fin",
+          "pass": true
+        },
+        {
+          "label": "Zone libérée à la fin",
+          "pass": true
+        },
+        {
+          "label": "Billet RX102 décodé après présence",
+          "pass": true
+        },
+        {
+          "label": "Confirmation du billet consignée",
+          "pass": true
+        },
+        {
+          "label": "Paris · A01 · 29 min",
+          "pass": true
+        },
+        {
+          "label": "Trajet direct · 7 min avant embarquement",
+          "pass": true
+        }
+      ],
+      "report": {
+        "schema": "rihla.test.v1",
+        "frames": 80,
+        "duration_ms": 7900,
+        "peak_coverage": 0.341,
+        "peak_center": 0.7914,
+        "events": [
+          {
+            "type": "presence.stable",
+            "atMs": 3500,
+            "coverage": 0.3409,
+            "center": 0.7914
+          },
+          {
+            "type": "ticket.read",
+            "atMs": 3600,
+            "coverage": 0.3406,
+            "center": 0.7898,
+            "code": "RX102"
+          },
+          {
+            "type": "zone.clear",
+            "atMs": 6900,
+            "coverage": 0,
+            "center": 0
+          }
+        ],
+        "actions": [
+          {
+            "action": "confirm",
+            "atMs": 3600,
+            "value": null
+          }
+        ],
+        "context": {
+          "schema": "rihla.context.v1",
+          "mode": "simulation",
+          "kiosk": "B01",
+          "state": "guided",
+          "evidence": "ticket.confirmed",
+          "flight_source": "billet confirmé",
+          "flight": "RX102",
+          "time_local": "15:00",
+          "corridor_penalty_min": 0,
+          "journey": {
+            "gate": "A01",
+            "terminal": "T1",
+            "arrival": "15:29",
+            "boarding": "15:36",
+            "duration_min": 29,
+            "reserve_min": 20,
+            "margin_min": -13,
+            "path": [
+              "B01",
+              "B02",
+              "checkin",
+              "hallA",
+              "A01"
+            ]
+          },
+          "suggestion": "Rejoignez directement la porte A01. Arrivée prévue 7 min avant l’embarquement, sans pause."
+        },
+        "result": {
+          "ok": true,
+          "flight": "RX102",
+          "city": "Paris",
+          "gate": "A01",
+          "terminal": "T1",
+          "boarding": "15:36",
+          "now": "15:00",
+          "busy": false,
+          "via": null,
+          "pauseSkipped": false,
+          "minutes": 29,
+          "arrival": "15:29",
+          "etaToBoarding": 7,
+          "buffer": 20,
+          "margin": -13,
+          "path": [
+            "B01",
+            "B02",
+            "checkin",
+            "hallA",
+            "A01"
+          ],
+          "steps": [
+            {
+              "id": "B01",
+              "label": "Accueil",
+              "minutes": 0,
+              "at": "15:00",
+              "arrivedAt": "15:00",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "B02",
+              "label": "Passage central",
+              "minutes": 5,
+              "at": "15:05",
+              "arrivedAt": "15:05",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "checkin",
+              "label": "Formalités",
+              "minutes": 3,
+              "at": "15:08",
+              "arrivedAt": "15:08",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "hallA",
+              "label": "Galerie A",
+              "minutes": 18,
+              "at": "15:26",
+              "arrivedAt": "15:26",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "A01",
+              "label": "Porte A01",
+              "minutes": 3,
+              "at": "15:29",
+              "arrivedAt": "15:29",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            }
+          ],
+          "comparison": {
+            "normalMinutes": 29,
+            "centralMinutes": 29,
+            "bypassMinutes": 35,
+            "coffeeMinutes": 47,
+            "coffeeMargin": -31,
+            "savedMinutes": 0
+          },
+          "suggestion": {
+            "kind": "direct",
+            "via": null,
+            "text": "Rejoignez directement la porte A01. Arrivée prévue 7 min avant l’embarquement, sans pause."
+          }
+        }
+      }
+    },
+    {
+      "filename": "03.mp4",
+      "negative_control": "pass",
+      "clip": 3,
+      "pass": true,
+      "tests": [
+        {
+          "label": "Lecture depuis le fond vide jusqu’à la fin",
+          "pass": true
+        },
+        {
+          "label": "Zone libérée à la fin",
+          "pass": true
+        },
+        {
+          "label": "Large occupation sans accueil individuel",
+          "pass": true
+        },
+        {
+          "label": "Même porte A03, passage central évité",
+          "pass": true
+        },
+        {
+          "label": "36 min au lieu de 42 · 6 min gagnées",
+          "pass": true
+        }
+      ],
+      "report": {
+        "schema": "rihla.test.v1",
+        "frames": 80,
+        "duration_ms": 7900,
+        "peak_coverage": 0.4685,
+        "peak_center": 0.7632,
+        "events": [
+          {
+            "type": "corridor.busy",
+            "atMs": 2800,
+            "coverage": 0.4683,
+            "center": 0.757
+          },
+          {
+            "type": "zone.clear",
+            "atMs": 7200,
+            "coverage": 0,
+            "center": 0
+          }
+        ],
+        "actions": [],
+        "context": {
+          "schema": "rihla.context.v1",
+          "mode": "simulation",
+          "kiosk": "B01",
+          "state": "guided",
+          "evidence": "corridor.busy",
+          "flight_source": "choix fictif",
+          "flight": "RX101",
+          "time_local": "15:00",
+          "corridor_penalty_min": 12,
+          "journey": {
+            "gate": "A03",
+            "terminal": "T1",
+            "arrival": "15:36",
+            "boarding": "16:45",
+            "duration_min": 36,
+            "reserve_min": 20,
+            "margin_min": 49,
+            "path": [
+              "B01",
+              "east",
+              "checkin",
+              "hallA",
+              "A03"
+            ]
+          },
+          "suggestion": "Prenez le couloir est. Vous gagnez 6 min par rapport au passage central encombré."
+        },
+        "result": {
+          "ok": true,
+          "flight": "RX101",
+          "city": "Séoul",
+          "gate": "A03",
+          "terminal": "T1",
+          "boarding": "16:45",
+          "now": "15:00",
+          "busy": true,
+          "via": null,
+          "pauseSkipped": false,
+          "minutes": 36,
+          "arrival": "15:36",
+          "etaToBoarding": 69,
+          "buffer": 20,
+          "margin": 49,
+          "path": [
+            "B01",
+            "east",
+            "checkin",
+            "hallA",
+            "A03"
+          ],
+          "steps": [
+            {
+              "id": "B01",
+              "label": "Accueil",
+              "minutes": 0,
+              "at": "15:00",
+              "arrivedAt": "15:00",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "east",
+              "label": "Couloir est",
+              "minutes": 7,
+              "at": "15:07",
+              "arrivedAt": "15:07",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "checkin",
+              "label": "Formalités",
+              "minutes": 7,
+              "at": "15:14",
+              "arrivedAt": "15:14",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "hallA",
+              "label": "Galerie A",
+              "minutes": 18,
+              "at": "15:32",
+              "arrivedAt": "15:32",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "A03",
+              "label": "Porte A03",
+              "minutes": 4,
+              "at": "15:36",
+              "arrivedAt": "15:36",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            }
+          ],
+          "comparison": {
+            "normalMinutes": 30,
+            "centralMinutes": 42,
+            "bypassMinutes": 36,
+            "coffeeMinutes": 48,
+            "coffeeMargin": 37,
+            "savedMinutes": 6
+          },
+          "suggestion": {
+            "kind": "detour",
+            "via": null,
+            "text": "Prenez le couloir est. Vous gagnez 6 min par rapport au passage central encombré."
+          }
+        }
+      }
+    },
+    {
+      "filename": "01.webm",
+      "negative_control": "pass",
+      "clip": 1,
+      "pass": true,
+      "tests": [
+        {
+          "label": "Lecture depuis le fond vide jusqu’à la fin",
+          "pass": true
+        },
+        {
+          "label": "Zone libérée à la fin",
+          "pass": true
+        },
+        {
+          "label": "Un seul accueil, sans billet ni affluence",
+          "pass": true
+        },
+        {
+          "label": "Séoul · A03 · 30 min",
+          "pass": true
+        },
+        {
+          "label": "Pause proposée · 55 min de marge",
+          "pass": true
+        }
+      ],
+      "report": {
+        "schema": "rihla.test.v1",
+        "frames": 80,
+        "duration_ms": 7900,
+        "peak_coverage": 0.0872,
+        "peak_center": 0.3845,
+        "events": [
+          {
+            "type": "presence.stable",
+            "atMs": 3600,
+            "coverage": 0.0862,
+            "center": 0.3805
+          },
+          {
+            "type": "zone.clear",
+            "atMs": 6900,
+            "coverage": 0,
+            "center": 0
+          }
+        ],
+        "actions": [],
+        "context": {
+          "schema": "rihla.context.v1",
+          "mode": "simulation",
+          "kiosk": "B01",
+          "state": "guided",
+          "evidence": "presence.stable",
+          "flight_source": "choix fictif",
+          "flight": "RX101",
+          "time_local": "15:00",
+          "corridor_penalty_min": 0,
+          "journey": {
+            "gate": "A03",
+            "terminal": "T1",
+            "arrival": "15:30",
+            "boarding": "16:45",
+            "duration_min": 30,
+            "reserve_min": 20,
+            "margin_min": 55,
+            "path": [
+              "B01",
+              "B02",
+              "checkin",
+              "hallA",
+              "A03"
+            ]
+          },
+          "suggestion": "Une pause de 10 min au café vous laisserait encore 37 min de marge après la réserve."
+        },
+        "result": {
+          "ok": true,
+          "flight": "RX101",
+          "city": "Séoul",
+          "gate": "A03",
+          "terminal": "T1",
+          "boarding": "16:45",
+          "now": "15:00",
+          "busy": false,
+          "via": null,
+          "pauseSkipped": false,
+          "minutes": 30,
+          "arrival": "15:30",
+          "etaToBoarding": 75,
+          "buffer": 20,
+          "margin": 55,
+          "path": [
+            "B01",
+            "B02",
+            "checkin",
+            "hallA",
+            "A03"
+          ],
+          "steps": [
+            {
+              "id": "B01",
+              "label": "Accueil",
+              "minutes": 0,
+              "at": "15:00",
+              "arrivedAt": "15:00",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "B02",
+              "label": "Passage central",
+              "minutes": 5,
+              "at": "15:05",
+              "arrivedAt": "15:05",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "checkin",
+              "label": "Formalités",
+              "minutes": 3,
+              "at": "15:08",
+              "arrivedAt": "15:08",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "hallA",
+              "label": "Galerie A",
+              "minutes": 18,
+              "at": "15:26",
+              "arrivedAt": "15:26",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "A03",
+              "label": "Porte A03",
+              "minutes": 4,
+              "at": "15:30",
+              "arrivedAt": "15:30",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            }
+          ],
+          "comparison": {
+            "normalMinutes": 30,
+            "centralMinutes": 30,
+            "bypassMinutes": 36,
+            "coffeeMinutes": 48,
+            "coffeeMargin": 37,
+            "savedMinutes": 0
+          },
+          "suggestion": {
+            "kind": "pause",
+            "via": "coffee",
+            "text": "Une pause de 10 min au café vous laisserait encore 37 min de marge après la réserve."
+          }
+        }
+      }
+    },
+    {
+      "filename": "02.webm",
+      "negative_control": "pass",
+      "clip": 2,
+      "pass": true,
+      "tests": [
+        {
+          "label": "Lecture depuis le fond vide jusqu’à la fin",
+          "pass": true
+        },
+        {
+          "label": "Zone libérée à la fin",
+          "pass": true
+        },
+        {
+          "label": "Billet RX102 décodé après présence",
+          "pass": true
+        },
+        {
+          "label": "Confirmation du billet consignée",
+          "pass": true
+        },
+        {
+          "label": "Paris · A01 · 29 min",
+          "pass": true
+        },
+        {
+          "label": "Trajet direct · 7 min avant embarquement",
+          "pass": true
+        }
+      ],
+      "report": {
+        "schema": "rihla.test.v1",
+        "frames": 80,
+        "duration_ms": 7900,
+        "peak_coverage": 0.3413,
+        "peak_center": 0.7926,
+        "events": [
+          {
+            "type": "presence.stable",
+            "atMs": 3500,
+            "coverage": 0.3413,
+            "center": 0.7926
+          },
+          {
+            "type": "ticket.read",
+            "atMs": 3600,
+            "coverage": 0.341,
+            "center": 0.7914,
+            "code": "RX102"
+          },
+          {
+            "type": "zone.clear",
+            "atMs": 6900,
+            "coverage": 0,
+            "center": 0
+          }
+        ],
+        "actions": [
+          {
+            "action": "confirm",
+            "atMs": 3600,
+            "value": null
+          }
+        ],
+        "context": {
+          "schema": "rihla.context.v1",
+          "mode": "simulation",
+          "kiosk": "B01",
+          "state": "guided",
+          "evidence": "ticket.confirmed",
+          "flight_source": "billet confirmé",
+          "flight": "RX102",
+          "time_local": "15:00",
+          "corridor_penalty_min": 0,
+          "journey": {
+            "gate": "A01",
+            "terminal": "T1",
+            "arrival": "15:29",
+            "boarding": "15:36",
+            "duration_min": 29,
+            "reserve_min": 20,
+            "margin_min": -13,
+            "path": [
+              "B01",
+              "B02",
+              "checkin",
+              "hallA",
+              "A01"
+            ]
+          },
+          "suggestion": "Rejoignez directement la porte A01. Arrivée prévue 7 min avant l’embarquement, sans pause."
+        },
+        "result": {
+          "ok": true,
+          "flight": "RX102",
+          "city": "Paris",
+          "gate": "A01",
+          "terminal": "T1",
+          "boarding": "15:36",
+          "now": "15:00",
+          "busy": false,
+          "via": null,
+          "pauseSkipped": false,
+          "minutes": 29,
+          "arrival": "15:29",
+          "etaToBoarding": 7,
+          "buffer": 20,
+          "margin": -13,
+          "path": [
+            "B01",
+            "B02",
+            "checkin",
+            "hallA",
+            "A01"
+          ],
+          "steps": [
+            {
+              "id": "B01",
+              "label": "Accueil",
+              "minutes": 0,
+              "at": "15:00",
+              "arrivedAt": "15:00",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "B02",
+              "label": "Passage central",
+              "minutes": 5,
+              "at": "15:05",
+              "arrivedAt": "15:05",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "checkin",
+              "label": "Formalités",
+              "minutes": 3,
+              "at": "15:08",
+              "arrivedAt": "15:08",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "hallA",
+              "label": "Galerie A",
+              "minutes": 18,
+              "at": "15:26",
+              "arrivedAt": "15:26",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "A01",
+              "label": "Porte A01",
+              "minutes": 3,
+              "at": "15:29",
+              "arrivedAt": "15:29",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            }
+          ],
+          "comparison": {
+            "normalMinutes": 29,
+            "centralMinutes": 29,
+            "bypassMinutes": 35,
+            "coffeeMinutes": 47,
+            "coffeeMargin": -31,
+            "savedMinutes": 0
+          },
+          "suggestion": {
+            "kind": "direct",
+            "via": null,
+            "text": "Rejoignez directement la porte A01. Arrivée prévue 7 min avant l’embarquement, sans pause."
+          }
+        }
+      }
+    },
+    {
+      "filename": "03.webm",
+      "negative_control": "pass",
+      "clip": 3,
+      "pass": true,
+      "tests": [
+        {
+          "label": "Lecture depuis le fond vide jusqu’à la fin",
+          "pass": true
+        },
+        {
+          "label": "Zone libérée à la fin",
+          "pass": true
+        },
+        {
+          "label": "Large occupation sans accueil individuel",
+          "pass": true
+        },
+        {
+          "label": "Même porte A03, passage central évité",
+          "pass": true
+        },
+        {
+          "label": "36 min au lieu de 42 · 6 min gagnées",
+          "pass": true
+        }
+      ],
+      "report": {
+        "schema": "rihla.test.v1",
+        "frames": 80,
+        "duration_ms": 7900,
+        "peak_coverage": 0.4687,
+        "peak_center": 0.7629,
+        "events": [
+          {
+            "type": "corridor.busy",
+            "atMs": 2800,
+            "coverage": 0.4685,
+            "center": 0.7552
+          },
+          {
+            "type": "zone.clear",
+            "atMs": 7200,
+            "coverage": 0,
+            "center": 0
+          }
+        ],
+        "actions": [],
+        "context": {
+          "schema": "rihla.context.v1",
+          "mode": "simulation",
+          "kiosk": "B01",
+          "state": "guided",
+          "evidence": "corridor.busy",
+          "flight_source": "choix fictif",
+          "flight": "RX101",
+          "time_local": "15:00",
+          "corridor_penalty_min": 12,
+          "journey": {
+            "gate": "A03",
+            "terminal": "T1",
+            "arrival": "15:36",
+            "boarding": "16:45",
+            "duration_min": 36,
+            "reserve_min": 20,
+            "margin_min": 49,
+            "path": [
+              "B01",
+              "east",
+              "checkin",
+              "hallA",
+              "A03"
+            ]
+          },
+          "suggestion": "Prenez le couloir est. Vous gagnez 6 min par rapport au passage central encombré."
+        },
+        "result": {
+          "ok": true,
+          "flight": "RX101",
+          "city": "Séoul",
+          "gate": "A03",
+          "terminal": "T1",
+          "boarding": "16:45",
+          "now": "15:00",
+          "busy": true,
+          "via": null,
+          "pauseSkipped": false,
+          "minutes": 36,
+          "arrival": "15:36",
+          "etaToBoarding": 69,
+          "buffer": 20,
+          "margin": 49,
+          "path": [
+            "B01",
+            "east",
+            "checkin",
+            "hallA",
+            "A03"
+          ],
+          "steps": [
+            {
+              "id": "B01",
+              "label": "Accueil",
+              "minutes": 0,
+              "at": "15:00",
+              "arrivedAt": "15:00",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "east",
+              "label": "Couloir est",
+              "minutes": 7,
+              "at": "15:07",
+              "arrivedAt": "15:07",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "checkin",
+              "label": "Formalités",
+              "minutes": 7,
+              "at": "15:14",
+              "arrivedAt": "15:14",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "hallA",
+              "label": "Galerie A",
+              "minutes": 18,
+              "at": "15:32",
+              "arrivedAt": "15:32",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            },
+            {
+              "id": "A03",
+              "label": "Porte A03",
+              "minutes": 4,
+              "at": "15:36",
+              "arrivedAt": "15:36",
+              "pauseMinutes": 0,
+              "waitingMinutes": 0
+            }
+          ],
+          "comparison": {
+            "normalMinutes": 30,
+            "centralMinutes": 42,
+            "bypassMinutes": 36,
+            "coffeeMinutes": 48,
+            "coffeeMargin": 37,
+            "savedMinutes": 6
+          },
+          "suggestion": {
+            "kind": "detour",
+            "via": null,
+            "text": "Prenez le couloir est. Vous gagnez 6 min par rapport au passage central encombré."
+          }
+        }
+      }
+    }
+  ]
+}

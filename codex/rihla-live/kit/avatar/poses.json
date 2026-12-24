@@ -1,0 +1,202 @@
+[
+  {
+    "id": "01",
+    "label": "Regard caméra",
+    "path": "PNG/01_RIHLA_face.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "b0ad53d4346ed04c4aa67705438e63f7c1cf5157e14e4031f24c88cddc2d2675"
+  },
+  {
+    "id": "02",
+    "label": "Main sur le cœur",
+    "path": "PNG/02_RIHLA_bienvenue.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "8bfecba6ba69028606b935a70747a0a20c37c256127417b27de8df75a4423ac0"
+  },
+  {
+    "id": "03",
+    "label": "Signe de la main",
+    "path": "PNG/03_RIHLA_coucou.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "85b22791011952bdc37960d009ccfff3554532b3fee4115ba9563dcc9ab7b315"
+  },
+  {
+    "id": "04",
+    "label": "Grand sourire",
+    "path": "PNG/04_RIHLA_sourire.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "18aff611d2a00cec73566a96ddae9e72e47471c79d14ddcd11482d576143d5c9"
+  },
+  {
+    "id": "05",
+    "label": "Son « ou »",
+    "path": "PNG/05_RIHLA_son_ou.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "8828eea48f5b0fa5e67f6f83952edda01b6f6c8e2882769aacb11eaf41d85789"
+  },
+  {
+    "id": "06",
+    "label": "Son « a »",
+    "path": "PNG/06_RIHLA_son_a.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "cb37ab5d58808f326518ccdf9566f6869c4a710262bda2b3f6af4a0d879f150e"
+  },
+  {
+    "id": "07",
+    "label": "Clignement des yeux",
+    "path": "PNG/07_RIHLA_clignement.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "c36576cda558de00bce634b543849d5c6f11987c6babac5483a659fc73c0e4f1"
+  },
+  {
+    "id": "08",
+    "label": "Tête vers la gauche",
+    "path": "PNG/08_RIHLA_tete_gauche.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "aeb6e8ffe244d595e3d28382a8c77dd2e182d45b1f49885ab18e98e52a950fff"
+  },
+  {
+    "id": "09",
+    "label": "Tête vers la droite",
+    "path": "PNG/09_RIHLA_tete_droite.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "f51caa27939f1ba191d48506413e31bae95e5c007b4c39dd8adce012cc28b799"
+  },
+  {
+    "id": "10",
+    "label": "Hochement de tête",
+    "path": "PNG/10_RIHLA_oui.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "6ef19b6d63eaee7909a1f72d8edaf0bfe2ffd23a6fd680cbce3fd291ecf1c062"
+  },
+  {
+    "id": "11",
+    "label": "Écoute attentive",
+    "path": "PNG/11_RIHLA_ecoute.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "eba3c3f1a48316d4aeb1349d7401972765ea95594464a251de9407cf08891cf8"
+  },
+  {
+    "id": "12",
+    "label": "À votre gauche",
+    "path": "PNG/12_RIHLA_gauche.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "bb44cb30f3ba121b9215f48e7ad90971ae11e0ba6681a71e50889356c5bbd49f"
+  },
+  {
+    "id": "13",
+    "label": "À votre droite",
+    "path": "PNG/13_RIHLA_droite.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "e99ade7064461c44eeeb13c0bc35bd95e1b12e9e8808700efc76fd8be46ea4cc"
+  },
+  {
+    "id": "14",
+    "label": "Coucou avec le billet",
+    "path": "PNG/14_RIHLA_coucou_billet.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "7cc7a0c45fa782a93499c0c460c47b6ef581d781760a63ce73bb28b14a81a8ed"
+  },
+  {
+    "id": "15",
+    "label": "Lecture du billet",
+    "path": "PNG/15_RIHLA_lecture.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "c39be0033814dd5fde6f1865b5de5237b4558d496f5333fc115be0919ce88fec"
+  },
+  {
+    "id": "16",
+    "label": "Remise du billet",
+    "path": "PNG/16_RIHLA_remise.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "b3ede7c1b78a667b7ab3833b3e53372851da79dbca34f161a95f7110f95a2bd9"
+  },
+  {
+    "id": "17",
+    "label": "Position assise",
+    "path": "PNG/17_RIHLA_assise.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "41d5e1223c40034dd3e60ee3fe6fa7420c6ff115c978b45f85843bc4f3b2e94e"
+  },
+  {
+    "id": "18",
+    "label": "En train de se lever",
+    "path": "PNG/18_RIHLA_lever.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "4414218328343237747903906fcd14e5e9674274fc52f030219b333c7b7a7167"
+  },
+  {
+    "id": "19",
+    "label": "Position debout",
+    "path": "PNG/19_RIHLA_debout.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "1bff48d147c50076766c5db2403cf161480ae81f705de6926da8b7595f7132b0"
+  },
+  {
+    "id": "20",
+    "label": "Un pas en avant",
+    "path": "PNG/20_RIHLA_pas.png",
+    "dimensions": [
+      1122,
+      1402
+    ],
+    "sha256": "7c3d78b3142c3616c2184f695bfab63b56d47459cb2110cd9c9288d66ccc8122"
+  }
+]

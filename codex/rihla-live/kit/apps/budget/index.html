@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Rihla • Simulateur de consommation</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap top"><div class="brand"><svg aria-hidden="true" viewBox="0 0 40 40" width="36"><rect width="40" height="40" rx="11" fill="#0c4740"/><path d="M8 23h7a9 9 0 0 0 9-9v-3m-7 7 7-7 7 7" fill="none" stroke="#caff90" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="30" r="2" fill="white"/></svg> Rihla</div><span>Étude de consommation</span><a id="back" href="/">Retour à la borne</a><button id="save">Exporter les résultats</button></div></header>
+<main class="wrap">
+ <div class="lead"><div><p class="kicker">AÉROPORT &nbsp;/&nbsp; DIMENSIONNEMENT</p><h1>Combien coûte une borne&nbsp;?</h1></div><button class="reset" id="reset">Rétablir les hypothèses</button></div>
+ <p class="desc">Projection mensuelle en dirhams. Les puissances, le trafic et les tarifs sont modifiables. Aucun appel à un modèle n’est effectué.</p>
+ <div class="layout">
+ <aside>
+ <div class="pair"><h2>Votre parc</h2><span class="tag">Simulation</span></div>
+ <form id="assumptions" autocomplete="off">
+ <div id="base" class="fields"></div>
+ <details><summary>Écran, calcul et caméra</summary><div id="power" class="fields"></div></details>
+ <details><summary>Agents texte et tokens</summary><div id="agent" class="fields"></div></details>
+ <details><summary>Voix et autres frais</summary><div id="audio" class="fields"></div></details>
+ </form>
+ <p class="fine">Chaque borne reste sous tension 24 h par jour de service. La caméra est supposée active en permanence.</p>
+ </aside>
+ <section id="costs">
+ <div id="error" role="alert" hidden></div>
+ <div id="valid">
+ <div class="hero" aria-live="polite" aria-atomic="true">
+ <div><div class="upper">HYBRIDE À LA DEMANDE · PARC</div><p class="total" id="total"></p><p id="traffic"></p></div>
+ <div class="stats"><div>Par borne<strong id="per"></strong></div><div>Par session<strong id="unit"></strong></div></div>
+ </div>
+ <article><h2>Comparer les stratégies</h2><p class="fine">Coût mensuel du parc, avec le même volume vocal pour les deux options distantes.</p>
+ <div class="legend"><span>Électricité</span><span>Texte IA</span><span>Voix</span><span>Autres</span></div>
+ <div id="bars"></div>
+ <p class="impact" id="impact"></p>
+ <p class="fine"><b>Local</b> utilise les règles et le tactile. <b>Hybride</b> active le modèle pour une partie des sessions. <b>Systématique</b> appelle le modèle à chaque session et garde l’écran et le calcul à pleine puissance d’usage.</p>
+ </article>
+ <article><div class="pair"><h2>Postes de consommation</h2><span class="tag">Hybride</span></div>
+ <table><thead><tr><th>Poste</th><th>Quantité</th><th>MAD</th></tr></thead><tbody id="breakdown"></tbody></table>
+ <p class="fine" id="hint"></p></article>
+ </div></section>
+ </div>
+ <details class="method"><summary>Hypothèses, sources et limites</summary>
+ <p>Le temps actif correspond aux sessions multipliées par leur durée. Le temps restant utilise les puissances d’attente. La puissance de calcul inclut les logiciels locaux. La consommation des serveurs distants n’est pas estimée en kWh.</p>
+ <p>L’option hybride prend en compte les appels au modèle texte et facture séparément les minutes de voix. La part vocale est incluse dans les sessions IA. Le micro est coupé hors interaction. Le prix des appels ne tient compte ni d’un cache ni d’un supplément régional. Les minutes en attente côté fournisseur sont supposées nulles.</p>
+ <p>Repères au 23 décembre 2026. <a href="https://www.lg.com/uk/business/commercial-display/digital-signage/standard/55uh5n-e/">Fiche LG 55UH5N-E</a> pour les puissances de l’écran en mode typique et économique. <a href="https://developers.openai.com/api/docs/pricing/">Tarifs OpenAI</a> pour GPT-6.1 Terra standard à contexte court et GPT-Live 1.2 audio actif. Vérifier prix, disponibilité et conditions avant engagement.</p>
+ <p>Les puissances de l’ordinateur et des accessoires, la conversion de 10 MAD/USD et 1,50 MAD/kWh sont des hypothèses de calcul. Le chiffre n’inclut pas le matériel, la maintenance, les taxes, les télécommunications ou une infrastructure centrale hors frais ajoutés.</p>
+ </details>
+</main>
+<script src="model.js"></script>
+<script src="app.js"></script>
+</body></html>

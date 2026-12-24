@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rihla · Départs</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/avatar.css">
+  <script defer src="/avatar.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <div class="brand"><svg aria-hidden="true" viewBox="0 0 40 40">
+        <rect width="40" height="40" rx="12" fill="#0c4740"/>
+        <path d="M8 23h7a9 9 0 0 0 9-9v-3m-7 7 7-7 7 7" fill="none" stroke="#caff90" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="11" cy="30" r="2" fill="white"/>
+      </svg>Rihla</div>
+      <span class="badge">Simulation</span>
+      <a href="/budget/">Budget <span aria-hidden="true">↗</span></a>
+      <a href="/avatar/">Studio des poses <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main>
+    <div class="heading">
+      <div>
+        <p class="eyebrow">Casablanca · Départs</p>
+        <h1>Du hall à la porte</h1>
+      </div>
+      <p class="clock">Borne B01 <span aria-hidden="true">·</span> 15 h 00</p>
+    </div>
+    <div class="layout">
+      <aside id="host" aria-label="Hôtesse virtuelle" data-state="idle">
+        <div class="portrait">
+          <img id="host-photo" src="/avatar/PNG/01_RIHLA_face.png" alt="Rihla, votre hôtesse virtuelle" fetchpriority="high">
+          <video id="host-video" playsinline hidden></video>
+          <span class="mode" id="host-mode">Aperçu photo</span>
+          <div class="signature">Rihla <span lang="ar" dir="rtl">رحلة</span></div>
+        </div>
+        <div class="speech">
+          <p id="host-caption">Bonjour, je suis Rihla. Choisissez votre vol pour afficher le trajet jusqu’à votre porte.</p>
+          <button id="host-play" type="button" hidden>Simuler une présence</button>
+        </div>
+      </aside>
+      <div class="panels">
+      <section class="selection" aria-labelledby="choose">
+        <h2 id="choose">Choisissez votre vol</h2>
+        <div class="flights">
+          <button type="button" data-flight="RX101" aria-pressed="false"><b>Séoul</b><span>RX101</span></button>
+          <button type="button" data-flight="RX102" aria-pressed="false"><b>Paris</b><span>RX102</span></button>
+          <button type="button" data-flight="RX103" aria-pressed="false"><b>Dakar</b><span>RX103</span></button>
+        </div>
+        <label class="switch">
+          <input id="busy" type="checkbox" role="switch">
+          <span>Simuler une affluence au centre<small>+12 min sur ce passage</small></span>
+        </label>
+        <button id="end" type="button" disabled>Terminer</button>
+      </section>
+
+      <section class="route" aria-labelledby="route-title">
+        <div class="route-heading">
+          <h2 id="route-title">Plan du terminal</h2>
+          <strong id="gate" hidden></strong>
+        </div>
+        <svg id="map" viewBox="0 0 590 330" aria-hidden="true"></svg>
+        <div id="summary" role="status" aria-live="polite" aria-atomic="true">
+          <p id="message">Sélectionnez un vol pour afficher votre trajet depuis la borne B01.</p>
+          <div id="details" hidden>
+            <p id="path"></p>
+            <dl>
+              <div><dt>Trajet</dt><dd id="duration"></dd></div>
+              <div><dt>Arrivée</dt><dd id="arrival"></dd></div>
+              <div><dt>Embarquement</dt><dd id="boarding"></dd></div>
+              <div><dt>Marge nette</dt><dd id="margin"></dd></div>
+            </dl>
+            <p id="advice"></p>
+          </div>
+        </div>
+        <button type="button" id="coffee" hidden></button>
+      </section>
+    </div>
+    </div>
+    <footer>
+      <span>Plan, vols et horaires fictifs · Essai tactile uniquement</span>
+      <span>La marge nette inclut une réserve de 20 min avant l’embarquement.</span>
+    </footer>
+  </main>
+</body>
+</html>

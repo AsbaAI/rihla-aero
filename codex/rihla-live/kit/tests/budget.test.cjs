@@ -1,0 +1,14 @@
+'use strict';
+const {project,defaults:d}=require('../apps/budget/model.js'), assert=require('node:assert/strict');
+const eq=(v,n)=>assert.ok(Math.abs(v-n)<1e-7,v+' ≠ '+n);
+const r=project(d);
+eq(r.active,112.5);eq(r.idle,607.5);eq(r.local.kwh,71.64);eq(r.hybrid.calls,2700);
+eq(r.hybrid.mins,450);eq(r.hybrid.text,43.2);eq(r.hybrid.voice,225);eq(r.local.sum,107.46);eq(r.hybrid.sum,375.66);
+eq(r.full.sum,808.2);eq(r.saving,432.54);eq(r.full.kwh,100.8);eq(r.hybrid.unit,375.66/9000);
+const fleet=project({...d,kiosks:10,fixed:100});eq(fleet.hybrid.sum,3856.6);eq(fleet.hybrid.perKiosk,385.66);
+const zero=project({...d,visits:0});eq(zero.hybrid.text,0);eq(zero.hybrid.voice,0);eq(zero.hybrid.kwh,66.24);assert.equal(zero.hybrid.unit,null);
+eq(project({...d,visits:1920}).hybrid.kwh,100.8);
+eq(project({...d,voice:0,share:0}).hybrid.sum,r.local.sum);
+assert.equal(project({...d,visits:0,powerRate:0}).ratio,null);
+for(const k of [{visits:1921},{kiosks:0},{share:5,voice:10},{voiceSec:50},{powerRate:-1},{pin:NaN},{days:2.5}])assert.throws(()=>project({...d,...k}));
+console.log("Budget validé · profils, parc, bornes inactives, invalides, saturation et coût unitaire.");

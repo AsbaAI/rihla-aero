@@ -1,0 +1,82 @@
+[
+  {
+    "version": 1,
+    "mode": "simulation",
+    "event_id": "evt.1",
+    "source_id": "cam.b01",
+    "role": "kiosk",
+    "zone_id": "zone.b01",
+    "seq": 1,
+    "observed_at": "2030-06-17T14:59:50Z",
+    "expires_at": "2030-06-17T15:00:00Z",
+    "type": "presence.stable",
+    "session_id": null,
+    "data": {}
+  },
+  {
+    "version": 1,
+    "mode": "simulation",
+    "event_id": "evt.2",
+    "source_id": "cam.b01",
+    "role": "kiosk",
+    "zone_id": "zone.b01",
+    "seq": 2,
+    "observed_at": "2030-06-17T14:59:51Z",
+    "expires_at": "2030-06-17T15:00:01Z",
+    "type": "ticket.read",
+    "session_id": "s.02",
+    "data": {
+      "code": "RX102",
+      "frame_ids": [
+        35,
+        36
+      ]
+    }
+  },
+  {
+    "version": 1,
+    "mode": "simulation",
+    "event_id": "evt.3",
+    "source_id": "cam.b01",
+    "role": "kiosk",
+    "zone_id": "zone.b01",
+    "seq": 3,
+    "observed_at": "2030-06-17T14:59:52Z",
+    "expires_at": "2030-06-17T15:00:02Z",
+    "type": "zone.clear",
+    "session_id": "s.02",
+    "data": {}
+  },
+  {
+    "version": 1,
+    "mode": "simulation",
+    "event_id": "evt.4",
+    "source_id": "cam.central",
+    "role": "corridor",
+    "zone_id": "zone.central",
+    "seq": 1,
+    "observed_at": "2030-06-17T14:59:53Z",
+    "expires_at": "2030-06-17T15:00:03Z",
+    "type": "corridor.busy",
+    "session_id": null,
+    "data": {
+      "coverage": 0.36
+    }
+  },
+  {
+    "version": 1,
+    "mode": "simulation",
+    "event_id": "evt.5",
+    "source_id": "cam.central",
+    "role": "corridor",
+    "zone_id": "zone.central",
+    "seq": 2,
+    "observed_at": "2030-06-17T14:59:54Z",
+    "expires_at": "2030-06-17T15:00:04Z",
+    "type": "zone.clear",
+    "session_id": null,
+    "data": {
+      "coverage": 0.0
+    }
+  }
+]

@@ -1,0 +1,120 @@
+{
+  "moteur": "Qt WebEngine sous Linux, formats de fenêtre simulés",
+  "essais": [
+    {
+      "viewport": [
+        1440,
+        1000
+      ],
+      "observations": [
+        {
+          "clip": 1,
+          "passed": true,
+          "frames": 80,
+          "events_ms": [
+            [
+              3609,
+              "presence.stable"
+            ],
+            [
+              6909,
+              "zone.clear"
+            ]
+          ]
+        },
+        {
+          "clip": 2,
+          "passed": true,
+          "frames": 80,
+          "events_ms": [
+            [
+              3702,
+              "presence.stable"
+            ],
+            [
+              3807,
+              "ticket.read"
+            ],
+            [
+              7108,
+              "zone.clear"
+            ]
+          ]
+        },
+        {
+          "clip": 3,
+          "passed": true,
+          "frames": 79,
+          "events_ms": [
+            [
+              3003,
+              "corridor.busy"
+            ],
+            [
+              7313,
+              "zone.clear"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "observations": [
+        {
+          "clip": 1,
+          "passed": true,
+          "frames": 79,
+          "events_ms": [
+            [
+              3616,
+              "presence.stable"
+            ],
+            [
+              6915,
+              "zone.clear"
+            ]
+          ]
+        },
+        {
+          "clip": 2,
+          "passed": true,
+          "frames": 80,
+          "events_ms": [
+            [
+              3604,
+              "presence.stable"
+            ],
+            [
+              3703,
+              "ticket.read"
+            ],
+            [
+              7104,
+              "zone.clear"
+            ]
+          ]
+        },
+        {
+          "clip": 3,
+          "passed": true,
+          "frames": 80,
+          "events_ms": [
+            [
+              2815,
+              "corridor.busy"
+            ],
+            [
+              7414,
+              "zone.clear"
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "import_renomme": "Lecture RX102, rejet et changement de porte vérifiés sur deux largeurs de fenêtre."
+}

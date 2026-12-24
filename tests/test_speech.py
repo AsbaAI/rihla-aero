@@ -23,6 +23,27 @@ class SpeechTests(unittest.TestCase):
                 self.assertEqual(speech.recognize(np.full(16000, value, "<i2").tobytes(), "fr"), "")
             model.assert_not_called()
 
+    def test_noise_annotations_and_decoder_loops(self):
+        for text in ["(musique) (musique)", "[bruit de foule]", "(étalier) (étalier) (étal",
+                     "bla " * 20, "abc" * 40]:
+            self.assertEqual(speech._clean(text), "")
+        self.assertEqual(speech._clean("Non, pas les toilettes"), "Non, pas les toilettes")
+
+    @patch.dict(os.environ, RIHLA_WHISPER_MODEL="/demo.bin")
+    @patch.object(speech, "available", return_value=True)
+    @patch.object(speech, "_model")
+    def test_no_vocabulary_carryover(self, model, _):
+        run = model.return_value.transcribe
+        run.return_value = []
+        for lang in ("fr", "es", "ma"):
+            speech.recognize(np.array([0, 4000], "<i2").tobytes() * 12000, lang)
+            prompt = run.call_args.kwargs["initial_prompt"]
+            if lang == "fr":
+                self.assertIn("Toilettes", prompt)
+                self.assertNotIn("oui", prompt.lower())
+            else:
+                self.assertEqual(prompt, "")
+
     @patch.dict(os.environ, RIHLA_WHISPER_MODEL="/demo.bin")
     @patch.object(speech, "available", return_value=True)
     @patch.object(speech, "_model")
@@ -32,7 +53,7 @@ class SpeechTests(unittest.TestCase):
             SimpleNamespace(text=" Non ", probability=0.90),
             SimpleNamespace(text="texte incertain", probability=0.19),
         ]
-        for seconds in (0.4, 4, 14):
+        for seconds in (0.4, 4, 10):
             raw = np.array([0, 4000], "<i2").tobytes() * int(8000 * seconds)
             self.assertEqual(speech.recognize(raw, "ma"), "Non")
             samples = run.call_args.args[0]

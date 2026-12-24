@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from importlib.util import find_spec
 from math import ceil
 import os
+import re
 from pathlib import Path
 from threading import Lock
 
@@ -69,6 +70,16 @@ def recognize(raw, lang, *, partial=False):
             _final.release()
 
 
+def _clean(text):
+    """Écarter les boucles du décodeur et les annotations de fond sonore."""
+    if not text or len(text) > 500 or re.search(r"(.{2,22}?)\1{5,}", text, re.IGNORECASE):
+        return ""
+    # Whisper peut produire « (musique) » en boucle dans un hall vide.
+    if not re.search(r"\w", re.sub(r"\([^)]*(?:\)|$)|\[[^\]]*(?:\]|$)", " ", text)):
+        return ""
+    return text
+
+
 def _decode(raw, lang):
     samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
     # Pas de requête inventée lors d'une plage de silence.
@@ -82,19 +93,23 @@ def _decode(raw, lang):
         # Un contexte audio de 256 unités (20 ms chacune) suffit pour une
         # question de quatre secondes. Prévoir une marge pour les autres.
         seconds = len(samples) / 16_000
-        brief = seconds < 1.6
+        short_fr = lang == "fr" and 1.2 <= seconds < 1.8
+        brief = short_fr or seconds < 1.6
         if brief:
             # Un seul mot, tel que « non », a besoin de marge pour Tiny.
-            samples = np.pad(samples, (0, int(1.8 * 16_000) - len(samples)))
+            samples = np.pad(samples, (0, int((2.1 if short_fr else 1.8) * 16_000) - len(samples)))
         # Arrondir par blocs de 32 unités, puis ajouter un bloc de silence.
         # Conserver plus de contexte pour les consonnes en fin de phrase.
         # Sous 3,6 s, 192 unités suffisent avec une marge d’au moins 320 ms.
         minimum = 192 if seconds <= 3.6 else 256
         context = max(minimum, (ceil(seconds / (32 * 0.020)) + 1) * 32)
         options = dict(
-            audio_ctx=512 if brief else context,
+            # Vocabulaire de lieux uniquement. Ne jamais suggérer une décision.
+            initial_prompt=("Toilettes, salle de prière, bagages, pharmacie, gare, café, vol, porte, "
+                            "billet, escaliers.") if short_fr else "",
+            audio_ctx=256 if short_fr else 512 if brief else context,
             no_timestamps=brief,
-            max_tokens=16 if brief else 0,
+            max_tokens=17 if brief else 0,
             # Pas de séries de réessais à température croissante sur du bruit.
             temperature_inc=0.0,
         )
@@ -103,7 +118,7 @@ def _decode(raw, lang):
             **options,
         )
         text = " ".join(part.text.strip() for part in parts if part.probability >= 0.35)
-        return text if len(text) <= 500 else ""
+        return _clean(text)
     except HTTPException:
         raise
     except Exception:

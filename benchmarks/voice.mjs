@@ -6,11 +6,12 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
 const file = "apps/terminal/microphone.js";
-const before = process.argv[2] || "946bb3e";
+const before = process.argv[2] || "586885a";
 const sources = [execFileSync("git", ["show", before + ":" + file], { encoding: "utf8" }), readFileSync(file, "utf8")];
 
 for (const [i, source] of sources.entries()) {
   const code = source.replace('"./network.js"', JSON.stringify(pathToFileURL(resolve("apps/terminal/network.js")).href))
+    .replace('"./direct.js"', JSON.stringify(pathToFileURL(resolve("apps/terminal/direct.js")).href))
     .replace(/^function utterance/m, "export function utterance");
   const { utterance } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
   for (const [name, background, confirmation, lengths, level] of [
@@ -18,6 +19,7 @@ for (const [i, source] of sources.entries()) {
     ["oui", .002, true, [260], .04],
     ["hésitation", .002, false, [360, 240, 720], .04],
     ["fond constant", .012, false, [800], .046],
+    ["ventilation forte", .032, false, [800], .095],
     ["voix faible", .004, false, [800], .014],
   ]) {
     let t = 0, onset, offset;

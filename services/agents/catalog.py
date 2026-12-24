@@ -4,6 +4,9 @@ POIS = {"coffee": "poi.cafe", "toilet": "poi.wc", "prayer": "poi.prayer",
         "rail": "poi.train", "information": "poi.help"}
 
 COPY = {
+    "rephrase": ("D’accord. Où souhaitez-vous aller ?", "Sure. Where would you like to go?",
+                 "حسنًا، أين ترغب في الذهاب؟", "De acuerdo. ¿Adónde quieres ir?",
+                 "واخا، فين بغيتي تمشي؟"),
     "zone_one": ("Voici le chemin vers les formalités en zone 1.",
                  "Here is the route to the check-in area in Zone 1.",
                  "إليك الطريق إلى منطقة التسجيل رقم 1.",

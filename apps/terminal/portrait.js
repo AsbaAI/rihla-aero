@@ -1,5 +1,12 @@
 // Poses originales de RIHLA Live. La voix, le capteur et la session restent
 // ceux de la borne. Le portrait n’est affiché que dans la scène d’accueil.
+// Départs de syllabes et respirations du fichier original greet-fr.mp3.
+// Ne pas appliquer cette chronologie à une autre voix ou à une traduction.
+const bonjour = [
+  [0, ""], [.09, "05"], [.27, "04"], [.36, "05"], [.54, ""],
+  [.90, "05"], [1.04, "04"], [1.15, ""], [1.27, "04"], [1.45, "05"],
+  [1.57, "06"], [1.74, "04"], [1.94, ""],
+];
 export function welcomePortrait(stage) {
   const holder = stage.querySelector(".portrait");
   const main = holder.querySelector("img");
@@ -15,11 +22,12 @@ export function welcomePortrait(stage) {
     if (!main.complete || !main.naturalWidth || !next?.complete) return;
     if (!next.naturalWidth) return display("01");
     stage.dataset.portrait = "ready";
+    holder.dataset.pose = number;
     if (current === number) return;
-    photos.get(current).classList.remove("front");
+    holder.querySelector(".previous")?.classList.remove("previous");
+    photos.get(current).classList.replace("front", "previous");
     next.classList.add("front");
     current = number;
-    holder.dataset.pose = number;
   }
   function prepare() {
     if (!main.naturalWidth) {
@@ -69,7 +77,9 @@ export function welcomePortrait(stage) {
       if (frames.length && active()) gesture = setTimeout(() => move(...frames), delay);
     };
     if (stage.classList.contains("speaking") && voice && active()) {
-      if (pose === "wave") return move(["03", 620], ["01"]);
+      // Le visage du salut est décalé. Revenir à la pose de face dans
+      // la pause après « bonjour », sans superposer deux bouches.
+      if (pose === "wave") return move(["03", 555], ["01"]);
       if (pose === "heart") return move(["02", 420], ["01"]);
       return move(["01"]);
     }
@@ -100,26 +110,36 @@ export function welcomePortrait(stage) {
     cues = articulation(voice.text);
     cursor = 0;
     elapsed = performance.now();
-    // Le lecteur suit la vitesse réelle et les pauses de l'accueil enregistré.
+    let envelope = 0;
+    function lips(shape) {
+      if (shape && shape !== "01" && current === "01") {
+        if (holder.dataset.mouth !== shape) holder.dataset.mouth = shape;
+      } else if (holder.dataset.mouth) delete holder.dataset.mouth;
+    }
     interval = setInterval(() => {
-      if (!active()) return;
+      if (!active()) return lips();
+      // WebRTC transmet du son avant que la phrase complète soit connue.
+      // Utiliser la sortie distante, jamais le micro. Respecter les silences.
+      if (voice.level) {
+        const rms = voice.level();
+        envelope = Math.max(rms, envelope * .55);
+        if (envelope < .012) return lips();
+        return lips(envelope > .135 ? "06" : envelope > .064 ? "05" : "04");
+      }
       const audio = voice.media;
       let phase = (performance.now() - elapsed) * voice.rate;
-      if (audio && Number.isFinite(audio.duration)) {
+      if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
+        if (audio.paused || audio.ended) return lips();
         const seconds = audio.currentTime;
-        if (voice.greeting && ((seconds >= .57 && seconds <= .88) || seconds >= audio.duration - .25)) {
-          delete holder.dataset.mouth;
-          return;
-        }
-        phase = seconds / audio.duration * cues.length * 148;
+        if (voice.greeting && voice.language === "fr")
+          return lips(bonjour.findLast(([at]) => seconds >= at)?.[1]);
+        phase = seconds / audio.duration * cues.reduce((n, cue) => n + cue.duration, 0);
         cursor = 0;
       }
       let index = cursor;
       while (index < cues.length && phase >= cues[index].duration) phase -= cues[index++].duration;
-      const shape = cues[index]?.shape;
-      if (!shape || shape === "01" || phase > 106) delete holder.dataset.mouth;
-      else holder.dataset.mouth = shape;
-    }, 36);
+      lips(cues[index]?.shape);
+    }, 40);
   }
   function boundary(index) {
     const next = cues?.findIndex(c => c.index >= index);

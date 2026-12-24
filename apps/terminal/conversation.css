@@ -113,6 +113,20 @@ body:has(#standby:not([hidden])) .quick { grid-template-columns: repeat(3,minmax
   animation: remaining 3s linear forwards;
 }
 [dir="rtl"] #voiceClock::before { transform-origin: right; }
+@media (prefers-reduced-motion: no-preference) {
+  #mic[data-timed] { position: relative; }
+  #checkRequest[hidden] ~ #mic[data-timed]::after {
+    content: "";
+    position: absolute;
+    inset: auto 1.15rem .24rem;
+    height: .18rem;
+    border-radius: 1rem;
+    background: #ffe1a3;
+    transform-origin: left;
+    animation: remaining 10s linear forwards;
+  }
+  [dir="rtl"] #mic[data-timed]::after { transform-origin: right; }
+}
 @keyframes remaining { to {transform:scaleX(0);} }
 .dialogue:has(#checkRequest:not([hidden])) .welcome,
 .dialogue:has(#voiceChoices:not([hidden])) .welcome { display: none; }

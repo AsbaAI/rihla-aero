@@ -11,7 +11,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from services import main, web_demo
-from services.agents import live, router
+from services.agents import dialogue, live, router
 from services.core.app import DEMO
 from services.terminal import api, speech
 from services.terminal.runtime import Lab
@@ -75,7 +75,39 @@ class FirstExchange(unittest.TestCase):
                 config = json.loads(post.call_args.kwargs["files"]["session"][1])
                 self.assertFalse(config["audio"]["input"]["turn_detection"]["create_response"])
                 self.assertEqual(config["audio"]["output"]["voice"], "coral")
+                self.assertEqual(config["audio"]["input"]["transcription"]["model"], "gpt-4o-transcribe")
+                self.assertEqual(config["audio"]["input"]["noise_reduction"]["type"], "near_field")
             self.assertEqual(self.ask("mon toilette", True)["intent"], "toilet")
+
+    def test_key_check_is_private_and_errors_are_sanitized(self):
+        self.session()
+        self.assertNotIn("voice_check", self.client.get("/v2/status").json())
+        self.enterContext(patch.object(main.app.state, "protected", True))
+        self.enterContext(patch.object(dialogue, "_check", "pending"))
+        self.assertEqual(self.client.get("/v2/status").json()["voice_check"], "missing")
+        os.environ["OPENAI_API_KEY"] = "test-value-must-not-leak"
+        offer = b"v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
+        for code, status in [(200, "model_visible"), (401, "VOICE_KEY"), (403, "VOICE_ACCESS"),
+                             (429, "VOICE_QUOTA"), (502, "VOICE_NETWORK")]:
+            reply = httpx.Response(code, text=os.environ["OPENAI_API_KEY"])
+            with patch.object(httpx.AsyncClient, "get", return_value=reply) as check:
+                self.assertEqual(self.client.portal.call(dialogue.check_key), status)
+                self.assertEqual(check.call_args.args[0], "https://api.openai.com/v1/models/gpt-realtime")
+            self.assertEqual(self.client.get("/v2/status").json()["voice_check"], status)
+            if code != 200:
+                with patch.object(httpx.AsyncClient, "post", return_value=reply):
+                    result = self.client.post("/v2/realtime", headers={"X-Session-ID": self.sid,
+                        "Content-Type": "application/sdp"}, content=offer)
+                    self.assertEqual((result.status_code, result.json()), (503, {"detail": status}))
+
+    def test_maximum_voice_payload(self):
+        self.session()
+        with patch.object(speech, "available", return_value=True), patch.object(speech, "recognize", return_value=""):
+            def upload(size):
+                return self.client.post("/v2/transcribe", content=b"x" * size,
+                    headers={"X-Session-ID": self.sid, "Content-Type": "application/octet-stream"})
+            self.assertEqual(upload(320000).status_code, 200)
+            self.assertEqual(upload(320002).status_code, 413)
 
     def test_early_connection_and_restricted_exchange(self):
         self.private()

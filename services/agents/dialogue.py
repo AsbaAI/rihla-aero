@@ -2,6 +2,7 @@
 import asyncio
 from functools import lru_cache
 import json
+import logging
 import os
 import re
 
@@ -97,7 +98,42 @@ async def close():
         client.cache_clear()
 
 
+_check = "pending"
+LOGGER = logging.getLogger("uvicorn.error")
+
+
+def voice_check():
+    if not os.getenv("OPENAI_API_KEY", "").strip():
+        return "missing"
+    return _check if enabled() else "disabled"
+
+
+def failure_code(status):
+    return {400: "VOICE_CONFIG", 401: "VOICE_KEY", 403: "VOICE_ACCESS",
+            404: "VOICE_ACCESS", 429: "VOICE_QUOTA"}.get(status, "VOICE_NETWORK")
+
+
+async def check_key():
+    """Lecture authentifiée sans audio ni génération. La session WebRTC reste le test décisif."""
+    global _check
+    if not enabled():
+        return voice_check()
+    model = "gpt-realtime" if os.getenv("RIHLA_REALTIME", "1") == "1" else MODEL
+    try:
+        response = await client().get(
+            "https://api.openai.com/v1/models/" + model, timeout=3,
+            headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"].strip()})
+        _check = "model_visible" if response.is_success else failure_code(response.status_code)
+    except (httpx.HTTPError, UnicodeError, ValueError):
+        _check = "VOICE_NETWORK"
+    LOGGER.info("RIHLA OpenAI model=%s verification=%s", model, _check)
+    return _check
+
+
 async def warm():
+    if await check_key() == "VOICE_NETWORK":
+        await asyncio.sleep(10)
+        await check_key()
     while True:
         try:
             await client().head(URL, timeout=2)

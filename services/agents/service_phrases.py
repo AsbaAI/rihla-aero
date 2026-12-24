@@ -12,7 +12,7 @@ def _words(pattern: str) -> re.Pattern:
 # Les synonymes restent attachés à un seul service connu. Le routeur conserve
 # ainsi l'ordre des demandes multiples et applique les réglages de la borne.
 _TOILET = (
-    r"petit coin|pipi|lavabos?|vespasiennes?|water closets?|les cabinets|petits coins|"
+    r"petit coin|toiletes?|etoilettes?|ouaters?|ve ce|pipi|lavabos?|vespasiennes?|water closets?|les cabinets|petits coins|"
     r"(?:me |se |nous )?laver les mains|double (?:ve|v) (?:ce|c)|"
     r"me repoudrer|faire pipi|freshen up|loo|wash (?:my|our) hands|lavarme las manos|"
     r"بيت الماء|بيت الما|بيت الراحة|دار الراحة|الطواليطات|طواليطات|الطواليت|طواليت"
@@ -122,6 +122,10 @@ def airport_phrases(norm: str) -> str:
         return "porte " + gate[1] + " sans marches"
     for expression, replacement in _ALIASES:
         norm = expression.sub(replacement, norm)
+    # Un lieu explicite après « en fauteuil » demande un trajet accessible.
+    # Toute demande d'assistance conserve la priorité dans le routeur.
+    if re.search(r"\b(?:toilettes?|wc|pharmacie|priere|cafe|gare)\b", norm):
+        norm = re.sub(r"\b(?:je suis |je me deplace )?en fauteuil(?: roulant)?\b", "sans marches", norm)
     # Un distributeur de billets ne désigne pas un vol. Une consigne à
     # bagages ne signale pas une perte de valise.
     for expression, _ in _UNMAPPED:

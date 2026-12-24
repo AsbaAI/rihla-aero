@@ -1,7 +1,7 @@
 // Une question n'engage aucun trajet avant validation. Les mots du passager
 // ne sont jamais lus à voix haute : le libellé vient du catalogue de la borne.
 import { realtime } from "./realtime.js";
-import { microphone } from "./microphone.js";
+import { LISTEN_MS, microphone } from "./microphone.js";
 import { label } from "./labels.js";
 
 const names = {
@@ -18,6 +18,7 @@ export function shortRequest(answer, state) {
   const { intent, poi, lang, flight_code: code } = answer;
   const t = (key) => label(key, lang);
   if (answer.assist || ["welcome", "guardrails"].includes(answer.agent) || answer.choices?.length) return "";
+  if (intent === "prayer") return t("voicePrayer");
   if (answer.service_label) return answer.service_label;
   if (intent === "identified" && code) return t("voiceFlight") + " " + code;
   if (intent === "status" && code) return t("voiceStatusFlight") + " " + code;
@@ -29,6 +30,8 @@ export function shortRequest(answer, state) {
 export function spokenDecision(text) {
   const words = text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  if (/^(?:euh |ah |ben |bah )?(?:non|non non|non merci|non c est pas (?:ca|cela)|oui enfin non|oui en fait non|attends?|attendez|pas vraiment|pas du tout|pas exactement|ce n est pas (?:ca|cela)|je me suis trompe[e]?|recommence[rz]?|autre chose|je veux reformuler|nope|not quite|no es eso|ماشي هكا|لا لا)$/u.test(words)) return "no";
+  if (/^(?:euh |ah |ben |bah )?(?:ouais|oui merci merci|oui c est exactement ca|oui c est bien cela|oui allez y|oui vas y|oui je confirme|c est bon|absolument|tout juste|yes exactly|yep|si correcto|ايوا)$/u.test(words)) return "yes";
   if (/^(?:oui(?: oui)?(?: c est (?:bien|bon|(?:bien )?(?:ca|cela))| parfait| merci| tout a fait| s il vous plait)?|c est (?:bien )?ca|exact(?:ement)?|d accord|ok(?:ay)?|bien sur|tout a fait|confirme[r]?|vas y|allez y|yes(?: please| that s right)?|that s right|correct|confirm|si(?: por favor)?|claro|vale|واخا|اه|ايه|نعم|اجل|صحيح|ايوه|طبعا|تمام)$/u.test(words)) return "yes";
   if (/^(?:non(?: non)?(?: merci| pas ca| c est pas ca| ce n est pas ca| pas du tout)?|pas (?:du tout|ca)|annule[r]?|no(?: thanks| gracias)?|cancel|لا(?: شكرا)?|ماشي هادشي|ماشي هدا|الغاء)$/u.test(words)) return "no";
   if (/^(?:stop|arrete[rz]?|terminer|fin de (?:la )?conversation|stop listening|parar|توقف|حبس)$/u.test(words)) return "stop";
@@ -36,17 +39,70 @@ export function spokenDecision(text) {
 }
 
 const $ = (id) => document.getElementById(id);
+// La préécoute ne valide que des destinations simples du catalogue.
+// Aucun choix, vol ambigu, consentement, acquittement ni action sur un fragment.
+export function completeRequest(text, answer) {
+  const phrase = text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  if (!phrase || phrase.length > 105 || answer.assist || answer.choices?.length ||
+      answer.departure_options?.length || answer.accessible || answer.service_label ||
+      /(?:^| )(?:pas|non|sauf|sans|no|not|without|ni|mais|et|ou bien|puis|ensuite|avant|apres|and|or|then|but|pero|sin|لا|ماشي|ثم|او)(?: |$)/u.test(phrase)) return false;
+  const ends = {
+    toilet: /(?:^| )(?:toilettes?|toiletes?|etoilettes?|sanitaires|w ?c|petit coin|toilets?|rest ?rooms?|bathrooms?|aseos?|banos?|الطواليط|تواليت|الحمام|المراحيض|دورات المياه)$/u,
+    prayer: /(?:^| )(?:priere|prier|mosquee|prayer room|oracion|المصلي|الصلاة|نصلي)$/u,
+    pharmacy: /(?:^| )(?:pharmacie|pharmacy|farmacia|الصيدلية)$/u,
+    coffee: /(?:^| )(?:cafe|coffee|cafeteria|قهوة|القهوة)$/u,
+    rail: /(?:^| )(?:gare|train|railway station|estacion de tren|القطار)$/u,
+    identified: /(?:^| )[a-z]{2} ?[0-9]{2,4}$/,
+    gate_only: /(?:^| )(?:porte|gate|puerta|بوابة) [a-z] ?[0-9]{2}$/,
+  };
+  const end = phrase.replace(/ (?:svp|s il (?:vous|te) plait|merci|please|por favor|عفاك)$/u, "");
+  return Object.hasOwn(ends, answer.intent) && ends[answer.intent].test(end) &&
+    !!(answer.poi || answer.flight_code);
+}
+
+function isNoise(text) {
+  const clean = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return !clean || /^(?:bruits?(?: ambiants?)?|brouhaha|musique|applaudissements|silence|inaudible|music|noise|background noise|murmures?|sous titres?)$/u.test(clean) ||
+    clean.split(" ").every(word => /^(?:euh+|hum+|hmm+|heu+|uh+|mhm|bruits?|ambiants?|noise|music|musique|background|applaudissements|silence)$/u.test(word)) ||
+    /^(?:merci d['’]avoir (?:regardé|visionné) (?:cette|la) vidéo|thanks for watching|sous-titres (?:réalisés|par)|amara\.org)/iu.test(text);
+}
+
 const WAIT = 3000;
 // Laisser passer le dernier paquet AudioWorklet avant de conclure au silence.
 const DRAIN = 120;
 
 export function createConversation({
   session, lang, locale, slow, ready, speaking, say, silence, capture, preview, execute,
-  interrupt, onEnd, interact, continuous, handsFree, windowState, initialDevice, voiceUI,
+  interrupt, onRequest, onEnd, interact, continuous, handsFree, windowState, initialDevice, voiceUI, allowRealtime = !handsFree,
 }) {
   const t = (key) => label(key, lang());
   let input, clock, pending, stopped = false, phase = "idle";
-  let attempt = 0, checking = false, response, awaiting = false;
+  let checking = false, response, awaiting = false, correcting = false;
+  let limit, partialTimer, candidate, partialVersion = 0, turnID = 0;
+  function invalidate() {
+    partialVersion++;
+    clearTimeout(partialTimer);
+    candidate?.abort();
+    candidate = null;
+  }
+  function clearTurn() {
+    turnID++;
+    invalidate();
+    clearTimeout(limit);
+    limit = null;
+    delete $("mic").dataset.timed;
+  }
+  function armLimit() {
+    if (limit || stopped) return;
+    const id = turnID;
+    $("mic").dataset.timed = "true";
+    limit = setTimeout(() => {
+      if (stopped || id !== turnID) return;
+      if (phase === "listening") return fail("noSpeech");
+      input.finish();
+    }, LISTEN_MS);
+  }
   const cancel = new AbortController();
   const card = $("checkRequest");
   function status(text, warning = false) {
@@ -66,6 +122,7 @@ export function createConversation({
     $("intentTitle").textContent = "";
   }
   function pause() {
+    clearTurn();
     input?.pause();
     capture(false);
     disarm();
@@ -73,6 +130,7 @@ export function createConversation({
   function stop(reason) {
     if (stopped) return;
     stopped = true;
+    clearTurn();
     cancel.abort();
     response?.abort();
     input?.abort();
@@ -96,17 +154,13 @@ export function createConversation({
   function fail(key) {
     if (stopped) return;
     if (pending && (key === "noSpeech" || key === "voiceBusy")) return correct();
-    if ((key === "noSpeech" && continuous) || (key === "voiceBusy" && continuous && attempt++ < 2)) {
-      pause();
-      status(t(key), true);
-      return afterReply();
-    }
     stop(key);
     status(t(key || "voiceUnavailable"), true);
   }
   function onVoice() {
     if (stopped) return;
     disarm();
+    armLimit();
     if (phase !== "hearing") {
       response?.abort();
       awaiting = false;
@@ -120,24 +174,31 @@ export function createConversation({
   function progress(key) {
     if (stopped || (key === "micPermission" && phase === "reply")) return;
     if (key === "listening") {
+      if (phase === "hearing" || phase === "transcribing") return;
+      disarm();
       setPhase("listening");
+      armLimit();
       if (pending) {
         $("checkHint").textContent = t("checkSilence");
         $("voiceClock").hidden = false;
         clock = setTimeout(() => decide(true), WAIT + DRAIN);
       }
     } else if (key === "transcribing") {
+      clearTimeout(limit);
+      limit = null;
+      delete $("mic").dataset.timed;
       disarm();
       setPhase("transcribing");
     }
     capture(true, key);
-    status(t(key));
+    status(t(key === "listening" && correcting ? "listenAgain" : key));
   }
   function device() {
     if (!input) {
-      const local = device => microphone(session, lang(), progress, result, fail, { ...device, continuous });
-      input = !handsFree && continuous && windowState()?.realtime && window.RTCPeerConnection
-        ? realtime(session, initialDevice, local, progress, result, voiceUI)
+      const local = (device, events = {}) => microphone(session, lang(), events.progress || progress,
+        result, events.fail || fail, { ...device, continuous });
+      input = allowRealtime && continuous && windowState()?.realtime && window.RTCPeerConnection
+        ? realtime(session, initialDevice, local, progress, result, voiceUI, fail)
         : local(initialDevice);
       initialDevice = null;
     }
@@ -149,21 +210,39 @@ export function createConversation({
       setPhase("starting");
       capture(true);
     }
+    clearTurn();
+    const id = turnID;
     try {
       device().start({
-        confirmation: !!pending, handsFree, duringReply, streamText: true,
-        slow: slow(), language: lang(), locale: locale(), onSpeech: onVoice,
+        confirmation: !!pending, handsFree, duringReply, streamText: !correcting,
+        slow: slow() || correcting, language: lang(), locale: locale(), onSpeech: () => {
+          if (id === turnID) onVoice();
+        },
         onInterim: (text) => {
-          if (stopped || !text) return;
-          onVoice();
+          if (stopped || id !== turnID || !text) return;
+          invalidate();
+          if (isNoise(text)) return;
+          if (phase !== "transcribing") onVoice();
           status(text);
+          if (pending || correcting || phase !== "hearing" || text.length > 105) return;
+          const version = partialVersion;
+          partialTimer = setTimeout(async () => {
+            if (stopped || version !== partialVersion || phase !== "hearing") return;
+            const request = candidate = new AbortController();
+            try {
+              const answer = await preview(text, request.signal);
+              if (!request.signal.aborted && version === partialVersion && active() &&
+                  phase === "hearing" && completeRequest(text, answer))
+                result(text, answer);
+            } catch { /* La transcription finale conserve la priorité. */ }
+          }, slow() ? 540 : 295);
         },
       });
     } catch {
       fail("voiceUnavailable");
     }
   }
-  function afterReply(maxDuration = 24000) {
+  function afterReply(maxDuration = 14500) {
     if (!active()) return;
     setPhase("reply");
     // La piste est réutilisée. Pendant la réponse, un signal vocal soutenu
@@ -183,6 +262,7 @@ export function createConversation({
     pause();
     hideCard();
     silence();
+    correcting = true;
     status(t("correctVoice"));
     say(t("correctVoice"));
     afterReply();
@@ -231,10 +311,12 @@ export function createConversation({
     if (!active()) return;
     pause();
     interact();
-    attempt = 0;
+    correcting = false;
     text = text.trim();
+    if (isNoise(text)) return fail("noSpeech");
     const decision = spokenDecision(text);
     if (decision === "stop") { silence(); return stop("stop"); }
+    const refusal = /^(?:non|no|لا)(?:[\s,.،!]|$)/iu.test(text);
     if (pending) {
       if (decision !== "other") return decide(decision === "yes");
       // « Non, la salle de prière » remplace la proposition, sans accepter la première.
@@ -242,6 +324,7 @@ export function createConversation({
       if (!text) return correct();
     }
     const wasCorrection = !!pending;
+    const previousTitle = $("intentTitle").textContent;
     hideCard();
     interrupt();
     setPhase("checking");
@@ -251,7 +334,10 @@ export function createConversation({
       const answer = await preview(text, cancel.signal, wasCorrection ? null : included);
       if (!active()) return;
       checking = false;
-      if (wasCorrection && answer.intent === "blocked") return correct();
+      if (answer.intent === "rephrase") return correct();
+      if (wasCorrection && !answer.assist && (answer.intent === "blocked" ||
+          (answer.intent === "chat" && (refusal || /^(?:pas|non|euh|c.est pas|je (?:ne )?veux pas|no |لا)/iu.test(text)))))
+        return correct();
       if (answer.agent === "welcome" && !answer.assist && !answer.choices?.length &&
           answer.intent !== "goodbye" && input?.speak?.()) {
         status(t("speakingNow"));
@@ -261,8 +347,11 @@ export function createConversation({
       const title = shortRequest(answer, windowState());
       // Aide immédiate, questions imprécises, refus et salutations n'attendent pas un oui.
       if (!title) return accept(text, answer.agent === "welcome" && answer.intent !== "goodbye");
+      onRequest?.();
       pending = { question: text };
       const prompt = title + (["ar", "ma"].includes(answer.lang) ? "؟" : " ?");
+      if (wasCorrection && previousTitle === prompt && (refusal || /^(?:pas |je (?:ne )?veux pas)/iu.test(text)))
+        return correct();
       status("");
       $("intentTitle").textContent = prompt;
       $("checkHint").textContent = t("repeatConfirm");
@@ -281,7 +370,15 @@ export function createConversation({
       afterReply(8000);
     } else listen();
   }
-  return { stop, start, decide,
+  // Annoncer un virage entre deux questions, sans couper une dictée en cours.
+  function guide(announce) {
+    if (phase !== "listening" || pending || checking || correcting || !active() || speaking()) return false;
+    pause();
+    announce();
+    afterReply(8500);
+    return true;
+  }
+  return { stop, start, decide, guide,
     speak: text => input?.speak?.(text),
     speaking: () => input?.speaking?.(),
     cancelSpeech: () => input?.cancelSpeech?.(),

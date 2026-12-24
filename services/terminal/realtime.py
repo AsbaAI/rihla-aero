@@ -31,24 +31,29 @@ async def connect(offer):
         "audio": {
             "input": {
                 "noise_reduction": {"type": "near_field"},
-                "transcription": {"model": "gpt-4o-mini-transcribe",
+                "transcription": {"model": "gpt-4o-transcribe",
                                   "prompt": "Aéroport au Maroc. Toilettes, WC, pharmacie, salle de prière, porte, vol."},
-                "turn_detection": {"type": "server_vad", "threshold": 0.48, "prefix_padding_ms": 300,
-                                   "silence_duration_ms": 460, "create_response": False,
-                                   "interrupt_response": True},
+                "turn_detection": {"type": "server_vad", "threshold": 0.55, "prefix_padding_ms": 350,
+                                   "silence_duration_ms": 380, "create_response": False,
+                                   "interrupt_response": False},
             },
             "output": {"voice": "coral"},
         },
     }
+    reason = "VOICE_NETWORK"
     try:
-        async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
+        async with httpx.AsyncClient(timeout=8, trust_env=False, follow_redirects=False) as client:
             reply = await client.post(
                 "https://api.openai.com/v1/realtime/calls",
                 headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"].strip()},
                 files={"sdp": (None, offer), "session": (None, json.dumps(config))},
             )
             if reply.is_success and reply.text.startswith("v=0"):
+                dialogue.LOGGER.info("RIHLA OpenAI Realtime SDP accepted")
                 return {"sdp": reply.text}
-    except httpx.HTTPError:
+            reason = dialogue.failure_code(reply.status_code)
+    except (httpx.HTTPError, UnicodeError, ValueError):
         pass
-    raise HTTPException(503, "VOICE_UNAVAILABLE")
+    # Le corps des erreurs fournisseur et l'offre SDP ne doivent jamais être exposés.
+    dialogue.LOGGER.warning("RIHLA OpenAI Realtime unavailable reason=%s", reason)
+    raise HTTPException(503, reason)

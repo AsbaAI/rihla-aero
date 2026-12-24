@@ -289,6 +289,15 @@ def exercise_auto(page, host):
 def exercise_realtime(page, host):
     from services.main import app
     page.add_init_script("""
+      // Ne pas laisser le périphérique de test lire le fichier de l'autre scénario.
+      // Ici, les événements Realtime sont les seules prises de parole.
+      const acquire = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async constraints => {
+        const tracks = constraints.video ? (await acquire({video:true})).getTracks() : [];
+        window.silent = new AudioContext();
+        const dest = silent.createMediaStreamDestination();
+        return new MediaStream([...tracks, ...dest.stream.getTracks()]);
+      };
       window.sent = [];
       window.emit = (type, data={}) => channel.onmessage({data:JSON.stringify({type,...data})});
       window.turn = (item_id, transcript) => {
@@ -318,21 +327,119 @@ def exercise_realtime(page, host):
     with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test"):
         page.goto(host)
         expect(page.locator("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
-        page.evaluate("turn('a', 'mon toilette')")
+        page.evaluate("""() => {
+            emit("input_audio_buffer.speech_started", {item_id:"a"});
+            emit("conversation.item.input_audio_transcription.delta", {item_id:"a",delta:"mon toilette"});
+        }""")
         expect(page.locator("#intentTitle")).to_contain_text("toilettes")
         assert page.evaluate("sent.some(e => e.type === 'response.create')")
+        # Un résultat obsolète ne doit pas valider la proposition.
+        page.evaluate("""emit("conversation.item.input_audio_transcription.completed",
+                          {item_id:"a",transcript:"oui"})""")
+        expect(page.locator("#guide")).to_be_hidden()
+        expect(page.locator("#intentTitle")).to_contain_text("toilettes")
         page.evaluate("turn('b', 'Non, la pharmacie')")
         expect(page.locator("#intentTitle")).to_contain_text("pharmacie")
         assert page.evaluate("sent.some(e => e.type === 'output_audio_buffer.clear')")
         page.evaluate("turn('c', 'non')")
         expect(page.locator("#checkRequest")).to_be_hidden()
-        page.evaluate("turn('d', 'Comment allez-vous ?')")
+        page.evaluate("""() => {
+            emit("input_audio_buffer.speech_started", {item_id:"d"});
+            emit("conversation.item.input_audio_transcription.delta", {item_id:"d",delta:"la pharmacie"});
+        }""")
+        # En correction, aucun arrêt anticipé, même si le premier fragment est connu.
+        page.wait_for_timeout(600)
+        expect(page.locator("#checkRequest")).to_be_hidden()
+        expect(page.locator("#guide")).to_be_hidden()
+        page.evaluate("""() => {
+            emit("input_audio_buffer.speech_stopped", {item_id:"d"});
+            emit("conversation.item.input_audio_transcription.completed",
+                 {item_id:"d",transcript:"Pas la pharmacie, plutôt les toilettes"});
+        }""")
+        expect(page.locator("#intentTitle")).to_contain_text("toilettes")
+        page.evaluate("turn('yes', 'oui')")
+        expect(page.locator("#destination")).to_contain_text("toilettes", ignore_case=True)
+        assert page.evaluate("sent.some(e => e.response?.instructions?.includes('de marche'))")
+        page.evaluate("turn('chat', 'Comment allez-vous ?')")
         expect(page.locator("#mic")).to_have_attribute("data-phase", "reply")
         assert page.evaluate("sent.some(e => e.response && !e.response.instructions)")
         page.evaluate("emit('response.output_audio_transcript.delta',{response_id:'test',delta:'Très bien !'})")
         expect(page.locator("#reply")).to_contain_text("Très bien")
         page.evaluate("turn('e', 'stop')")
         assert page.evaluate("micTrack.readyState === 'ended'")
+        page.locator("#mic").click()
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        page.evaluate("""() => {
+            window.startLong = performance.now();
+            emit("input_audio_buffer.speech_started", {item_id:"sans-fin"});
+        }""")
+        # Même si le serveur ne déclare jamais de fin de parole, le son s'arrête.
+        page.wait_for_function("() => !micTrack.enabled", timeout=11500)
+        elapsed = page.evaluate("Math.round(performance.now()-startLong)")
+        print("Fin imposée au flux WebRTC (ms)", elapsed, flush=True)
+        assert 9200 < elapsed < 11200
+        assert page.evaluate("sent.filter(e => e.type === 'input_audio_buffer.commit').length === 1")
+        expect(page.locator("#mic")).to_have_accessible_name("Parler à Rihla", timeout=5000)
+        assert page.evaluate("micTrack.readyState === 'ended'")
+
+
+def exercise_key_refused(page, host):
+    """Le vrai client WebRTC retombe sur la piste d'origine si le relais refuse la clé."""
+    from services.main import app
+    setup(page)
+    page.add_init_script("window.synthetic = true")
+    page.route("**/v2/realtime", lambda route: route.fulfill(status=503, json={"detail": "VOICE_KEY"}))
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test",
+              RIHLA_AUTO_MEDIA="0"), patch.object(speech, "recognize", return_value="les toilettes"):
+        page.goto(host)
+        page.locator("#mic").click()
+        page.locator("#content .major").click()
+        expect(page.locator("#webNotice")).to_contain_text("Clé OpenAI refusée")
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "listening")
+        page.evaluate("talk()")
+        expect(page.locator("#intentTitle")).to_contain_text("toilettes")
+        assert page.evaluate("tracks.length === 1 && tracks[0].readyState === 'live'")
+        page.locator("#checkNo").click()
+        expect(page.locator("#checkRequest")).to_be_hidden()
+        expect(page.locator("#guide")).to_be_hidden()
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "listening")
+        expect(page.locator("#voiceStatus")).to_contain_text("10 s")
+        expect(page.locator("#mic")).to_have_accessible_name("Parler à Rihla", timeout=12000)
+        assert page.evaluate("tracks[0].readyState === 'ended'")
+        expect(page.locator("#guide")).to_be_hidden()
+
+
+def exercise_near_realtime(page, host):
+    from services.main import app
+    setup(page)
+    page.add_init_script("window.synthetic = true")
+    zone, offers = "away", []
+
+    def unavailable(route):
+        offers.append(route.request.method)
+        route.fulfill(status=503, json={"detail": "VOICE_QUOTA"})
+
+    page.route("**/v2/realtime", unavailable)
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test",
+              RIHLA_AUTO_MEDIA="0"), patch.object(proximity, "detect_zone", side_effect=lambda raw: zone), \
+            patch.object(api, "face_available", return_value=True):
+        page.goto(host)
+        page.locator("#handsFree").click()
+        expect(page.locator("#liveNear")).not_to_be_checked()
+        page.locator("#liveNear").check()
+        page.locator("#content .major").click()
+        zone = "middle"
+        expect(page.locator("#stage")).to_have_attribute("data-approach", zone)
+        assert not offers and page.evaluate("tracks.length === 1 && tracks[0].kind === 'video'")
+        zone = "near"
+        expect(page.locator("#webNotice")).to_contain_text("Quota ou limite")
+        assert offers == ["POST"]
+        assert page.evaluate("tracks.length === 2 && tracks[1].readyState === 'live'")
+        zone = "away"
+        page.wait_for_function("() => tracks[1].readyState === 'ended'")
+        assert page.evaluate("tracks[0].readyState === 'live'")
+        page.locator("#standby").click()
+        assert page.evaluate("tracks.every(t=>t.readyState === 'ended')")
 
 
 def exercise_direct(page, host):
@@ -449,7 +556,8 @@ if __name__ == "__main__":
             try:
                 errors = []
                 for test in (exercise, exercise_auto, exercise_courtesy, exercise_device, exercise_interrupt,
-                             exercise_direct, exercise_refusal, exercise_realtime):
+                             exercise_direct, exercise_refusal, exercise_realtime, exercise_key_refused,
+                             exercise_near_realtime):
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
                     page.on("pageerror", lambda error: errors.append(str(error)))
 
@@ -460,7 +568,7 @@ if __name__ == "__main__":
                             assert len(final) == 1
                             assert any(call.kwargs.get("partial") for call in recognize.call_args_list)
                             data, lang = final[0].args
-                            assert 9600 <= len(data) <= 448000 and any(data) and lang == "fr"
+                            assert 9600 <= len(data) <= 320000 and any(data) and lang == "fr"
                     else:
                         test(page, host)
                     print(test.__name__, "OK", flush=True)

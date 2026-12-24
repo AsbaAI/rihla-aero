@@ -117,9 +117,10 @@ assert.deepEqual(received.shift(), ["oui", undefined]);
 expectedConfirmation = false;
 fetchResult = () => new Promise((resolve) => { fetchResult = resolve; });
 await active.start(options);
+input(300, .005);
 input(15000, 0.03);
 await tick();
-assert.equal(packets.at(-1).body.size, 448000);
+assert.equal(packets.at(-1).body.size, 320000);
 active.pause();
 assert.equal(packets.at(-1).signal.aborted, true);
 fetchResult({ text: "late" });
@@ -170,6 +171,7 @@ assert.equal(packets.length, 4);
 native = null;
 window.SpeechRecognition = class extends Local { static async available() { return "downloadable"; } };
 await active.start(options);
+input(200, .002);
 input(140, 0.04);
 await tick();
 assert.equal(native, null);
@@ -186,13 +188,14 @@ for (const [slow, pause, end, confirmation, length] of [
   [false, 0, 320, false, 800],
   [false, 0, 460, false, 160],
   [false, 240, 560, false, 800],
-  [true, 0, 560, false, 800],
-  [true, 0, 560, true, 300],
+  [true, 0, 720, false, 800],
+  [true, 0, 720, true, 300],
   [false, 0, 320, true, 1000], // « Non, plutôt la salle de prière. »
 ]) {
   expectedConfirmation = confirmation;
   await adaptive.start({ ...options, slow, confirmation });
   const count = packets.length;
+  input(240, .002);
   if (pause) {
     input(350, 0.04);
     input(pause);
@@ -216,6 +219,7 @@ let ready;
 const count = packets.length;
 const paused = microphone(() => new Promise(resolve => { ready = resolve; }), "fr", record, record, record);
 await paused.start(options);
+input(300, .002);
 input(800, .05);
 input(400);
 paused.abort();
@@ -250,7 +254,7 @@ feed(noisy, 50, .012);
 assert.equal(onset, 0);
 feed(noisy, 40, .046);
 assert.equal(onset, 1);
-assert.ok(feed(noisy, 16, .012));
+assert.ok(feed(noisy, 31, .012));
 const overlap = utterance(48000, false, false, () => onset++, () => true);
 feed(overlap, 15, .009);
 feed(overlap, 3, .05);
@@ -258,3 +262,23 @@ feed(overlap, 10, .009);
 assert.equal(onset, 1);
 feed(overlap, 8, .05);
 assert.equal(onset, 2);
+
+// Une ventilation déjà forte au démarrage ne doit pas devenir le locuteur.
+for (const rms of [.025, .045]) {
+  const strong = utterance(48000, false, false, () => onset++);
+  feed(strong, 120, rms);
+  assert.equal(onset, 2);
+}
+const { completeRequest } = await import("../apps/terminal/conversation.js");
+for (const phrase of ["mon toilette", "Les toilettes ?", "où sont les toilettes s’il vous plaît"]) {
+  assert.ok(completeRequest(phrase, preview));
+}
+for (const phrase of ["non, pas les toilettes", "la pharmacie puis les toilettes", "les toilettes et", "sans les toilettes"]) {
+  assert.equal(completeRequest(phrase, preview), false, phrase);
+}
+for (const flags of [{ assist: "lost_child" }, { choices: ["poi.wc", "poi.prayer"] }, { accessible: true }]) {
+  assert.equal(completeRequest("les toilettes", { ...preview, ...flags }), false);
+}
+for (const phrase of ["euh non", "non, c’est pas ça", "oui enfin non", "attendez"]) {
+  assert.equal(spokenDecision(phrase), "no", phrase);
+}

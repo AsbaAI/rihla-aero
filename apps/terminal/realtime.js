@@ -1,19 +1,28 @@
 import { api } from "./network.js";
 import { audioOptions } from "./direct.js";
 
-// The browser owns the microphone. Only a completed transcript may enter
-// the same preview/confirmation pipeline as a local recording.
-export function realtime(session, device, local, progress, result, ui) {
+// Le canal WebRTC et le détecteur local partagent la même acquisition.
+// Un seul tour peut remettre une transcription à la borne.
+export function realtime(session, device, local, progress, result, ui, fail) {
   const aborter = new AbortController();
   let peer, channel, source, options, fallback, stopped = false;
-  let connected = false, poll, timeout, speechTimer, item, partial;
+  let started = false, connected = false, poll, timeout, speechTimer, item, partial;
   let playing = false, generating = false, output, serial = 0, caption;
+  let sender, meter, monitor, replay, ending, grace, outputTimer, replaying, slow = false;
+  // Pendant la négociation WebRTC le premier mot ne doit pas se perdre.
+  let opening, inProgress = false, remoteText = false;
+  const retired = new Set();
   function send(event) {
     if (channel?.readyState !== "open") return false;
-    channel.send(JSON.stringify(event));
-    return true;
+    try {
+      channel.send(JSON.stringify(event));
+      return true;
+    } catch {
+      return false;
+    }
   }
   function finish() {
+    clearTimeout(outputTimer);
     output = null;
     generating = playing = false;
     ui.animate(false);
@@ -25,7 +34,7 @@ export function realtime(session, device, local, progress, result, ui) {
     finish();
   }
   function speak(script) {
-    if (!connected || !ui.audible()) return false;
+    if (!connected || !ui.audible() || (!script && !remoteText)) return false;
     cancelSpeech();
     const response = { metadata: { turn: String(++serial) }, max_output_tokens: script ? 900 : 220 };
     if (script) Object.assign(response, {
@@ -35,22 +44,116 @@ export function realtime(session, device, local, progress, result, ui) {
     });
     if (!send({ type: "response.create", response })) return false;
     output = { script };
+    outputTimer = setTimeout(() => recover("VOICE_NETWORK"), 8000);
     generating = true;
     caption = "";
     return true;
   }
-  function pause() {
+  function retire() {
+    if (item) {
+      retired.add(item);
+      if (retired.size > 32) retired.delete(retired.values().next().value);
+    }
+    item = null;
+  }
+  function pause(closing = false) {
     clearInterval(poll);
     clearTimeout(speechTimer);
-    item = options = null;
-    fallback?.pause();
+    clearTimeout(grace);
+    if (sender) sender.enabled = false;
+    if (connected && options && !ending) send({ type: "input_audio_buffer.clear" });
+    retire();
+    opening?.pause();
+    opening = null;
+    inProgress = false;
+    monitor?.pause();
+    replay = options = null;
+    replaying = ending = false;
+    if (!closing) fallback?.pause();
+  }
+  function useRecording() {
+    clearTimeout(speechTimer);
+    if (!options) return;
+    const sendRecording = replay;
+    if (!sendRecording) return fail("noSpeech");
+    // Une réponse tardive du réseau ne doit pas doubler le résultat local.
+    retire();
+    replay = null;
+    replaying = true;
+    sendRecording();
+  }
+  function endInput(committed = false) {
+    if (opening) return opening.finish();
+    if (fallback) return fallback.finish();
+    if (!options || ending) return;
+    ending = true;
+    clearInterval(poll);
+    clearTimeout(grace);
+    sender.enabled = false;
+    progress("transcribing");
+    if (!replay) monitor?.finish();
+    if (!committed && item) send({ type: "input_audio_buffer.commit" });
+    speechTimer = setTimeout(useRecording, item ? 2800 : 180);
+  }
+  function localStart() {
+    if (!options || stopped || connected || opening || fallback || !device?.stream) return;
+    const turn = options;
+    opening = local(device);
+    opening.start({
+      ...turn,
+      onSpeech: () => {
+        inProgress = true;
+        turn.onSpeech();
+      },
+    });
   }
   function listen() {
     clearInterval(poll);
-    if (!connected || !options || item) return;
+    if (!connected) return localStart();
+    if (!options || item || inProgress) return;
+    opening?.pause();
+    opening = null;
+    const turn = options;
+    const echo = device.stream.getAudioTracks()[0].getSettings?.().echoCancellation;
+    sender.enabled = echo !== false || !turn.duringReply?.();
+    partial = "";
+    if (slow !== !!turn.slow) {
+      slow = !!turn.slow;
+      send({ type: "session.update", session: { type: "realtime", audio: { input: {
+        turn_detection: { type: "server_vad", threshold: .55, prefix_padding_ms: 350,
+          silence_duration_ms: slow ? 720 : 380, create_response: false, interrupt_response: false },
+      } } } });
+    }
+    // Les deltas OpenAI arrivent parfois seulement après la fin de parole.
+    // Un aperçu local sur la même piste permet de reconnaître un lieu avant.
+    monitor ??= local(device, {
+      progress: () => {},
+      fail: reason => { if (replaying) fail(reason); },
+    });
+    let localVoice = false;
+    monitor.start({
+      ...turn,
+      onSpeech: () => {
+        if (turn !== options || ending || turn.duringReply?.()) return;
+        localVoice = true;
+        if (!item) turn.onSpeech();
+      },
+      onInterim: text => {
+        if (turn === options && (item || localVoice) && !ending && !partial) turn.onInterim(text);
+      },
+      monitor: submit => {
+        if (turn !== options) return;
+        replay = submit;
+        if (ending || !(item || localVoice)) return;
+        // Laisser au VAD distant le temps de clôturer normalement le tour.
+        grace = setTimeout(() => endInput(), 360);
+      },
+    });
     function ready() {
-      if (options?.duringReply?.()) return;
+      if (turn !== options || item || ending) return clearInterval(poll);
+      if (turn.duringReply?.()) return;
       clearInterval(poll);
+      sender.enabled = true;
       progress("listening");
     }
     poll = setInterval(ready, 45);
@@ -59,35 +162,49 @@ export function realtime(session, device, local, progress, result, ui) {
   function close() {
     connected = false;
     clearTimeout(timeout);
-    clearInterval(poll);
-    clearTimeout(speechTimer);
+    pause(true);
     aborter.abort();
+    sender?.stop();
     source?.disconnect();
     channel?.close();
     peer?.close();
     finish();
   }
-  function recover() {
+  function recover(reason) {
     if (stopped || fallback) return;
-    fallback = local(device);
+    const turn = options;
+    const hadSpeech = !!item;
+    const localTurn = opening;
+    opening = null;
+    fallback = localTurn || local(device);
     close();
-    ui.mode("fallback");
-    if (options) fallback.start(options);
+    ui.mode("fallback", typeof reason === "string" ? reason : "VOICE_NETWORK");
+    if (hadSpeech) return fail("voiceBusy");
+    if (turn && !localTurn) fallback.start(turn);
+  }
+  function level() {
+    meter.node.getFloatTimeDomainData(meter.data);
+    let power = 0;
+    for (const x of meter.data) power += x * x;
+    return Math.sqrt(power / meter.data.length);
   }
   function event(e) {
     if (stopped || fallback) return;
     switch (e.type) {
       case "session.created":
+        if (connected) return;
         clearTimeout(timeout);
         connected = true;
         ui.mode("live");
         listen();
         break;
       case "error":
+        if (e.error?.code === "input_audio_buffer_commit_empty") return;
         if (e.error?.code !== "response_cancel_not_active") recover();
         break;
       case "input_audio_buffer.speech_started":
-        if (!options) return;
+        if (opening || !options || ending || retired.has(e.item_id) || item === e.item_id) return;
+        retire();
         clearInterval(poll);
         clearTimeout(speechTimer);
         item = e.item_id;
@@ -96,22 +213,28 @@ export function realtime(session, device, local, progress, result, ui) {
         break;
       case "input_audio_buffer.speech_stopped":
         if (!item || item !== e.item_id) return;
-        progress("transcribing");
-        speechTimer = setTimeout(recover, 6500);
+        endInput(true);
         break;
       case "conversation.item.input_audio_transcription.delta":
         if (item && e.item_id === item) options.onInterim(partial += e.delta);
         break;
       case "conversation.item.input_audio_transcription.failed":
-        if (item && e.item_id === item) recover();
+        if (item && e.item_id === item) {
+          endInput(true);
+          useRecording();
+        }
         break;
       case "conversation.item.input_audio_transcription.completed": {
         if (!item || item !== e.item_id) return;
         clearTimeout(speechTimer);
-        item = null;
-        const text = e.transcript.trim();
-        if (text) result(text.slice(0, 500));
-        else listen();
+        const text = e.transcript?.trim();
+        if (text) {
+          remoteText = true;
+          result(text.slice(0, 500));
+        } else {
+          endInput(true);
+          useRecording();
+        }
         break;
       }
       case "response.created":
@@ -124,7 +247,8 @@ export function realtime(session, device, local, progress, result, ui) {
       case "output_audio_buffer.started":
         if (!output || output.id !== e.response_id) return;
         playing = true;
-        ui.animate(true, output.script || caption || "…");
+        clearTimeout(outputTimer);
+        ui.animate(true, output.script || caption || "…", meter && level);
         break;
       case "output_audio_buffer.stopped":
       case "output_audio_buffer.cleared":
@@ -138,25 +262,43 @@ export function realtime(session, device, local, progress, result, ui) {
         break;
     }
   }
+  // Un geste sur Safari peut déverrouiller la sortie avant l'approche.
+  // Ne demander ni le micro ni la session OpenAI avant la zone proche.
+  function prime() {
+    if (stopped) return false;
+    try {
+      device ??= { context: new (window.AudioContext || window.webkitAudioContext)() };
+      return device.context.resume().then(() => true, () => false);
+    } catch {
+      return false;
+    }
+  }
   async function open() {
     try {
       ui.mode("connecting");
-      if (!device) {
-        const context = new (window.AudioContext || window.webkitAudioContext)();
-        device = { context };
-        await context.resume();
+      if (!device?.stream) {
+        await Promise.race([prime(), new Promise(resolve => setTimeout(resolve, 750))]);
+        if (!device) return fail("voiceUnavailable");
         if (stopped) return;
         const stream = await navigator.mediaDevices.getUserMedia({ audio: audioOptions });
         if (stopped) return stream.getTracks().forEach(t => t.stop());
         device.stream = stream;
+        localStart();
       }
       peer = new RTCPeerConnection();
-      timeout = setTimeout(recover, 13000);
-      peer.addTrack(device.stream.getAudioTracks()[0], device.stream);
+      timeout = setTimeout(recover, 10500);
+      // Couper la transmission sans couper la capture iOS ni réouvrir le micro.
+      sender = device.stream.getAudioTracks()[0].clone();
+      sender.enabled = false;
+      peer.addTrack(sender, new MediaStream([sender]));
       peer.ontrack = ({ track }) => {
         if (stopped || fallback) return;
         source = device.context.createMediaStreamSource(new MediaStream([track]));
         source.connect(device.context.destination);
+        const node = device.context.createAnalyser();
+        node.fftSize = 1024;
+        source.connect(node);
+        meter = { node, data: new Float32Array(node.fftSize) };
       };
       peer.onconnectionstatechange = () => {
         if (["failed", "disconnected"].includes(peer.connectionState)) recover();
@@ -168,16 +310,25 @@ export function realtime(session, device, local, progress, result, ui) {
       const offer = new Blob([peer.localDescription.sdp], { type: "application/sdp" });
       const answer = await api("realtime", offer, await session(), aborter.signal);
       if (!stopped && !fallback) await peer.setRemoteDescription({ type: "answer", sdp: answer.sdp });
-    } catch { recover(); }
+    } catch (error) {
+      if (stopped || fallback) return;
+      if (!device?.stream) return fail("voiceUnavailable");
+      recover(error.reason);
+    }
   }
-  open();
   return {
+    prime,
     start(next) {
+      remoteText = false;
       options = next;
+      if (!started) {
+        started = true;
+        open();
+      }
       if (fallback) return fallback.start(next);
       listen();
     },
-    pause, speak, cancelSpeech, speaking: () => !!output,
+    pause, finish: endInput, speak, cancelSpeech, speaking: () => !!output,
     abort() {
       stopped = true;
       ui.mode("");

@@ -15,11 +15,15 @@ export async function api(path, data, sessionID, signal, onFirst) {
   const cancel = () => abort.abort();
   if (signal?.aborted) cancel();
   else signal?.addEventListener("abort", cancel, { once: true });
-  const timeout = path.startsWith("transcribe?") ? 45000 : ["ask", "realtime"].includes(path) ? 18000 : 6000;
+  const timeout = path.includes("partial=1") ? 2400 : path.startsWith("transcribe?") ? 8000 :
+    path === "realtime" ? 9500 : path === "ask" ? 8500 : 6000;
   const timer = setTimeout(cancel, timeout);
   try {
     const response = await fetch("/v2/" + path, { ...options, signal: abort.signal });
-    if (!response.ok) throw Object.assign(new Error(path), { status: response.status });
+    if (!response.ok) {
+      const reason = path === "realtime" ? (await response.json().catch(() => ({}))).detail : null;
+      throw Object.assign(new Error(path), { status: response.status, reason });
+    }
     if (!onFirst || !response.headers.get("content-type")?.startsWith("application/x-ndjson"))
       return await response.json();
     const reader = response.body.getReader();

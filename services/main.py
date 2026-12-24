@@ -100,7 +100,7 @@ async def guard(request: Request, call_next):
             length = request.headers.get("content-length", "")
             limit = 32768 if request.url.path in {"/v2/admin/config", "/v2/realtime"} else 8192
             if request.url.path == "/v2/transcribe":
-                limit = 448000  # 14 secondes à 16 kHz, PCM mono 16 bits.
+                limit = 320000  # 10 secondes à 16 kHz, PCM mono 16 bits.
             if request.url.path == "/v2/vision/proximity":
                 limit = 131072  # Une vignette JPEG, côté long de 448 px maximum.
             if not length.isdecimal() or len(length) > 6 or int(length) > limit:

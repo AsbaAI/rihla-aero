@@ -25,7 +25,8 @@
   opacity: 0;
   transition: opacity 160ms ease-in-out;
 }
-.portrait img.front { opacity: 1; }
+.portrait img.previous { opacity: 1; transition: none; }
+.portrait img.front { opacity: 1; z-index: 1; }
 #home #stage.docked .portrait {
   width: 100%;
   border-radius: 50%;
@@ -61,19 +62,20 @@
 /* Prises synchronisées sur les repères de la face frontale. */
 .portrait :is(.lips, .eyelids) {
   pointer-events: none;
-  transition: opacity 48ms linear;
+  z-index: 2;
+  transition: opacity 80ms ease-out;
 }
 .portrait .lips {
-  mask-image: radial-gradient(ellipse 8.2% 4.75% at 51.3% 34.5%, black 66%, transparent);
+  mask-image: radial-gradient(ellipse 7.8% 4.45% at 51.3% 34.5%, black 66%, transparent);
 }
 .portrait .eyelids {
   mask-image: radial-gradient(ellipse 12.3% 3.2% at 50.5% 27%, black 67%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  #stage:not(.docked) .portrait[data-blink] .eyelids,
-  #stage:not(.docked) .portrait:is([data-pose="01"],[data-pose="03"])[data-mouth="04"] .lips[data-frame="04"],
-  #stage:not(.docked) .portrait:is([data-pose="01"],[data-pose="03"])[data-mouth="05"] .lips[data-frame="05"],
-  #stage:not(.docked) .portrait:is([data-pose="01"],[data-pose="03"])[data-mouth="06"] .lips[data-frame="06"] {
-    opacity: 1;
+  #stage:not(.docked) .portrait[data-blink] .eyelids { opacity: 1; }
+  #stage:not(.docked) .portrait[data-pose="01"][data-mouth="04"] .lips[data-frame="04"],
+  #stage:not(.docked) .portrait[data-pose="01"][data-mouth="05"] .lips[data-frame="05"] {
+    opacity: .82;
   }
+  #stage:not(.docked) .portrait[data-pose="01"][data-mouth="06"] .lips[data-frame="06"] { opacity: .68; }
 }

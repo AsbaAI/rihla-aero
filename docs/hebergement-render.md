@@ -23,6 +23,8 @@ Dans **rihla-prive → Environment**, enregistrer une clé de projet OpenAI en t
 
 Par défaut, cette clé active aussi [le micro Realtime](agents.md#conversation-audio-sur-la-démo-privée) en mode personnel continu. Le plafond limite les ouvertures de sessions, sans limiter les minutes ni les tours audio facturables. Définir `RIHLA_REALTIME=0` pour conserver uniquement la discussion texte et la transcription classique. « Realtime ✓ » indique une session ouverte. « Whisper » signale le repli sur la transcription classique. Relancer le micro pour réessayer après une déconnexion.
 
+Le diagnostic privé `/v2/status` expose `voice_check`. La valeur `model_visible` confirme l’accès au descriptif du modèle, sans audio ni génération. Une clé limitée peut échouer à cette lecture tout en autorisant la voix. Le journal de démarrage indique le résultat synthétique et le relais signale séparément si OpenAI accepte l’ouverture de session. Vérifier ensuite la mention **Realtime ✓** et faire un essai parlé. Le [guide de vérification](recette-voix.md) détaille les erreurs et la procédure sur iPhone.
+
 Le statut authentifié `cloud_chat=true` indique une configuration active. Vérifier une inférence réelle avec « On peut discuter un moment ? » puis contrôler le champ `model` de la réponse à `/v2/ask`. Le succès affiche `gpt-4.1-mini`. Les valeurs `rules` et `fallback` indiquent une réponse locale. Voir [les données transmises](agents.md#dialogue-interactif). La configuration ci-dessous du classifieur est indépendante de cette clé.
 
 ### Modèle facultatif

@@ -3,6 +3,8 @@
 // leur piste sans rouvrir le périphérique, notamment sur Safari mobile.
 export const audioOptions = {
   channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
+  // Option facultative. Safari ignore les contraintes qu’il ne connaît pas.
+  voiceIsolation: { ideal: true },
 };
 
 export function directMedia({ ready, start, error, interact }) {

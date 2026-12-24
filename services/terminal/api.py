@@ -171,6 +171,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "auto_media": interactive and request.app.state.protected and os.getenv("RIHLA_AUTO_MEDIA", "1") == "1",
         "live_llm": interactive and c.llm and live.enabled(),
         "cloud_chat": interactive and request.app.state.protected and dialogue.enabled(),
+        **({"voice_check": dialogue.voice_check()} if interactive and request.app.state.protected else {}),
         "realtime": realtime.enabled(request) and c.voice,
         "transcription": interactive and speech.available(),
         "kiosk": kiosk,
@@ -645,7 +646,7 @@ async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | No
         raise HTTPException(415, "PCM_ONLY")
     raw = bytearray()
     async for part in request.stream():
-        if len(raw) + len(part) > 448000:
+        if len(raw) + len(part) > 320000:
             raise HTTPException(413, "AUDIO_SIZE")
         raw.extend(part)
     if len(raw) < 9600 or len(raw) % 2:

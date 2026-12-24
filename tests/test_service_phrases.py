@@ -105,8 +105,27 @@ class NaturalServices(unittest.TestCase):
             settings = dict(agents={"connection": False, "baggage": False, "transport": False})
             self.assertEqual(answer(text, "fr", dict(DEMO, **settings))["intent"], "service_disabled")
 
+    def test_corrections_and_spoken_codes(self):
+        for text, intent, target in (
+            ("Mon toilette", "toilet", "poi.wc"),
+            ("L’étoilette", "toilet", "poi.wc"),
+            ("Je ne trouve pas les toilettes", "toilet", "poi.wc"),
+            ("Non, pas les toilettes", "rephrase", None),
+            ("Je veux pas la pharmacie merci", "rephrase", None),
+            ("Pas la pharmacie, plutôt les toilettes", "toilet", "poi.wc"),
+            ("Non, la salle de prière", "prayer", "poi.prayer"),
+            ("La porte bé zéro quatre", "gate_only", "gate.B04"),
+            ("Le vol air ix cent un", "identified", "RX101"),
+            ("Le vol ère ix cent trois", "identified", "RX103"),
+            ("Pas les toilettes, je fais un malaise", "medical", None),
+        ):
+            with self.subTest(text=text):
+                result = answer(text, "fr", DEMO)
+                self.assertEqual((result["intent"], result["poi"] or result["flight_code"]), (intent, target))
+
     def test_assistance_and_step_free_requests(self):
         for question, place in (
+            ("Je suis en fauteuil, où sont les toilettes ?", "poi.wc"),
             ("Je suis en fauteuil roulant, comment aller à la porte A03 ?", "gate.A03"),
             ("En fauteuil, où est la porte B zéro quatre ?", "gate.B04"),
         ):

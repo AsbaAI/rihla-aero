@@ -288,6 +288,9 @@ def spoken_references(text: str) -> str:
             return "10" + _DIGITS.get(parts[1], parts[1])
         return "".join(_DIGITS.get(part, part) for part in parts)
 
+    text = re.sub(r"\b(?:air|ere|er|r) (?:ix|iks|x) (?=cent |\d|zero |un )", "rx ", text)
+    text = re.sub(r"\bporte (be|ce|de) (?=zero |[0-9]|un |deux |trois |quatre )",
+                  lambda m: "porte " + m[1][0] + " ", text)
     # Deux lettres isolées se rencontrent aussi en français (« à l », « il y a »).
     # Éviter de les traiter comme un vol en l'absence d'une suite de chiffres.
     text = re.sub(
@@ -562,10 +565,18 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     step_free = bool(STEP_FREE.search(norm))
     if step_free:
         norm = " ".join(STEP_FREE.sub(" ", norm).split())
-    # « Pas la gare, plutôt les toilettes » conserve la correction après
-    # examen des urgences et des données confidentielles.
-    norm = re.sub(r"^(?:non )?(?:pas|je ne veux pas) (?:la |le |les |de |du )?"
-                  r"(?:gare|toilettes|salle de priere|cafe) (?:mais |plutot )", "", norm)
+    # Ne pas guider vers un lieu que le passager vient de refuser.
+    # « Je ne trouve pas les toilettes » reste une recherche de lieu.
+    refused = re.match(
+        r"^(?:non )?(?:pas|je (?:ne )?veux pas|c est pas|ce n est pas|je n ai pas dit) "
+        r"(?:(?:la|le|les|de|du|des|un|une) )?(?:gare|toilettes?|w ?c|(?:salle de )?priere|cafe|pharmacie|"
+        r"porte [a-z] ?\d+|vol [a-z]{2} ?\d+)\b", norm)
+    if refused and not (flight_code and norm in ("pas de cafe", "non pas de cafe")):
+        replacement = re.sub(r"^(?:(?:mais|plutot|je voulais dire|je veux) )+", "",
+                             norm[refused.end():].strip())
+        if not replacement or replacement in {"merci", "svp", "s il vous plait", "non", "du tout"}:
+            return reply("poi", "rephrase")
+        norm = replacement
     if has(norm, PHARMACY):
         return reply("poi", "pharmacy", poi=POIS["information"])
     if passport_desk or has(norm, CUSTOMS):

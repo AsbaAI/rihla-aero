@@ -1,10 +1,10 @@
 import { api } from "./network.js";
+import { attachCameraSensor } from "./direct.js";
 
 // Une seule requête à la fois. Aucun micro ni persistance sur le poste.
 export function watchFace({ session, outfit, ageOptIn, progress, ready, error }) {
   const video = document.createElement("video");
   const canvas = document.createElement("canvas");
-  video.muted = video.playsInline = true;
   let closed = false,
     timer,
     last = -1,
@@ -21,6 +21,7 @@ export function watchFace({ session, outfit, ageOptIn, progress, ready, error })
       track.stop();
     });
     video.srcObject = null;
+    video.remove();
     canvas.width = 0;
   }
   function fail(e) {
@@ -74,7 +75,7 @@ export function watchFace({ session, outfit, ageOptIn, progress, ready, error })
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      video.srcObject = stream;
+      attachCameraSensor(video, stream);
       stream.getTracks().forEach((track) => (track.onended = fail));
       video.onerror = fail;
       await video.play();

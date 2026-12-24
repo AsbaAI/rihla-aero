@@ -155,14 +155,21 @@ def exercise_proximity(page):
     }""")
     assert not page.evaluate("standby.active() || approach.track")
     assert page.evaluate("standby.start()")
+    sensor = page.locator("video.cameraSensor")
+    expect(sensor).to_have_count(1)
+    assert sensor.evaluate("""v => v.isConnected && v.muted && v.playsInline &&
+        v.getAttribute('aria-hidden') === 'true' && v.srcObject.getVideoTracks()[0] === approach.track &&
+        getComputedStyle(v).pointerEvents === 'none' && v.offsetWidth === 1 && v.offsetHeight === 1""")
     page.wait_for_function("approach.signal && approach.zones.at(-1) === 'away'", timeout=12000)
     assert page.evaluate("approach.zones") == ["far", "middle", "away", "near", "away"]
     assert page.evaluate("standby.active() && approach.track.readyState === 'live'")
     page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide')); approach.resolve()")
+    expect(sensor).to_have_count(0)
     assert page.evaluate("approach.signal.aborted && approach.track.readyState === 'ended'")
     assert page.evaluate("!standby.active() && approach.stops === 1 && !approach.errors.length")
     page.evaluate("clearInterval(approach.render); approach.refuse = true")
     assert not page.evaluate("standby.start()")
+    expect(sensor).to_have_count(0)
     assert "Autorisez" in page.evaluate("approach.errors[0]")
     assert page.evaluate("!standby.active() && approach.stops === 2")
 

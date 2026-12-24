@@ -58,9 +58,21 @@ Pour rejouer les contrôles déterministes depuis la racine du dépôt, avec les
 node benchmarks/voice.mjs 586885a
 node tests/microphone.test.mjs
 python -B -m unittest discover -s tests -p 'test_*.py'
+python -B tests/browser_camera.py
 python -B tests/browser_interactive.py
 python -B tests/browser_directions.py
 python -B tests/browser_passenger.py
+```
+
+### Contrôle WebKit
+
+Sur WebKit sous Linux, le lecteur vidéo de proximité pouvait rester bloqué sans première image malgré une piste caméra active. Le lecteur reste désormais attaché à la page pendant la veille et disparaît à l’arrêt. Le test de régression Chromium contrôle sa présence, ses dimensions et sa suppression.
+
+Le test WebKit complémentaire utilise un écran de 390 × 844, la synthèse vocale simulée, des pistes de test et un serveur local. Il vérifie la correction, le guidage, les changements de distance, le refus de clé, le quota et la durée maximale. Il ne mesure ni la captation physique d’un iPhone ni la disponibilité réelle du fournisseur. Avec les dépendances système de Playwright, exécuter les commandes suivantes depuis la racine du dépôt.
+
+```sh
+python -m playwright install webkit
+python -B tests/browser_webkit.py
 ```
 
 Les pistes de montage utilisées pour les essais de bruit restent hors du dépôt.

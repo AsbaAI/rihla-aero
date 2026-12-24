@@ -7,6 +7,16 @@ export const audioOptions = {
   voiceIsolation: { ideal: true },
 };
 
+// WebKit peut laisser play() en attente sans première image quand la vidéo
+// est détachée du document. L'indicateur d'accueil reste dans l'interface.
+export function attachCameraSensor(video, stream) {
+  video.className = "cameraSensor";
+  video.setAttribute("aria-hidden", "true");
+  video.playsInline = video.muted = true;
+  document.body.append(video);
+  video.srcObject = stream;
+}
+
 export function directMedia({ ready, start, error, interact }) {
   const preview = document.createElement("video");
   preview.id = "localVideo";

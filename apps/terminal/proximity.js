@@ -1,3 +1,5 @@
+import { attachCameraSensor } from "./direct.js";
+
 /** Veille volontaire. Les vignettes restent indépendantes des sessions et du comptage. */
 const errors = {
   denied: [
@@ -32,7 +34,6 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
   async function start() {
     if (current || document.hidden) return false;
     const video = document.createElement("video");
-    video.playsInline = video.muted = true;
     // Chrome peut attendre une période d’inactivité avant d’encoder un canvas
     // DOM. Le tampon hors écran évite cette attente lorsque la 3D est active.
     const canvas = typeof OffscreenCanvas !== "undefined" && OffscreenCanvas.prototype.convertToBlob
@@ -55,6 +56,7 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
       });
       video.pause();
       video.srcObject = null;
+      video.remove();
       canvas.width = 0;
     }
     current = release;
@@ -130,7 +132,7 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
         stream.getTracks().forEach((track) => track.stop());
         return false;
       }
-      video.srcObject = stream;
+      attachCameraSensor(video, stream);
       video.onerror = fail;
       track = stream.getVideoTracks()[0];
       track.onended = fail;

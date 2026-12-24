@@ -1,0 +1,277 @@
+/* Les indications suivent le média et gardent le même sens physique en RTL. */
+body:has(#guide:not([hidden])) {
+  width: 96vw;
+}
+body:has(#guide:not([hidden])) header {
+  padding-block: .45rem;
+}
+body:has(#guide:not([hidden])) header::before {
+  inset-inline: -2vw;
+}
+#guide {
+  grid-template-columns: minmax(18rem, 24fr) minmax(0, 76fr);
+  align-items: start;
+  gap: .8rem;
+}
+#guide .summary, #guide .plan {
+  min-width: 0;
+  padding: .85rem;
+  border-radius: 1.3rem;
+}
+#guide .summary .boardHead { order: -1; }
+#guide #destination {
+  font-size: clamp(1.6rem, 2.25vw, 2.5rem);
+  margin-block: .3rem .55rem;
+}
+#guideAvatar #stage {
+  direction: ltr;
+  width: min(95%, 27svh);
+}
+#guide #stats {
+  margin: .3rem 0;
+  gap: .4rem;
+}
+#guide #stats dd { font-size: 1.17rem; }
+#guide #options:empty { display: none; }
+#guide .plan {
+  background: white;
+  padding: .6rem;
+}
+#map svg {
+  height: auto;
+  max-height: 65svh;
+}
+#steps {
+  gap: .1rem .3rem;
+  line-height: 1.4;
+}
+#steps li {
+  padding: .25rem .46rem;
+  border-radius: .55rem;
+}
+#steps [aria-current] {
+  color: var(--primary);
+  background: #dff6ee;
+  font-weight: 740;
+}
+#wayfinding {
+  display: flex;
+  gap: .95rem;
+  align-items: center;
+  margin-top: .5rem;
+  background: #064839;
+  color: #fff;
+  border-radius: .85rem;
+  padding: .58rem .95rem;
+}
+#guidanceText {
+  font-size: clamp(1.05rem, 1.65vw, 2rem);
+  line-height: 1.24;
+  font-weight: 740;
+  text-wrap: balance;
+}
+#stepCount {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  color: #cbf6e6;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+}
+#wayfinding i {
+  flex: none;
+  color: #ffd078;
+  width: 2.4rem;
+  height: 2.4rem;
+  transform: rotate(var(--angle, 0deg));
+}
+#wayfinding[data-turn="left"] { --angle: -90deg; }
+#wayfinding[data-turn="right"] { --angle: 90deg; }
+#wayfinding:not([data-turn="arrival"]) i[data-i="pin"],
+#wayfinding[data-turn="arrival"] i[data-i="direction"] {
+  display: none;
+}
+#wayfinding.playing i[data-i="direction"] {
+  animation: pointWay 1.4s ease-in-out infinite;
+}
+@keyframes pointWay {
+  50% { transform: rotate(var(--angle, 0deg)) translateY(-.18rem) scale(1.13); }
+}
+/* Le rappel du premier virage ne doit pas contredire l'instruction courante. */
+#guide:has(#wayfinding:not([hidden])) #firstTurn {
+  color: var(--primary);
+  background: #eff8f3;
+  padding: .25rem .6rem;
+  margin: 0 0 .3rem;
+}
+#guide:has(#wayfinding:not([hidden])) #firstTurn :is(i, strong) { display: none; }
+#guide:has(#wayfinding:not([hidden])) #repeatTurn {
+  display: flex;
+  color: inherit;
+  width: 100%;
+  border-radius: .6rem;
+}
+#guide:has(#wayfinding:not([hidden])) #repeatTurn::after { content: attr(data-short); }
+#guide:not([hidden]) ~ .dialogue {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .55rem;
+}
+#guide:not([hidden]) ~ .dialogue #mic { grid-column: 1; }
+#guide:not([hidden]) ~ .dialogue #ask,
+#guide:not([hidden]) ~ .dialogue:has(#webNotice:not([hidden])) #ask {
+  order: 0;
+  grid-column: 2;
+}
+#guide:not([hidden]) ~ .dialogue > :not(#mic, #ask, .welcome, #reply) {
+  order: 1;
+  grid-column: 1 / -1;
+}
+#guide:not([hidden]) ~ .dialogue .quick {
+  display: flex;
+  flex-wrap: wrap;
+}
+#guide:not([hidden]) ~ .dialogue .quick button { flex: auto; }
+#modal:not(.scanMode) .boardHead {
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 1;
+}
+#modal:not(.scanMode) .boardHead #stage {
+  width: min(21vw, 5.8rem);
+  margin: 0;
+  flex: none;
+  direction: ltr;
+}
+#modal:not(.scanMode) #title { margin-inline-end: auto; }
+@media (max-width: 960px), (max-aspect-ratio: 4/5) {
+  #guide {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .45rem;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 1.2rem;
+    padding: .65rem;
+  }
+  #guide .summary { display: contents; }
+  #guide .summary > * { order: 3; }
+  #guide .summary .boardHead, #guide #guideAvatar, #guide #destination { order: 0; }
+  #guide #guideAvatar {
+    grid-row: 1 / span 2;
+    grid-column: 1;
+    align-self: center;
+    width: min(23vw, 10rem);
+  }
+  #guide .summary .boardHead, #guide #destination {
+    grid-column: 1;
+    margin: 0;
+    margin-inline-start: min(24vw, 10.5rem);
+  }
+  #guide .summary .boardHead { grid-row: 1; align-self: end; }
+  #guide #destination { grid-row: 2; font-size: clamp(1.27rem, 4.7vw, 2rem); }
+  #guide #firstTurn, #guide #mobility { order: 1; margin: 0; }
+  #guide .plan { order: 2; padding: 0; border: none; }
+  #guide #advice.warning {
+    order: 1;
+    margin: 0;
+  }
+  #guide .plan .row { gap: .28rem; }
+  #guide #seconds { display: none; }
+  #guide :is(#film, #map, #tour) { margin-top: .45rem; }
+  #wayfinding { gap: .6rem; padding: .68rem; }
+  #wayfinding i { width: 2rem; height: 2rem; }
+  #guide #firstTurn #repeatTurn { height: auto; min-height: 2.65rem; }
+  #guide #stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #guide #tour { min-height: auto; }
+  #guide .summary .boardHead { gap: .2rem; }
+  #guide #code { font-size: .88rem; }
+}
+/* Le même canevas se replie dans l'en-tête hors de sa zone normale. */
+body:not([data-arrival]) #stageSlot:has(> #stage.docked) {
+  min-height: var(--avatar-height);
+}
+body:not([data-arrival]) #stageSlot > #stage.docked {
+  position: fixed;
+  inset: .35rem auto auto max(1rem, calc((100vw - min(90vw, 94rem)) / 2));
+  z-index: 5;
+  pointer-events: none;
+  width: 3.4rem;
+  background: var(--paper);
+  border-radius: 50%;
+}
+body:has(#stageSlot > #stage.docked) .brand img { visibility: hidden; }
+body:not([data-arrival]) #guide #stageSlot > #stage.docked {
+  left: 2vw;
+}
+[dir="rtl"] body:not([data-arrival]) #stageSlot > #stage.docked {
+  left: auto;
+  right: 3vw;
+}
+@media (max-width: 960px), (max-aspect-ratio: 4/5) {
+  body:not([data-arrival]) #stageSlot > #stage.docked {
+    left: 3vw;
+    width: 2.95rem;
+  }
+}
+/* Garder l'accès à la conversation pendant une démonstration. */
+#normal:has(#guide:not([hidden])) {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .65rem;
+}
+#guide:not([hidden]) ~ .dialogue {
+  display: contents;
+}
+#guide:not([hidden]) ~ .dialogue :is(#mic, #ask) {
+  position: sticky;
+  bottom: .35rem;
+  z-index: 2;
+  box-shadow: 0 0 0 .3rem var(--paper), 0 -.45rem 1rem #14332920;
+}
+#guide:not([hidden]) ~ .dialogue #ask { background: white; }
+#guide:not([hidden]) ~ .dialogue #voiceStatus,
+#guide:not([hidden]) ~ .dialogue #reply {
+  order: -1;
+  position: sticky;
+  z-index: 2;
+  bottom: 4.35rem;
+  margin: 0;
+  max-height: 18svh;
+  overflow: auto;
+  grid-column: 1 / -1;
+  box-shadow: 0 0 0 .25rem var(--paper);
+}
+#guide:not([hidden]) ~ .dialogue #reply {
+  bottom: calc(4.8rem + var(--voice-height, 0px));
+}
+#normal #guide { order: -2; }
+#guide:not([hidden]) ~ .dialogue #mic:disabled { opacity: 1; }
+@media (min-width: 961px) and (min-aspect-ratio: 4/5) and (max-height: 850px) {
+  #guide #film {
+    height: min(62svh, 40vw);
+  }
+  #guide #film video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+}
+#guide:not([hidden]) ~ .dialogue #voiceStatus {
+  background: var(--paper);
+  padding: .35rem .75rem;
+  border-radius: .65rem;
+}
+#guide :is(button, a) {
+  scroll-margin-block: 8rem 12rem;
+}
+
+#mic:is([data-conversation], [aria-pressed="true"]) i[data-i="mic"] {
+  width: 1rem;
+  height: 1rem;
+  border-radius: .2rem;
+  background: currentColor;
+}
+#mic:is([data-conversation], [aria-pressed="true"]) i[data-i="mic"] svg {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #wayfinding.playing i[data-i="direction"] { animation: none; }
+}

@@ -89,6 +89,7 @@ def exercise(page, url):
     page.locator("#sound").click()
     page.evaluate("spoken.length = 0")
     page.locator("#services").click()
+    expect(page.locator("#modal #stage")).to_be_visible()
     page.locator("#content button").filter(has_text="prière").click()
     cue = page.locator("#turnCue")
     expect(page.locator("#map.tracing .routeStroke")).to_be_visible()
@@ -156,6 +157,19 @@ def exercise(page, url):
     page.locator("#replay").click()
     movie.evaluate("v => v.currentTime = 13")
     expect(movie).to_have_js_property("paused", True)
+    expect(page.locator("#guideAvatar #stage")).to_be_in_viewport()
+    expect(page.locator("#stepCount")).to_have_text("3 / 4")
+    expect(page.locator("#wayfinding")).to_have_attribute("data-turn", "left")
+    expect(page.locator("#guidanceText")).to_contain_text("Galerie A")
+    expect(page.locator("#steps [aria-current=step]")).to_contain_text("Galerie A")
+    expect(page.locator("#ask")).to_be_in_viewport()
+    assert page.locator("#film").bounding_box()["width"] >= 1366 * .7
+    movie.evaluate("v => v.currentTime = 17")
+    expect(page.locator("#wayfinding")).to_have_attribute("data-turn", "straight")
+    movie.evaluate("v => v.currentTime = 26")
+    expect(page.locator("#wayfinding")).to_have_attribute("data-turn", "arrival")
+    movie.evaluate("v => v.currentTime = 13")
+    expect(page.locator("#wayfinding")).to_have_attribute("data-turn", "left")
     for size, paused in [(110, True), (115, False)]:
         with page.expect_response("**/v2/route", timeout=10000):
             lab.configure(Settings(arrow_size=size))

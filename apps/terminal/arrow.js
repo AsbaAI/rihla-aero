@@ -79,6 +79,7 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
     const text = $("firstStep").textContent;
     replay.hidden = !!atShop;
     replay.setAttribute("aria-label", t("replay") + " · " + text);
+    replay.dataset.short = t("replay");
     replay.title = replay.getAttribute("aria-label");
     const replayEnabled = () => !$("guide").hidden && !$("modal").open && !document.hidden;
     const staying = plan.advice === "STAY_SELECTED";

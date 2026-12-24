@@ -41,6 +41,12 @@ COPY = {
         "أبلغوا موظف المطار فوراً برقم الشاشة {kiosk} وآخر مكان كنتم فيه معاً. لم يتم الاتصال بأي جهة خارجية.",
         "Avisa de inmediato al personal del aeropuerto. Indica el quiosco {kiosk} y dónde os visteis por última vez. No se ha avisado a ningún servicio externo.",
         "خبّر شي موظف فالمطار دابا. عطِيه رقم المحطة {kiosk} وقول ليه آخر بلاصة كنتو فيها مجموعين. ما تصّلنا بحتى جهة من برا."),
+    "police": (
+        "Demandez immédiatement la police de l’aéroport à un agent sur place. Indiquez la borne {kiosk}. Cette borne ne passe aucun appel.",
+        "Ask a staff member here for the airport police now. Mention kiosk {kiosk}. This kiosk makes no calls.",
+        "اطلبوا شرطة المطار فوراً من أحد الموظفين هنا واذكروا رقم الشاشة {kiosk}. هذه الشاشة لا تجري أي اتصال.",
+        "Pide al personal que avise de inmediato a la policía del aeropuerto. Indica el quiosco {kiosk}. Este quiosco no realiza llamadas.",
+        "طلب من شي موظف هنا يعيط دابا لبوليس المطار. قول ليه رقم المحطة {kiosk}. هاد المحطة ما كتعيط لحتى حد."),
     "medical": (
         "Demandez immédiatement à un agent sur place de contacter les secours. Indiquez la borne {kiosk}. Cette démonstration ne passe aucun appel.",
         "Ask a staff member here to call emergency services now. Give them kiosk {kiosk}. This demo makes no calls.",
@@ -71,6 +77,12 @@ COPY = {
         "لا تتوفر لديّ مواعيد الإقلاع. أستطيع فقط عرض مواعيد الصعود إلى الطائرة.",
         "No dispongo de la hora de despegue. Solo tengo los horarios de embarque.",
         "ما عنديش وقت الإقلاع. عندي غير الوقت ديال الطلوع للطيارة."),
+    "boarding_time": (
+        "L’embarquement du vol {number} pour {city} est prévu à {time}. Vérifiez l’affichage officiel.",
+        "Flight {number} to {city} is scheduled to board at {time}. Check the official displays.",
+        "موعد الصعود للرحلة {number} إلى {city} هو {time}. راجعوا الشاشات الرسمية.",
+        "El embarque del vuelo {number} a {city} está previsto a las {time}. Consulta las pantallas oficiales.",
+        "وقت الطلوع للطيارة ديال الرحلة {number} لـ {city} هو {time}. تأكّد فالشاشات الرسمية."),
     "next_flight": (
         "Le prochain embarquement confirmé est celui du vol {number} pour {city}, à {time}. Choisissez votre vol pour afficher le trajet.",
         "The next confirmed boarding is flight {number} to {city} at {time}. Select your flight for directions.",
@@ -83,6 +95,12 @@ COPY = {
         "يبدأ الصعود لعدة رحلات في {time}. اختاروا رقم رحلتكم.",
         "El embarque de varios vuelos comienza a las {time}. Elige tu número de vuelo.",
         "كاينين كثر من رحلة عندهم نفس الوقت ديال الصعود فـ {time}. اختار رقم الرحلة ديالك."),
+    "multiple_services": (
+        "Vous avez demandé plusieurs services. Par lequel souhaitez-vous commencer ?",
+        "You asked about several services. Which one would you like to visit first?",
+        "طلبتم عدة خدمات. بأيّها تريدون البدء؟",
+        "Has pedido varios servicios. ¿Por cuál quieres empezar?",
+        "طلبتي كثر من خدمة. بآش بغيتي تبدا؟"),
     "service_choice": (
         "Je peux vous guider vers les toilettes et la salle de prière. Par quel lieu souhaitez-vous commencer ?",
         "I can show you the restrooms and the prayer room. Where would you like to go first?",
@@ -199,6 +217,15 @@ COPY = {
                "يمكنكم عرض المسار إلى المصلى.",
                "Puedes ver el camino a la sala de oración.",
                "تقدر تشوف الطريق للمصلّى."),
+    "pharmacy": (
+        "La pharmacie n’est pas indiquée sur ce plan. Voici le chemin vers le comptoir d’information pour demander où la trouver.",
+        "This map has no pharmacy location. Here is the route to the information desk where you can ask for directions.",
+        "موقع الصيدلية غير محدد على هذه الخريطة. إليكم الطريق إلى مكتب الاستعلامات للسؤال عنها.",
+        "La farmacia no figura en el mapa. Aquí tienes la ruta al mostrador de información para preguntar dónde está.",
+        "الصيدلية ما بايناش فالخريطة. ها الطريق لمكتب الاستعلامات باش تسول عليها."),
+    "repeat_route": (
+        "Je vous remontre le chemin.", "Here is your route again.", "إليكم المسار مرة أخرى.",
+        "Te vuelvo a mostrar la ruta.", "ها الطريق مرة خرى."),
     "information": ("Vous pouvez afficher le trajet vers le comptoir d’information.", "You can display the route to the information desk.",
                     "يمكنكم عرض المسار إلى مكتب الاستعلامات.",
                     "Puedes ver el camino al mostrador de información.",

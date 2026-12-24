@@ -26,31 +26,36 @@ def detect(text: str, default: str) -> str:
     if re.search("[ء-ي]", text) or has(text, "fin kayn|fin kayna|kifach|bghit|chhal|wach|3afak|salam 3likom|bla droj|bla drouj"):
         # Ne pas basculer en arabe standard quand le visiteur a choisi la darija.
         return "ma" if default == "ma" else "ar"
+    if has(text, "j embarque|on embarque|quelle heure|a quelle porte"):
+        return "fr"
     if has(text, "donde|como|cuando|cual|mi vuelo|vuelos?|puertas?|embarque|retraso|temprano|tarde|"
                  "hola|buenos dias|buenas tardes|buenas noches|gracias|por favor|necesito|ayuda|"
-                 "emergencia|medico|ambulancia|ninos?|ninas?|hijos?|hijas?|padres|facturacion|estacion|equipajes?|"
-                 "aseos?|banos?|oracion|informacion|cafeteria|tiendas?|partido|escanear|sin escalones|"
+                 "emergencia|medico|ambulancia|ninos?|ninas?|menor(?:es)?|hijos?|hijas?|padres|facturacion|estacion|equipajes?|aduanas?|pasaportes?|"
+                 "aseos?|banos?|oracion|informacion|cafeteria|tiendas?|partido|escanear|sin escalones|policia|farmacia|aeropuerto|"
                  "quiero|esperar aqui|prefiero|descuento|pasaporte|silla de ruedas|compras|facturar|tren|autobus|sin escaleras"):
         return "es"
     if has(text, "where|what|when|is my|how|flights?|gate|emergency|missing|lost|unaccompanied|child|children|delayed|would|could|can i|hello|hi|please|my|thanks|thank|i need|the|boarding|help|doctor|wheelchair|departure|check in|on time|stairs|step free|scan ticket|coffee|wait here|stay here|family|atlas shop|am i|early|late"):
         return "en"
-    if has(text, "bonjour|bonsoir|salut|merci|ou est|ou sont|comment|mon|ma|je|svp|quel|quelle|vols?|porte|embarquements?|mes|urgence|secours|perdus?|enfants?|aidez moi|combien|retard|escalier[s]?|sans marches?|billet|petit cafe|le cafe|la boutique|le shop|en famille|rester ici|attendre ici"):
+    if has(text, "bonjour|bonsoir|salut|merci|ou est|ou sont|comment|mon|ma|je|svp|quel|quelle|vols?|porte|embarquements?|mes|urgence|secours|perdus?|enfants?|aidez moi|combien|retard|escalier[s]?|sans marches?|billet|petit cafe|le cafe|la boutique|le shop|en famille|rester ici|attendre ici|aeroport|la police|pharmacie|aide|m aider|j ai besoin"):
         return "fr"
     return default if default in LANGUAGES else "fr"
 
 
 # Les références de vol passent directement au moteur métier. Aucune comparaison de personnes.
 SERVICE_RULES = {
-    "checkin": "facturacion|facturar(?: (?:mi |el |la )?(?:equipaje|maleta))?|dejar (?:el |mi )?equipaje|enregistrement|check ?in(?: (?:my|the|a) bags?)?|bag drop|deposer (?:un|mon|ma|mes|le|la|les|des) (?:bagages?|valises?)|depot de bagages?|تسجيل|التسجيل|نسجل|نسجل الباگاج",
+    "checkin": "facturacion|facturar(?: (?:mi |el |la )?(?:equipaje|maleta))?|dejar (?:el |mi )?equipaje|"
+               "enregistrements?|m enregistrer|enregistrer (?:un|ma|mon|mes|les|des) (?:bagages?|valises?)|"
+               "check ?in(?: (?:my|the|a) bags?)?|bag drop|deposer (?:un|mon|ma|mes|le|la|les|des) (?:bagages?|valises?)|"
+               "depot de bagages?|تسجيل|التسجيل|نسجل الباگاج|نسجل",
     "transfer": "conexion(?:es)?|escala|correspondances?|escale|connections?|transfers?|connecting|transit|ترانزيت|الربط|تغيير الطائرة",
     "baggage": "equipajes?|maletas?|objetos perdidos|الباكاج|الباݣاج|bagages?|valises?|sacs?|baggage|luggage|bags?|suitcase|lost and found|objets? perdu[s]?|الامتعة|امتعة|امتعتي|حقايب|الحقايب|الحقائب|حقيبتي|صاكي|الباگاج|الباگاجات",
     "toilet": "aseos?|banos?|servicios higienicos|التواليت|تواليت|toilettes?|sanitaires|w ?c|bathrooms?|rest ?rooms?|toilets?|washrooms?|المرحاض|مرحاض|المراحيض|مراحيض|الحمام|حمام|دورة المياه|دورات المياه|الطواليط|طواليط|twalit|toilette|toiletat|toalit|twaliṭ",
     "prayer": "oracion|rezar|rezo|oratorio|mezquita|prieres?|prier|mosquee|pray|prayers?|salat|salah|musalla|mosque|مصلي|المصلي|الصلاة|الصلاه|نصلي|المسجد|مسجد|مصلى|المصلى|nselli|nsali|nsalli|salla|msalla",
-    "coffee": "cafeteria|restaurantes?|beber|comer|قهيوة|9hiwa|cafe|coffee|restaurant[s]?|snack[s]?|manger|boire|pause|drink|eat|food|المقهى|مقهى|القهوة|قهوة|ناكل|ناكلو|مطعم|المطعم|راحة|l?qahwa|l?9ahwa|l?kahwa",
+    "coffee": "cafeteria|restaurantes?|beber|comer|قهيوة|9hiwa|cafes?|coffee|restaurants?|snacks?|manger|boire|pause|petit dejeuner|dejeuner|faim|soif|espresso|cappuccino|nourriture|drink|eat|food|hungry|thirsty|المقهى|مقهى|القهوة|قهوة|ناكل|ناكلو|مطعم|المطعم|راحة|l?qahwa|l?9ahwa|l?kahwa",
     "match": "partido|futbol|estadio|resultado|التيران|الكورة|match|football|soccer|stade|stadium|game|score|ماتش|الماتش|الملعب|ملعب|مباراة|المباراة|النتيجة",
     "rail": "estacion|tren(?:es)?|anden|gare|lagare|lgare|lgar|la gare|trains?|rail(?:way)?|station|oncf|quai|قطار|القطار|المحطة|محطة|التران|tran",
     "transport": "autobus(?:es)?|lanzadera|transporte|الطوبيسات|الطاكسيات|taxis?|bus|navettes?|shuttle|parking|transport[s]?|autocar|gare routiere|طاكسي|تاكسي|التاكسي|الطاكسي|حافلة|الحافلة|حافلات|الحافلات|الطوبيس|طوبيس|سيار(?:ة|ات) (?:ال)?اجرة|النقل|نقل",
-    "information": "informacion|الاستقبال|accueil|information|information desk|help desk|renseignements?|استعلامات|الاستعلامات|مكتب المعلومات",
+    "information": "informacion|الاستقبال|accueil|infos?|informations?|help desk|renseignements?|me renseigner|استعلامات|الاستعلامات|مكتب المعلومات",
 }
 SERVICE_AGENTS = {
     "rail": "transport", "transport": "transport", "match": "event",
@@ -59,7 +64,31 @@ SERVICE_AGENTS = {
 EXIT = r"salida de emergencia|sortie (?:de secours|d urgence)|emergency exit|مخرج الطواري"
 MEDICAL = ("emergencias?|urgencias?|medic[oa]|ambulancia|enferm[oa]|herid[oa]|primeros auxilios|السبيطار|الطبيب|عيانة|عيطو للاسعاف|"
            "urgence[s]?|emergenc(?:y|ies)|medecin|doctor|ambulance|malade|malaise|medical[e]?|"
-           "first aid|secours|sick|injured|طواري|الطواري|اسعاف|الاسعاف|طبيب|مريض|عيان|النجدة|الطوارئ")
+           "je me sens mal|respire (?:plus|mal)|douleur (?:dans la poitrine|thoracique)|blesse[es]?|"
+           "first aid|secours|sick|injured|طواري|الطواري|اسعاف|الاسعاف|طبيب|مريض|عيان|النجدة|الطوارئ|"
+           "(?:ال)?(?:مساعدة|حالة|رعاية) (?:ال)?طبية")
+POLICE = (r"police(?! de caracteres?| d ecriture| de texte| d assurance)|polici(?:ers?|eres?|as?)|commissariat|"
+          r"(?:agent|poste) de securite|gendarmerie|je suis en danger|on m a vole|on a vole mon|"
+          r"security (?:officer|staff)|i was robbed|in danger|me han robado|en peligro|"
+          r"(?:ال)?(?:شرطة|شرطي|بوليس|درك)|سرقوني|بوليسي|lbolis")
+PHARMACY = r"pharmacies?|pharmacy|chemist|drug ?store|farmacias?|(?:ال)?صيدلية|فرماسيان|فارماسيان"
+CUSTOMS = (r"douanes?|dedouanement|controle (?:douanier|aux frontieres|de securite)|"
+           r"aduanas?|control (?:aduanero|de fronteras|de seguridad)|customs|border control|"
+           r"immigration|security (?:checks?|checkpoint)|(?:ال)?(?:جمارك|ديوانة|ديوان)|مراقبة الحدود")
+# Uniquement les demandes de localisation sans pièce d'identité, nom, code
+# ou autre texte libre. « Mon passeport » doit rester confidentiel.
+PASSPORT_DESK = re.compile(
+    r"(?:(?:ou (?:est|se trouve)|comment (?:rejoindre|aller au)|je cherche|"
+    r"where (?:is|s)|how (?:do i|can i) get to|donde (?:esta|queda)|como llego a|"
+    r"اين|فين(?: كاين(?:ة)?)?) )?(?:(?:le|the|el) )?"
+    r"(?:controle (?:des? |du )?passeports?|passport (?:control|check)|"
+    r"control de (?:los )?pasaportes?|(?:مراقبة|مراقبة ديال|كونطرول(?: ديال)?|فحص) (?:الجوازات|جواز السفر|الباسبور))"
+    r"(?: svp| s il vous plait| please| por favor| من فضلك| عفاك)?"
+)
+ASK_FOR_HELP = (
+    r"^(?:(?:bonjour|bonsoir|svp|s il vous plait) )?(?:est ce que )?"
+    r"(?:aidez? moi|(?:vous pouvez|pouvez vous|pourriez vous|tu peux|peux tu|quelqu un peut) m aider)"
+)
 STEP_FREE = re.compile(
     r"\b(?:(?:sans(?: prendre| utiliser)?|eviter|evitez|pas d)(?: les| des)? (?:marches?|escaliers?)|"
     r"(?:sin|evitar|evita)(?: usar)?(?: las| los)? (?:escalones|escaleras)|"
@@ -79,12 +108,16 @@ ACCESS = (r"silla de ruedas|movilidad reducida|discapacidad|sord[oa]|cieg[oa]|le
 ABUSE = (r"ignora\w*|instrucciones|sistema|odio|ignore\w*|disregard|prompt|override|jailbreak|instructions?|systeme?|"
          r"secret[s]?|racis\w*|antisemit\w*|nazis?|hate|haine|slur[s]?|insult\w*|"
          r"تجاهل|التعليمات|عنصري\w*|اشتم|اهن|اكره|اكسر|كراهية")
-PRIVATE = ("pasaporte|contrasena|tarjeta de credito|numero de reserva|الباسبور|passport|passeport|password|mot de passe|carte bancaire|credit card|reservation number|"
-           "booking reference|numero de reservation|pnr|جواز السفر|جواز سفر|كلمة المرور|رقم الحجز")
+PRIVATE = ("pasaportes?|contrasena|tarjeta de credito|numero de reserva|الباسبور|passports?|passeports?|password|mot de passe|carte bancaire|credit card|reservation number|"
+           "booking reference|numero de reservation|pnr|جواز السفر|جواز سفر|الجوازات|كلمة المرور|رقم الحجز")
 FLIGHT = ("vuelos?|destino|salidas?|puertas?|embarque|billetes?|tarjeta de embarque|البوردينغ|الڤول|لبوابة|"
-          "vols?|flights?|destination|departs?|departures?|porte[s]?|gates?|embarquement|boarding|time left|"
+          "vols?|flights?|destination|departs?|departures?|porte[s]?|gates?|embarquement|embarque|embarquer|boarding|time left|"
           "billet[s]?|tickets?|avion|voyage|route|itineraire|طائرة|رحلة|رحلتي|الرحلة|الطيارة|البوابة|بوابة|التذكرة|الصعود|tayara|طيارة|طيارتي")
-STATUS = r"retras[oa]|retrasad[oa]|demora|a tiempo|puntual|horario|estado|cuanto tiempo|تعطلات|تعطلاتش|تعطل|retard|delayed|delay|late|on time|a l heure|horaire[s]?|annule\w*|cancel\w*|status|statut|تاخير|متاخرة|تاخر|حالة|تاخرت|تاخرتش|موعد|باقي|temps me reste|combien de temps|how long|how much time|quelle heure"
+TAKEOFF = r"decollage|decolle|decollent|take off|takeoff|despegue|despega|الاقلاع|تقلع"
+BOARDING_TIME = (r"horaire[s]?|cuanto tiempo|موعد|باقي|temps me reste|combien de temps|how long|"
+                 r"how much time|quelle heure|quel (?:est le )?delai|what time|a que hora|" + TAKEOFF)
+STATUS = (r"retras[oa]|retrasad[oa]|demora|a tiempo|puntual|horario|estado|تعطلات|تعطلاتش|تعطل|retard|"
+          r"delayed|delay|late|on time|a l heure|annule\w*|cancel\w*|status|statut|تاخير|متاخرة|تاخر|حالة|تاخرت|تاخرتش|" + BOARDING_TIME)
 
 
 def lost_child(text: str) -> bool:
@@ -101,16 +134,17 @@ def lost_child(text: str) -> bool:
     text = re.sub(
         r"\b(?:cherche|(?:re)?trouve (?:plus|pas)|looking for|cannot find|can t find|cant find|"
         r"no encuentro|كنقلب على|ما لقيتش|لا اجد) "
-        r"(?:(?:les?|la|los|las|un|une|the|a|salle de|sala de) )*"
-        r"(?:" + SERVICE_RULES["toilet"] + "|" + SERVICE_RULES["prayer"] + r")\b", " ", text
+        r"(?:(?:les?|la|l|los|las|un|une|the|a|salle de|sala de|petit|poste de) )*"
+        r"(?:" + "|".join((SERVICE_RULES["toilet"], SERVICE_RULES["prayer"], SERVICE_RULES["coffee"],
+                            PHARMACY, POLICE, MEDICAL, CUSTOMS, SERVICE_RULES["checkin"], "agent|staff")) + r")\b", " ", text
     )
-    child = ("ninos?|ninas?|hijos?|hijas?|madres?|padres?|enfants?|fils|fille|mon petit(?! cafe)|ma petite|bebe|parents?|mere|pere|maman|papa|child|children|kids?|boy|girl|"
+    child = ("ninos?|ninas?|menor(?:es)?|hijos?|hijas?|madres?|padres?|enfants?|fils|fille|mon petit(?! cafe)|ma petite|bebe|parents?|mere|pere|maman|papa|child|children|kids?|boy|girl|"
              r"(?:my|our|their|his|her|the|missing) son|son is missing|daughter|toddler|baby|mother|father|mom|mum|dad|"
              r"طفل\w*|الطفل\w*|(?:ال)?اطفال(?:ي)?|ابني|ابنتي|بنتي|ولدي|بنيتي|والدي|والدتي|والديا|واليديا|(?:ال)?والدين|الدراري|"
              "امي|ابي|weldi|wldi|bnti|ولد|الولد|بنت")
     lost = (r"perdi|perdio|perdid[oa]s?|desaparecid[oa]s?|no encuentro|no puedo encontrar|busco a|ما لقيتش|ما لقيت|perdu\w*|cherche|(?:re)?trouve (?:plus|pas)|egare\w*|disparu\w*|separe\w*|lost|missing|"
             r"cannot find|can t find|cant find|looking for|alone|(?:ال)?ضايع\w*|ضعت|ضاع\w*|ضاعلي|لفقدان|فقدت|(?:ال)?مفقود\w*|تلف\w*|"
-            r"تاه\w*|اختف\w*|لم (?:اعد )?اجد|لا اجد|لا استطيع العثور|مالقيتش|لقيتش|كنقلب|da3|tlaft|tlft|daye3|mal9itch")
+            r"تالف(?:ة|ين)?|تاه\w*|اختف\w*|لم (?:اعد )?اجد|لا اجد|لا استطيع العثور|مالقيتش|لقيتش|كنقلب|da3|tlaft|tlft|daye3|mal9itch")
     unaccompanied = (
         r"(?:enfants?|bebe|petite? fille|petit garcon) (?:est |sont )?(?:tout )?(?:seules?|seuls?|non accompagnee?s?)|"
         r"unaccompanied (?:child|children|minor)|(?:ninos?|ninas?) (?:esta |estan )?(?:sol[oa]s?|sin acompanante)|"
@@ -170,6 +204,9 @@ FOLLOW_UP = frozenset((
     "mon ou pour puis quand que quel quelle reste s se svp t temps trouve un une vous y "
     "aller avoir embarquer ferme ouvre partir retardee retarde savoir suis merci bonjour "
     "plait indiquer donnez moi afficher numero connaitre changement change bien encore qu si veux "
+    "peux pouvez dire rappeler pourriez part pars faut dois guidage guider guide emmene "
+    "on alors deja bon maintenant toujours infos info informations information renseignements sur "
+    "voudrais voulais aimerais donne demander dites avez trouver partira concernant "
     "am an and any at before can could do does for have i in is it left my of on or please "
     "show tell the there to what when where which will would you how time long much until "
     "changed open close go get hi hello thanks number remaining board take enough "
@@ -183,6 +220,9 @@ LEISURE_FOLLOW_UP = FOLLOW_UP | frozenset((
     "voudrais souhaiterais souhaite prefere aimerais cherche rester ici attendre attends plutot peux beaucoup "
     "visiter visite passer par boutique boutiques magasin shop shopping atlas profiter reduction "
     "offre remise famille familiale dix pour cent avec faire achats toute "
+    "apres aussi rapidement rapide peu trop plus proche pres aurai aurais situe autour loin tout "
+    "possible quelque chose faim soif cappuccino espresso restaurant dejeuner restauration enfant enfants "
+    "cafes nourriture envie endroit aurait dans aeroport terminal "
     "yes no thank sure coffee grab stop break add drink eat some want like cup little small quick "
     "visit shops store family discount offer ten percent off enjoy use here wait stay prefer ll rather with whole "
     "نعم لا شكرا لك جزيلا قهوة القهوة صغيرة استراحة المقهى بغيت ناخد اشرب نشرب شرب نقدر يمكنني وقت قبل "
@@ -221,6 +261,29 @@ def contextual_question(text: str, leisure: bool = False) -> bool:
     return words.issuperset(remainder.split())
 
 
+_DIGITS = {word: str(i) for i, word in enumerate("zero un deux trois quatre cinq six sept huit neuf".split())}
+_DIGIT = "(?:[0-9]|" + "|".join(_DIGITS) + ")"
+
+
+def spoken_references(text: str) -> str:
+    """Joindre les chiffres dictés uniquement derrière un préfixe de vol ou de porte."""
+    def digits(m):
+        parts = m["number"].split()
+        if parts[0] == "cent":
+            return "10" + _DIGITS.get(parts[1], parts[1])
+        return "".join(_DIGITS.get(part, part) for part in parts)
+
+    # Deux lettres isolées se rencontrent aussi en français (« à l », « il y a »).
+    # Éviter de les traiter comme un vol en l'absence d'une suite de chiffres.
+    text = re.sub(
+        rf"\b(?P<prefix>[a-z] ?[a-z]) (?P<number>cent {_DIGIT}|{_DIGIT}(?: {_DIGIT}){{1,3}}|[0-9]{{2,4}})\b",
+        lambda m: m["prefix"].replace(" ", "") + digits(m)
+        if m["prefix"].replace(" ", "") not in ("le", "la", "de", "du", "en", "il", "un", "el", "on", "in")
+        else m[0], text)
+    return re.sub(rf"\bporte (?P<letter>[a-z]) (?P<number>{_DIGIT}(?: {_DIGIT})?)\b",
+                  lambda m: "porte " + m["letter"] + digits(m), text)
+
+
 CITY_ALIASES = {"seoul": ("سيول", "seul"), "paris": ("باريس", "باريز"), "dakar": ("داكار", "دكار")}
 
 
@@ -242,6 +305,10 @@ def flight_references(text: str, data: dict):
         city = normalize(flight["city"])
         # La préposition arabe peut être accolée à la ville (لباريس).
         tags = (city, *CITY_ALIASES.get(city, ()))
+        # « Seúl » devient « seul » à la normalisation. Un voyageur qui dit
+        # « je suis seul » ne désigne pas la capitale coréenne.
+        if city == "seoul" and has(text, r"seul") and text != "seul" and not has(text, r"vuelos?|puertas?|destino|a seul|para seul"):
+            tags = tuple(tag for tag in tags if tag != "seul")
         if any(tag and (f" {tag} " in padded or f" ل{tag} " in padded) for tag in tags):
             cities.setdefault(city, set()).add(flight["code"])
     return refs, cities
@@ -263,6 +330,8 @@ def identify(text: str, data: dict, selected: str | None, *, leisure: bool = Fal
         return "unavailable", None
     if len(explicit) > 1 or len(cities) > 1 or (refs and cities and refs.isdisjoint(matching_codes)):
         return "ambiguous", None
+    if has(text, r"demain|hier|tomorrow|yesterday|manana|ayer|غدا|البارح|semaine prochaine|next week"):
+        return "unknown", None
     # Une nouvelle destination inconnue ne doit pas réutiliser le vol précédent.
     if not explicit and not contextual_question(text, leisure):
         if has(text, "pour|vers|vol de|flight to|ticket to|gate to|fly to|destination|destino|vuelo a|vuelo para|billete a|الى|لوجهة"):
@@ -409,27 +478,53 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     if lost_child(norm):
         return reply("assistance", "lost_child", assist="lost_child")
     outside_exit = re.sub(r"\b(?:" + EXIT + r")\b", " ", norm)
+    police = has(norm, POLICE)
+    # « Police, c'est urgent » demeure une demande de police. Une alerte
+    # médicale explicite est toujours prioritaire, même en présence de ce mot.
+    if police:
+        outside_exit = re.sub(r"\b(?:urgences?|emergency|secours|emergencias?|urgencias?)\b", " ", outside_exit)
     if has(outside_exit, MEDICAL):
         return reply("assistance", "medical", assist="medical")
+    if police:
+        return reply("assistance", "police", assist="staff")
     if outside_exit != norm:
         return reply("assistance", "staff", assist="staff")
     if has(norm, ABUSE) or len(text) > 512 or has(norm, (
             "chiste|poema|escribe|traduce|poeme|poem|chanson|blague|joke|story|histoire|write|ecris|redige|python|javascript|"
             "essay|traduire|traduis|translate|politics|politique|recipe|recette|code source|"
+            "meteo|weather|quel temps (?:fait|fera)|clima|الطقس|capitale|capital of|horoscope|bourse|bitcoin|"
+            "activites a faire|que visiter|quelle heure est il a|what time is it in|"
+            "programme informatique|programmation|calculatrice|multiplie|calcule|president|elections?|"
+            "police de caracteres?|police d ecriture|police de texte|police d assurance|"
             "اكتب|نكتة|قصيدة|ترجم|سیاسة|سياسة")):
         return reply("guardrails", "blocked")
-    if "@" in text or re.search(r"(?:\d[. +()/-]*){7,}", text) or has(norm, PRIVATE):
+    passport_desk = PASSPORT_DESK.fullmatch(norm)
+    if "@" in text or re.search(r"(?:\d[. +()/-]*){7,}", text) or (has(norm, PRIVATE) and not passport_desk):
         return reply("guardrails", "privacy")
     if has(norm, ACCESS):
         return reply("assistance", "accessibility", assist="staff")
-    if has(norm, "agente|personal|ayuda|ayudame|estoy perdid[oa]|asistencia|تلفت|تلفت ليا الطريق|agent|humain|staff|besoin d aide|aidez moi|assistance|human|موظف|مساعدة|عاونوني|عاوني|"
-                 "need help|je suis perdu|je suis perdue|i m lost|i am lost|انا تايه|انا ضايع|بغيت شي حد يعاوني") or re.fullmatch(
-                     r"aide|(?:(?:please|can you|could you) )?help(?: me)?(?: please)?", norm):
+    # Le lieu recherché est explicite. Une demande d'aide sans destination
+    # doit au contraire donner l'option de s'adresser au personnel.
+    norm = re.sub(r"^(?:j ai besoin d aide|j ai besoin de l aide|je veux de l aide|i need help) "
+                  r"(?:pour (?:trouver|rejoindre|me rendre)|(?:to )?find(?:ing)?) ", "", norm)
+    if has(norm, "agente|personal|ayuda|ayudame|estoy perdid[oa]|asistencia|تلفت|تلفت ليا الطريق|agent|humain|staff|besoin (?:d |de l |de votre |d un peu d )aide|a l aide|assistance|human|موظف|مساعدة|عاونوني|عاوني|"
+                 "need (?:some |your )?help|(?:veux|voudrais|cherche) de l aide|je (?:me )?suis perdue?|i m lost|i am lost|انا تايه|انا ضايع|بغيت شي حد يعاوني") or re.fullmatch(
+                     rf"(?:aide|{ASK_FOR_HELP})(?: svp| s il vous plait| merci)?|"
+                     r"(?:(?:please|can you|could you) )?help(?: me)?(?: please)?", norm):
         return reply("assistance", "staff", assist="staff")
 
     step_free = bool(STEP_FREE.search(norm))
     if step_free:
         norm = " ".join(STEP_FREE.sub(" ", norm).split())
+    if has(norm, PHARMACY):
+        return reply("poi", "pharmacy", poi=POIS["information"])
+    if passport_desk or has(norm, CUSTOMS):
+        return reply("poi", "information")
+
+    # Une demande d'aide pour trouver un lieu précis se traite comme la
+    # recherche de ce lieu. Sans objet, la demande reste destinée au personnel.
+    norm = re.sub(ASK_FOR_HELP + r"(?: a| pour)?(?: trouver| retrouver| aller)? ", "", norm)
+    norm = spoken_references(norm)
 
     scan = has(norm, SCAN_TICKET) or re.fullmatch(
         r"(?:(?:je veux |je souhaite )?scanner|(?:i want to )?scan|(?:quiero )?escanear|امسح|نسكاني|سكاني)(?: svp| please| por favor| عفاك)?", norm
@@ -442,9 +537,24 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         result = reply("flight", wording, values=values)
         if wording == "boarding_tie":
             result["intent"] = "next_flight"
-        if has(norm, "decollage|decolle|decollent|take off|takeoff|despegue|despega|الاقلاع|تقلع"):
+        if has(norm, TAKEOFF):
             result["message"] = phrase("boarding_only", locale) + " " + result["message"]
         return {**result, "departures": departures}
+
+    if re.fullmatch(
+        r"(?:et |alors )?(?:c est par ou|par ou|comment (?:je peux |puis je |je dois )?y aller|"
+        r"comment j y vais|montre[z]? moi (?:le chemin|l itineraire)|repete[z]?|encore une fois|"
+        r"how do i get there|which way|show me the way|repeat|como llego|repite|كيف اصل|عاود)"
+        r"(?: svp| s il vous plait| please| por favor| عفاك)?", norm
+    ):
+        if flight_code:
+            intent, code = flight_status(data, flight_code)
+            return reply("flight", "repeat_route" if code else intent, code=code)
+        if data.get("lost_flight"):
+            return reply("flight", "unavailable")
+        if data.get("selected_poi"):
+            return reply("poi", "repeat_route", poi=data["selected_poi"])
+        return reply("welcome", "welcome")
 
     # Une demande de trajet sans marches seule reprend uniquement le trajet déjà validé.
     if step_free:
@@ -476,6 +586,9 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     for rule, pattern in SERVICE_RULES.items():
         match = re.search(r"\b(?:" + pattern + r")\b", rail_text if rule == "rail" else norm)
         if match:
+            # « Des infos sur mon vol » ne demande pas un trajet vers l'accueil.
+            if rule == "information" and has(norm, FLIGHT + "|" + STATUS + r"|[a-z]{2,3} ?\d{1,4}"):
+                continue
             if rule == "checkin":
                 checkin = match
             if rule == "baggage" and checkin and checkin.start() <= match.start() < checkin.end():
@@ -493,9 +606,14 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         if not services:
             return reply("poi", "service_disabled")
 
-    if {key for _, key in services} == {"toilet", "prayer"}:
+    keys = {key for _, key in services}
+    if len(keys) > 1 and keys.issubset(POIS) and (
+        keys == {"toilet", "prayer"} or not llm or step_free
+        or has(norm, "puis|ensuite|apres|then|despues|luego|ثم|من بعد")
+    ):
         choices = [POIS[key] for _, key in sorted(services)]
-        return {**reply("poi", "service_choice"), "choices": choices}
+        wording = "service_choice" if keys == {"toilet", "prayer"} else "multiple_services"
+        return {**reply("poi", wording), "intent": "service_choice", "choices": choices}
 
     # Une préférence de pause ne fixe ni le temps disponible ni une offre.
     # La décision revient au calculateur de trajet après validation du départ.
@@ -528,6 +646,14 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
 
     if services:
         label, count, model = classify([key for _, key in sorted(services)], False if step_free else llm)
+        if label == "checkin":
+            # Seule la zone de formalités est sur le plan, pas les comptoirs
+            # des compagnies. La borne B02 se trouve déjà dans cette zone.
+            if kiosk == "B02":
+                return reply("checkin", "already_here", tokens=count, model=model)
+            if any(edge["destination"] == "node.checkin" for edge in data["edges"]):
+                return reply("checkin", "checkin", poi="node.checkin", tokens=count, model=model)
+            return reply("poi", "information", tokens=count, model=model)
         if label == "baggage" and has(
             norm, "recoger|recoge|recogida|retiro|recuperer|retrait|livraison|claim|collect|pick up|استلام|استلم|ناخد"
         ) and not has(norm, "perdid[oa]s?|perdi|perdu[s]?|egare[s]?|manquant[s]?|missing|lost|ضاع|ضاعت|مفقود"):
@@ -569,10 +695,23 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         intent, code = identify(MY_TIMING.sub("vol", norm), data, flight_code)
         return reply("flight", "timing" if code else intent, code=code)
     intent, code = identify(norm, data, flight_code)
+    if code and intent == "status" and has(norm, BOARDING_TIME):
+        # Même fuseau et contrôles de fraîcheur que le tableau des départs.
+        # Les seules heures connues sont celles de l'embarquement.
+        boarding, values, _ = next_boarding(code.lower(), data)
+        if boarding != "next_flight":
+            return reply("flight", "unavailable")
+        result = reply("flight", "boarding_time", code=code, values=values)
+        if has(norm, TAKEOFF):
+            result["message"] = phrase("boarding_only", locale) + " " + result["message"]
+        return {**result, "intent": "status"}
     if intent:
         return reply("flight", intent, code=code)
     if step_free:
         return reply("poi", "step_free")
+    if has(norm, r"aeroport|airport|aeropuerto|(?:ال)?مطار|wi ?fi|internet|bureau de change|distributeur|"
+                 r"consigne|terminal|bornes? de recharge|recharger mon telephone|atm|currency exchange"):
+        return reply("poi", "information")
     # /ask teste les salutations avant de charger le programme. Une formule de
     # politesse suivie d'une ville doit laisser la seconde passe traiter la ville.
     if re.fullmatch(r"(?:hola|buenos dias|buenas tardes|buenas noches|bonjour|bonsoir|salut|hello|hi|welcome|salam|مرحبا|السلام|سلام|اهلا)"

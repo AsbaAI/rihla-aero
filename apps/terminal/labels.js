@@ -1,6 +1,27 @@
 import { extraLabel } from "./languages-extra.js";
 // FR, EN, AR. Le texte provenant des services reste distinct de ces libellés.
 const words = {
+  liveCamera: ["Caméra", "Camera", "الكاميرا", "Cámara", "الكاميرا"],
+  police: ["Police", "Police", "الشرطة", "Policía", "البوليس"],
+  followUp: [
+    "Conversation · Rouvrir le micro après chaque réponse, jusqu’à 5 questions. Le silence met fin à la conversation.",
+    "Conversation · Reopen the mic after each answer, up to 5 questions. Silence ends the conversation.",
+    "محادثة · تشغيل الميكروفون بعد كل جواب حتى 5 أسئلة. تنتهي المحادثة عند الصمت.",
+    "Conversación · Reactivar el micrófono después de cada respuesta, hasta 5 preguntas. El silencio termina la conversación.",
+    "محادثة · شعل الميكرو بعد كل جواب حتى 5 أسئلة. السكوت كيسالي المحادثة.",
+  ],
+  stopDialog: ["Arrêter la conversation", "End conversation", "إنهاء المحادثة", "Finalizar conversación", "سالي المحادثة"],
+  privateVoice: [
+    "Posez une question sur l’aéroport. Le micro se coupe après une pause ou au bout de 14 secondes. Le serveur privé transcrit la voix sans la conserver. Évitez les données personnelles.",
+    "Ask an airport question. The microphone stops after a pause or 14 seconds. The private server transcribes your voice without saving it. Avoid personal details.",
+    "اسأل عن المطار. يتوقف الميكروفون بعد صمت أو 14 ثانية. يحوّل الخادم الخاص صوتك إلى نص دون حفظه. تجنب المعلومات الشخصية.",
+    "Pregunta por el aeropuerto. El micrófono se apaga al hacer una pausa o tras 14 segundos. El servidor privado transcribe tu voz sin guardarla. Evita datos personales.",
+    "سول على المطار. الميكرو كيحبس ملي كتسكت أو من بعد 14 ثانية. السيرفر الخاص كيكتب كلامك بلا ما يخزنو. بلا معلومات شخصية.",
+  ],
+  micPermission: ["Autorisez le micro…", "Allow microphone access…", "اسمح بالميكروفون…", "Permite el micrófono…", "سمح بالميكرو…"],
+  transcribing: ["Micro coupé · Transcription…", "Mic off · Transcribing…", "الميكروفون مغلق · جارٍ التحويل…", "Micro apagado · Transcribiendo…", "الميكرو مسدود · كنكتب…"],
+  noSpeech: ["Je n’ai pas bien entendu. Réessayez ou écrivez ici.", "I didn’t catch that. Try again or type here.", "لم أسمع جيداً. أعد المحاولة أو اكتب هنا.", "No te oí bien. Repite o escribe aquí.", "ما سمعتش مزيان. عاود أو كتب هنا."],
+  voiceBusy: ["Micro occupé. Réessayez dans un instant.", "Busy. Try again shortly.", "أعد المحاولة بعد قليل.", "Vuelve a intentarlo en un momento.", "عاود من هنا شوية."],
   webNotice: [
     "Démo web · Utilisez uniquement des données fictives.",
     "Web demo · Use fictional information only.",

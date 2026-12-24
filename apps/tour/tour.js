@@ -518,7 +518,7 @@ function cameraAt(legs, timeline, index, frame) {
 
 // Chaque tronçon est une scène pédagogique indépendante. La maquette ne décrit
 // ni les distances réelles ni le plan d'un aéroport existant.
-export function mountTour(container, payload, lang = "fr") {
+export function mountTour(container, payload, lang = "fr", onStep = () => {}) {
   const code = lang === "ma" || lang === "ary" ? "ary-MA" : lang;
   const i = Math.max(0, tourLanguages.indexOf(code));
   const rtl = code === "ar" || code === "ary-MA";
@@ -582,6 +582,7 @@ export function mountTour(container, payload, lang = "fr") {
   controls.append(readout);
   function sync() {
     cancelAnimationFrame(frame);
+    report();
     play.textContent = playing
       ? tr("Pause", "Pause", "توقف", "Pausa", "وقّف")
       : t === 1 && index === steps.length - 1
@@ -590,6 +591,10 @@ export function mountTour(container, payload, lang = "fr") {
     prev.disabled = index === 0;
     next.disabled = index === steps.length - 1;
     if (playing) frame = requestAnimationFrame(tick);
+  }
+  function report() {
+    const current = t * (timeline.durations[index] - 1);
+    onStep(index, directionAt(steps, timeline, index, current), playing);
   }
   function show(n) {
     index = n;
@@ -609,6 +614,7 @@ export function mountTour(container, payload, lang = "fr") {
     last = now;
     if (now - lastPaint >= 40 || t === 1) {
       paint(cameraAt(steps, timeline, index, t * (frames - 1)));
+      report();
       lastPaint = now;
     }
     if (t === 1) {
@@ -620,9 +626,33 @@ export function mountTour(container, payload, lang = "fr") {
     } else frame = requestAnimationFrame(tick);
   }
   show(0);
-  return () => {
+  const stop = () => {
     playing = false;
     cancelAnimationFrame(frame);
     container.replaceChildren();
+  };
+  stop.pause = () => {
+    playing = false;
+    sync();
+  };
+  return stop;
+}
+
+// Même seuil de sortie du virage et même arrêt que dans tools/guidage/footer.js.
+function directionAt(steps, timeline, index, frame) {
+  if (index === steps.length - 1 && frame >= timeline.durations[index] - timeline.arrival)
+    return "arrival";
+  return cameraAt(steps, timeline, index, frame) > 0.5 ? "straight" : steps[index].turn;
+}
+
+// Les films de la maquette sont exportés à 24 i/s. Les films opérateur n'ont
+// pas de repères temporels vérifiés et ne doivent jamais employer cette horloge.
+export function filmCues(steps, onStep) {
+  const timeline = routeTimeline(steps, 24);
+  return (seconds, playing) => {
+    let frame = Math.min(timeline.total - 1, Math.floor(seconds * 24));
+    let index = 0;
+    while (frame >= timeline.durations[index]) frame -= timeline.durations[index++];
+    onStep(index, directionAt(steps, timeline, index, frame), playing);
   };
 }

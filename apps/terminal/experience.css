@@ -267,3 +267,29 @@ body[data-arrival] #stageSlot #stage {
 #guide:not([hidden]) ~ .dialogue:has(#webNotice:not([hidden])) #ask {
   grid-column: 1/-1;
 }
+
+#voiceStatus {
+  color: var(--primary);
+  font-size: .94rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+#voiceStatus.warning { color: #ac1535; }
+#content label:has(#followUp) {
+  cursor: pointer;
+  display: flex;
+  align-items: flex-start;
+  gap: .8rem;
+  font-size: 1rem;
+  padding: .85rem;
+  border-radius: .8rem;
+  background: var(--paper);
+}
+#followUp {
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: none;
+  accent-color: var(--primary);
+}
+#mic[data-conversation] { font-size: 1rem; }
+#mic[data-conversation] .waveform { display: none; }

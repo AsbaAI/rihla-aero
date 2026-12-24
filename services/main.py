@@ -42,8 +42,13 @@ async def lifespan(app):
 
 app.router.lifespan_context = lifespan
 # Sur Render, l’absence du drapeau ne doit pas ouvrir le laboratoire.
-app.state.web_demo = os.getenv("RIHLA_WEB_DEMO") == "1" or bool(os.getenv("RENDER_EXTERNAL_HOSTNAME"))
-hosts = web_demo.configure(lab) if app.state.web_demo else ["127.0.0.1", "localhost", "testserver"]
+app.state.interactive = os.getenv("RIHLA_INTERACTIVE") == "1"
+app.state.web_demo = (
+    app.state.interactive or os.getenv("RIHLA_WEB_DEMO") == "1"
+    or bool(os.getenv("RENDER_EXTERNAL_HOSTNAME"))
+)
+hosts = (web_demo.configure(lab, app.state.interactive) if app.state.web_demo
+         else ["127.0.0.1", "localhost", "testserver"])
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
 
 
@@ -55,7 +60,9 @@ async def invalid(request, exc):
 
 @app.middleware("http")
 async def guard(request: Request, call_next):
-    if app.state.web_demo and not web_demo.allowed(request.method, request.scope["path"]):
+    if app.state.web_demo and not web_demo.allowed(
+        request.method, request.scope["path"], app.state.interactive
+    ):
         return JSONResponse({"detail": "NOT_FOUND"}, status_code=404)
     if request.url.path.startswith("/v2/") and request.method != "GET":
         if (
@@ -66,7 +73,9 @@ async def guard(request: Request, call_next):
         if request.url.path != "/v2/vision/frame":
             length = request.headers.get("content-length", "")
             limit = 32768 if request.url.path == "/v2/admin/config" else 8192
-            if not length.isdecimal() or len(length) > 5 or int(length) > limit:
+            if request.url.path == "/v2/transcribe":
+                limit = 448000  # 14 secondes à 16 kHz, PCM mono 16 bits.
+            if not length.isdecimal() or len(length) > 6 or int(length) > limit:
                 return JSONResponse({"detail": "REQUEST_SIZE"}, status_code=413)
     response = await call_next(request)
     response.headers.update(
@@ -79,7 +88,8 @@ async def guard(request: Request, call_next):
         }
     )
     if app.state.web_demo:
-        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if not app.state.interactive:
+            response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
     if request.url.path not in ("/docs", "/redoc", "/docs/oauth2-redirect"):
         response.headers["Content-Security-Policy"] = (

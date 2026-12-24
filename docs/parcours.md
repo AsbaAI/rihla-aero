@@ -4,6 +4,8 @@
 
 **Règle du parcours**. Un choix explicite ou une destination unique ouvre le calculateur. Une ambiguïté, une urgence ou un vol non confirmé suspendent le guidage concerné. Les vols et distances du laboratoire sont fictifs.
 
+La [démo privée sur téléphone et ordinateur](demo-interactive.md) accepte une dictée ou une conversation après accord. Dans cette démo, les demandes de police, d’enfant perdu et de secours interrompent la navigation et invitent à contacter le personnel sur place. Le bouton d’aide montre les mêmes choix. Le plan, la flèche animée et le média guidé gardent un avatar visible.
+
 ## 1. Comment la borne décide quoi afficher
 
 ```mermaid

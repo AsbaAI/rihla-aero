@@ -4,8 +4,11 @@ import { openGestures } from "./gestures.js";
 import { languages, label } from "./labels.js";
 import { icon } from "./icons.js";
 import { api } from "./network.js";
+import { createCamera } from "./camera.js";
+import { microphone } from "./microphone.js";
 import { renderMap } from "./map.js";
 import { playFilm } from "./film.js";
+import { showDirections } from "./directions.js";
 import { openVideo } from "./scan.js";
 import { openMatch, jerseyGreeting } from "./match.js";
 import { scene, watchPresence } from "./scene.js";
@@ -76,6 +79,25 @@ let stopWelcome,
   savedCode = "",
   expires;
 const robot = scene($("stage"));
+// En défilant, conserver le même avatar 3D à la place de l'emblème.
+// Le parent #stageSlot garde sa place pour éviter les sauts de mise en page.
+const dockAvatar = () => {
+  const stage = $("stage");
+  const slot = $("stageSlot");
+  if (stage.parentNode !== slot || document.body.hasAttribute("data-arrival")) return;
+  const edge = document.querySelector("header").getBoundingClientRect().bottom;
+  const rect = slot.getBoundingClientRect();
+  if (!rect.height) return;
+  if (!stage.classList.contains("docked"))
+    slot.style.setProperty("--avatar-height", rect.height + "px");
+  stage.classList.toggle("docked", rect.bottom < edge + 35);
+};
+window.addEventListener("scroll", dockAvatar, { passive: true });
+window.addEventListener("resize", dockAvatar);
+new ResizeObserver(dockAvatar).observe($("stageSlot"));
+new ResizeObserver(() => {
+  $("reply").style.setProperty("--voice-height", $("voiceStatus").offsetHeight + "px");
+}).observe($("voiceStatus"));
 const cue = createGuideCue({
   robot,
   t,
@@ -84,6 +106,22 @@ const cue = createGuideCue({
   canSpeak: () => !playback && !utterance && !listening,
 });
 let interaction = 0;
+const camera = createCamera({
+  button: $("liveCamera"),
+  api,
+  session,
+  lang: () => lang,
+  flights: () => state?.flights || [],
+  onPresence: () => welcome(true),
+  onTicket: confirmTicket,
+  onError: (message) => show("error", message, true),
+});
+$("liveCamera").onclick = () => {
+  if (!state?.interactive || !state.vision || state.alert) return;
+  show("error");
+  if (camera.active()) camera.stop();
+  else camera.open();
+};
 let jerseyHint = null,
   fanTimer,
   correctedSide = null;
@@ -156,6 +194,41 @@ let gesturePanel,
 let voiceAccepted = false,
   soundSuppressed = false;
 let welcomeTimeout, scanTimeout, listenTimeout, playback, utterance;
+let conversation, transcriptTimeout;
+// Chaque relance utilise une nouvelle prise de son, jamais en même temps que la réponse.
+function endConversation() {
+  if (!conversation) return;
+  clearTimeout(conversation.timer);
+  conversation = null;
+  if (listening) stopSpeech();
+  $("mic").querySelector("span").textContent = t("speak");
+  $("mic").setAttribute("aria-label", t("speak"));
+  delete $("mic").dataset.conversation;
+}
+function micLabel() {
+  const text = t(conversation ? "stopDialog" : listening ? "stop" : "speak");
+  $("mic").querySelector("span").textContent = text;
+  $("mic").setAttribute("aria-label", text);
+}
+function followUp(current) {
+  if (!current || conversation !== current) return;
+  if (--current.remaining < 1 || modal.open || !state?.transcription || state.alert ||
+      document.hidden || !$("error").hidden || $("question").value || $("send").disabled)
+    return endConversation();
+  const deadline = performance.now() + 19000;
+  function waitForReply() {
+    if (conversation !== current) return;
+    if (document.hidden || modal.open || !state?.transcription || performance.now() >= deadline)
+      return endConversation();
+    if (utterance || playback || !$("turnCue").hidden || $("map").classList.contains("tracing")) {
+      current.timer = setTimeout(waitForReply, 280);
+      return;
+    }
+    interact();
+    listen();
+  }
+  current.timer = setTimeout(waitForReply, 950);
+}
 const originalLines = {
   greet: ["fr", "en", "ar"],
   scan: ["fr", "en", "ar"],
@@ -301,11 +374,14 @@ function stopSpeech() {
     speech.onresult = speech.onend = speech.onerror = null;
     speech.abort();
   }
-  if (listening) robot.act("idle");
+  if (listening) {
+    robot.act("idle");
+    show("voiceStatus");
+  }
   speech = null;
   listening = false;
   $("mic").setAttribute("aria-pressed", "false");
-  $("mic").querySelector("span").textContent = t("speak");
+  micLabel();
   cancelVoice();
 }
 function notice(key, warning = false) {
@@ -327,7 +403,7 @@ function dismiss() {
   gesturePanel = null;
   stopSpeech();
   clearTimeout(scanTimeout);
-  if (modal.classList.contains("scanMode")) {
+  if (modal.contains($("stage"))) {
     robot.act("idle");
     $("stageSlot").append($("stage"));
     modal.classList.remove("scanMode");
@@ -343,7 +419,12 @@ function dismiss() {
   show("modalNotice");
 }
 function dialog(key) {
+  endConversation();
+  if (key !== "speak") camera.stop();
   dismiss();
+  document.querySelector("#film video")?.pause();
+  stopTour?.pause?.();
+  modal.querySelector(".boardHead").prepend($("stage"));
   $("title").textContent = t(key);
   modal.showModal();
 }
@@ -394,6 +475,8 @@ function releaseFilm() {
 }
 function clearPlan() {
   cue.stop();
+  silenceDirections();
+  $("home").append($("stageSlot"));
   commerce.clear();
   releaseFilm();
   clearTimeout(refresh);
@@ -408,6 +491,10 @@ function clearPlan() {
     $(id).replaceChildren();
 }
 function reset() {
+  endConversation();
+  clearTimeout(transcriptTimeout);
+  camera.stop();
+  show("voiceStatus");
   forgetFan();
   comfortEligible = false;
   endSalute();
@@ -457,6 +544,10 @@ function assistanceEnabled() {
   return accessible || slowVoice || document.documentElement.matches(".contrast,.large,.seated");
 }
 function translate(next) {
+  if (next !== lang) {
+    endConversation();
+    camera.stop();
+  }
   lang = languages.includes(next) ? next : "fr";
   document.documentElement.lang = lang === "ma" ? "ary" : lang;
   document.documentElement.dir = ["ar", "ma"].includes(lang) ? "rtl" : "ltr";
@@ -499,7 +590,10 @@ function renderStatus() {
   $("resume").hidden = state.web_demo || kiosk !== "B02";
   $("webNotice").hidden = $("simulate").hidden = !state.web_demo;
   $("tryWelcome").hidden = !!state.web_demo;
-  $("scan").hidden = $("clips").hidden = !!state.web_demo;
+  $("clips").hidden = !!state.web_demo;
+  $("liveCamera").hidden = !(state.interactive && state.vision);
+  $("scan").hidden = state.web_demo && !state.interactive;
+  $("simulate").className = state.interactive ? "minor" : "major";
   document.querySelector('#tools [data-t="budget"]').hidden = !!state.web_demo;
   $("source").textContent = t(state.source === "simulation" ? "source" : state.source);
   $("time").textContent = time(state.clock);
@@ -511,7 +605,7 @@ function renderStatus() {
   $("sport").disabled = false;
   $("sport").hidden = !state.match;
   show("cameraNotice", jerseyKey(state) && state.jersey_camera ? t("cameraNotice") : "");
-  $("mic").hidden = state.web_demo || !state.voice;
+  $("mic").hidden = (state.web_demo && !state.interactive) || !state.voice;
   $("sound").hidden = !state.voice;
   $("tryWelcome").disabled = !!state.alert;
   $("services").disabled = !state.pois?.length;
@@ -570,7 +664,14 @@ async function update() {
     if (next.alert) return;
     if (playback && prev?.voice_rate !== next.voice_rate)
       playback.playbackRate = (next.voice_rate / 100) * (slowVoice ? 0.82 : 1);
+    if (!next.interactive || !next.vision || !next.scan) camera.stop();
+    if (prev && (prev.transcription !== next.transcription || prev.interactive !== next.interactive)) {
+      voiceAccepted = false;
+      endConversation();
+      stopSpeech();
+    }
     if (!next.voice && (audio || listening || playback || utterance)) {
+      endConversation();
       stopSpeech();
       setAudio(false);
     }
@@ -624,8 +725,24 @@ async function update() {
   }
 }
 
+// Une question, une alerte ou une annonce de vol restent prioritaires.
+let directionVoice;
+function silenceDirections() {
+  if (directionVoice && (directionVoice === playback || directionVoice === utterance))
+    cancelVoice();
+  directionVoice = null;
+}
+function announceDirection(message, turn) {
+  if (modal.open || listening || document.hidden || state?.alert) return;
+  silenceDirections();
+  if (playback || utterance) return;
+  if (turn === "left" || turn === "right") robot.act(turn, 2100);
+  say(message, null, "", turn);
+  directionVoice = utterance || playback;
+}
 async function view(mode, resume) {
   cue.stop();
+  silenceDirections();
   if (!plan) return;
   const film = plan.video;
   if (mode === "film" && !film) mode = "map";
@@ -641,7 +758,25 @@ async function view(mode, resume) {
   $("tourTab").setAttribute("aria-pressed", open);
   $("planTab").setAttribute("aria-pressed", mode === "map");
   $("filmTab").setAttribute("aria-pressed", mode === "film");
+  const report = showDirections(
+    plan.steps,
+    lang,
+    (node) => node.startsWith("gate.") ? t("gate") + " " + station(node) : station(node),
+    announceDirection,
+    silenceDirections,
+  );
   if (mode === "film") {
+    let sync;
+    if (film.source === "simulation") {
+      try {
+        const { filmCues } = await import("/tour/tour.js");
+        if (stamp !== tourVersion || !plan) return;
+        sync = filmCues(plan.steps, report);
+      } catch {
+        // Le film contient déjà des indications incrustées.
+        if (stamp !== tourVersion || !plan) return;
+      }
+    }
     $("film").hidden = $("replay").hidden = false;
     stopFilm = playFilm(
       $("film"),
@@ -657,13 +792,14 @@ async function view(mode, resume) {
       $("replay"),
       t,
       resume,
+      sync,
     );
     return;
   }
   if (!open) return;
   try {
     const { mountTour } = await import("/tour/tour.js");
-    if (stamp === tourVersion && plan) stopTour = mountTour($("tour"), plan, lang);
+    if (stamp === tourVersion && plan) stopTour = mountTour($("tour"), plan, lang, report);
   } catch {
     if (stamp === tourVersion) {
       view("map");
@@ -741,6 +877,7 @@ function renderGuide(preferred, announceCoupon = false, resume) {
   const p = plan,
     f = byCode(choice.flight_code);
   $("home").hidden = true;
+  $("guideAvatar").append($("stageSlot"));
   $("guide").hidden = false;
   $("code").textContent = f ? t(f.city) + " · " + f.code : t("services");
   $("destination").textContent = f
@@ -839,7 +976,7 @@ function renderGuide(preferred, announceCoupon = false, resume) {
 function refreshGuide() {
   clearTimeout(refresh);
   if (!plan) return;
-  if ($("send").disabled || modal.open) {
+  if ($("send").disabled || modal.open || listening) {
     // Ne pas laisser une carte périmée derrière une demande prioritaire.
     if (choice?.flight_code && !currentBoardings([plan.departure])) {
       clearPlan();
@@ -993,17 +1130,26 @@ function askDestination(answer) {
   }
   say(answer.message);
 }
-function assist(kind, message) {
+function assist(kind, message, intent) {
   // L’aide doit pouvoir interrompre une recherche ou un trajet en cours.
   ++turn;
   $("send").disabled = false;
   show("reply");
   $("comfortOffer").hidden = true;
-  dialog(kind || "help");
+  dialog(intent === "police" ? "police" : kind || "help");
   if (state?.web_demo) {
+    content.append(element("strong", t("kiosk") + " " + kiosk, "helpKiosk"));
     if (message) content.append(element("p", message));
     content.append(element("p", t("webHelp"), "warning"));
-    say(t("webHelp"));
+    say(message || t("webHelp"));
+    if (!kind) {
+      for (const item of ["lost_child", "medical", "police", "staff"]) {
+        action(t(item), () => {
+          dismiss();
+          ask(t(item));
+        });
+      }
+    }
     return;
   }
   const location = t("kiosk") + " " + kiosk;
@@ -1041,8 +1187,18 @@ function assist(kind, message) {
     });
   }
 }
-async function ask(text) {
+async function ask(text, spoken = false) {
   if (!text) return;
+  if (listening) stopSpeech();
+  clearTimeout(transcriptTimeout);
+  if (!spoken) endConversation();
+  show("voiceStatus", spoken ? "« " + text + " »" : "");
+  if (spoken) transcriptTimeout = setTimeout(() => {
+    if (!listening) show("voiceStatus");
+  }, 6000);
+  cue.stop();
+  document.querySelector("#film video")?.pause();
+  stopTour?.pause?.();
   $("comfortOffer").hidden = true;
   if (plan && choice?.flight_code) {
     const words = text
@@ -1092,6 +1248,7 @@ async function ask(text) {
   try {
     const answer = await request("ask", { text, lang });
     if (ticket !== turn) return;
+    if (answer.agent === "guardrails" || answer.assist) show("voiceStatus");
     if (answer.lang !== lang) translate(answer.lang);
     robot.act("idle");
     if (answer.accessible) {
@@ -1117,13 +1274,14 @@ async function ask(text) {
     if (answer.assist) {
       choice = null;
       clearPlan();
-      assist(answer.assist, answer.message);
+      assist(answer.assist, answer.message, answer.intent);
       return;
     }
     if (answer.flight_code || answer.poi) {
       const activity = ["coffee", "shop", "stay"].find((option) => answer[option]);
       if (answer.stay && /non merci|no thanks|no gracias|لا شكرا/iu.test(text)) commerce.decline();
-      const keepStop = answer.intent === "timing" && choice?.flight_code === answer.flight_code;
+      const keepStop = ["timing", "repeat_route", "status", "identified"].includes(answer.intent)
+        && answer.flight_code && choice?.flight_code === answer.flight_code;
       const pending = navigate(
         answer.poi ? { poi: answer.poi } : { flight_code: answer.flight_code },
         keepStop ? selection() : activity,
@@ -1133,6 +1291,8 @@ async function ask(text) {
       if (turn !== current || !plan) return;
       if (!activity && !["identified", "timing"].includes(answer.intent))
         show("reply", answer.message);
+      if (["pharmacy", "status"].includes(answer.intent))
+        say(answer.message + " " + $("firstStep").textContent);
     } else {
       if (answer.agent === "flight" || answer.intent === "already_here") {
         clearPlan();
@@ -1159,53 +1319,69 @@ $("ask").onsubmit = (e) => {
   e.preventDefault();
   ask($("question").value.trim());
 };
-// Une écoute courte et volontaire. Pas de relance automatique ni d’enregistrement.
+// Une question par défaut. Le mode conversation demande un accord distinct.
 function listen(confirmFlight = null) {
   if (listening) {
     stopSpeech();
     show("reply");
     return;
   }
-  const feedback = confirmFlight ? "modalNotice" : "reply";
-  if (!Recognition || !state?.voice || state.web_demo) {
+  const feedback = confirmFlight ? "modalNotice" : "voiceStatus";
+  const local = !!state?.transcription;
+  if ((!local && !Recognition) || !state?.voice || (state.web_demo && !state.interactive)) {
     show(feedback, t("voiceUnavailable"));
     return;
   }
   if (!voiceAccepted) {
     dialog("speak");
-    content.append(element("p", t("voiceNotice")));
+    content.append(element("p", t(local ? "privateVoice" : "voiceNotice")));
+    const follow = local && !confirmFlight && option("followUp", "followUp", false);
     action(
       t("listen"),
       () => {
+        if (follow?.checked) {
+          conversation = { remaining: 5 };
+          $("mic").dataset.conversation = "";
+        }
         dismiss();
         voiceAccepted = true;
         if (!soundSuppressed) setAudio(true);
-        listen();
+        listen(confirmFlight);
       },
       "major",
     );
     return;
   }
+  clearTimeout(transcriptTimeout);
+  cue.stop();
+  // Une relance sans réponse ne doit pas bloquer le film. La question
+  // effectivement reçue le met en pause dans ask().
+  if (!conversation || conversation.remaining === 5) {
+    document.querySelector("#film video")?.pause();
+    stopTour?.pause?.();
+  }
   stopSpeech();
   try {
-    const input = new Recognition();
-    speech = input;
-    input.lang = locale();
-    input.interimResults = false;
-    input.continuous = false;
-    const fail = () => {
+    let input;
+    const fail = (key) => {
       if (speech !== input) return;
       stopSpeech();
-      show(feedback, t("voiceUnavailable"));
+      endConversation();
+      show(feedback, t(typeof key === "string" ? key : "voiceUnavailable"), true);
     };
-    input.onerror = input.onend = fail;
-    input.onresult = (e) => {
+    const progress = (key) => {
       if (speech !== input) return;
-      const question = e.results[0][0].transcript.trim();
+      show(feedback, t(key));
+      if (key === "transcribing") robot.act("think");
+    };
+    const result = (question) => {
+      if (speech !== input) return;
       stopSpeech();
       show(feedback);
       if (!confirmFlight) {
-        if (question) ask(question);
+        const current = conversation;
+        if (question) ask(question, true).then(() => followUp(current));
+        else endConversation();
         return;
       }
       const response = question
@@ -1231,25 +1407,37 @@ function listen(confirmFlight = null) {
       else if (["non", "no", "لا", "annuler", "cancel"].includes(response)) dismiss();
       else show(feedback, t("repeatConfirm"));
     };
+    if (local) {
+      input = microphone(session, lang, progress, result, fail);
+    } else {
+      input = new Recognition();
+      input.lang = locale();
+      input.interimResults = input.continuous = false;
+      input.onerror = input.onend = fail;
+      input.onresult = (e) => result(e.results[0][0].transcript.trim());
+    }
+    speech = input;
     listening = true;
     robot.act("listen");
     $("mic").setAttribute("aria-pressed", "true");
-    $("mic").querySelector("span").textContent = t("stop");
-    show(feedback, t("listening"));
-    listenTimeout = setTimeout(fail, 14000);
+    micLabel();
+    if (!local) progress("listening");
+    listenTimeout = setTimeout(fail, local ? 40000 : 14000);
     input.start();
   } catch {
     stopSpeech();
+    endConversation();
     show(feedback, t("voiceUnavailable"));
   }
 }
-$("mic").onclick = () => listen();
+$("mic").onclick = () => conversation ? endConversation() : listen();
 $("sound").onclick = () => {
   stopSpeech();
   soundSuppressed = audio;
   setAudio(!audio);
   if (!audio) return;
-  if (plan) speakGuide();
+  if (plan && !$("wayfinding").hidden) say($("guidanceText").textContent);
+  else if (plan) speakGuide();
   else if ($("reply").textContent) say($("reply").textContent);
   else {
     robot.act("wave");
@@ -1688,6 +1876,15 @@ function promptForTicket(isMatch) {
 }
 async function inviteScan(isMatch = false) {
   if (!state?.vision || !state.scan || state.alert) return;
+  if (state.interactive) {
+    endConversation();
+    dismiss();
+    if (!soundSuppressed) setAudio(true);
+    robot.act("point");
+    say(t("scanning"), "scan");
+    camera.open(true);
+    return;
+  }
   isMatch = isMatch === true;
   scanner();
   if (!soundSuppressed) setAudio(true);
@@ -1816,6 +2013,7 @@ document.addEventListener("visibilitychange", () => {
 });
 // Le tactile et le clavier gardent la priorité sur un accueil en attente.
 function manual(e) {
+  if (conversation && !e.target.closest?.("#mic")) endConversation();
   hideFan();
   interaction++;
   comfortEligible = false;
@@ -1862,14 +2060,15 @@ function proposeComfort() {
     document.body.hasAttribute("data-arrival") ? 4600 : 100,
   );
 }
-function welcome() {
+function welcome(fromCamera = false) {
   if (
     !state ||
     state.alert ||
     document.hidden ||
     modal.open ||
     plan ||
-    sid ||
+    (sid && fromCamera !== true) ||
+    (fromCamera === true && ($("send").disabled || !$("reply").hidden || !$("voiceStatus").hidden)) ||
     stopWelcome ||
     listening ||
     $("question").value

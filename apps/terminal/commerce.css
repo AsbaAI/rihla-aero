@@ -143,3 +143,15 @@
     max-width: 11rem;
   }
 }
+
+/* Garder des modules QR lisibles même dans la colonne étroite du guidage. */
+#guide .summary .passCoupon .passZoom {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  text-align: center;
+}
+#guide .summary .passZoom img {
+  width: min(100%, 12rem);
+  scroll-margin-block: 9rem;
+  border-radius: 0;
+}

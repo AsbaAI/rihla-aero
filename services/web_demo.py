@@ -14,7 +14,14 @@ _ASSET = re.compile(
 )
 
 
-def allowed(method, path):
+def allowed(method, path, interactive=False):
+    if interactive:
+        if method == "POST" and path in {
+            "/v2/vision/frame", "/v2/vision/reset", "/v2/transcribe",
+        }:
+            return True
+        if method in {"GET", "HEAD"} and re.fullmatch(r"/v2/ticket/RX10[123]\.png", path):
+            return True
     if method == "POST":
         return path in _WRITE
     if method not in {"GET", "HEAD"}:
@@ -24,9 +31,13 @@ def allowed(method, path):
     return path in _READ or bool(_ASSET.fullmatch(path))
 
 
-def configure(lab):
+def configure(lab, interactive=False):
     host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "")
-    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.onrender\.com", host):
+    if interactive:
+        # Le proxy privé valide son hôte et transmet la requête à localhost.
+        if host:
+            raise RuntimeError("Démo interactive réservée au serveur privé")
+    elif not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.onrender\.com", host):
         raise RuntimeError("Démo web : nom d’hôte Render absent ou invalide")
     for key in (
         "RIHLA_ADMIN_TOKEN", "RIHLA_MERCHANT_TOKEN", "RIHLA_USB_KIOSK", "RIHLA_RTSP_URL",
@@ -35,5 +46,9 @@ def configure(lab):
         if os.getenv(key):
             raise RuntimeError(f"Démo web : retirer la variable {key}")
     lab.store = None
-    lab.configure(Settings(vision=False, scan=False, gestures=False, llm=False))
-    return [host, "127.0.0.1", "localhost"]
+    lab.configure(Settings(
+        vision=interactive, scan=interactive, gestures=False, llm=False,
+        model="yolo" if interactive and os.getenv("RIHLA_YOLO_ONNX") else "motion",
+        active_fps=2 if interactive else 8,
+    ))
+    return ([host] if host else []) + ["127.0.0.1", "localhost"]

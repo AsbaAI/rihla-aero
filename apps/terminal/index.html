@@ -11,6 +11,8 @@
     <link rel="stylesheet" href="/gestures.css" />
     <link rel="stylesheet" href="/arrow.css" />
     <link rel="stylesheet" href="/experience.css" />
+    <link rel="stylesheet" href="/camera.css" />
+    <link rel="stylesheet" href="/directions.css" />
     <script type="module" src="/terminal.js"></script>
   </head>
   <body>
@@ -61,6 +63,7 @@
         </div>
         <section id="guide" class="split" hidden>
           <div class="summary">
+            <div id="guideAvatar"></div>
             <div class="boardHead">
               <button class="plain" id="back">
                 <i data-i="back"></i><span data-t="back"></span></button
@@ -89,6 +92,12 @@
               <button id="planTab" class="tab" data-t="plan"></button
               ><button id="tourTab" class="tab" data-t="tour"></button>
               <button id="replay" class="plain" data-t="replay" hidden></button>
+            </div>
+            <div id="wayfinding" role="status" aria-atomic="true" hidden>
+              <i data-i="direction"></i>
+              <i data-i="pin"></i>
+              <span id="guidanceText"></span>
+              <bdi id="stepCount" dir="ltr"></bdi>
             </div>
             <div id="film" hidden></div>
             <div id="map"></div>
@@ -127,8 +136,12 @@
               ><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b
             ></span>
           </button>
+          <p id="voiceStatus" role="status" dir="auto" hidden></p>
           <div class="quick">
             <button id="simulate" class="major" data-t="tryWelcome" hidden></button>
+            <button type="button" id="liveCamera" class="minor" hidden>
+              <i data-i="camera"></i><span data-t="liveCamera"></span>
+            </button>
             <button id="scan" class="minor" disabled>
               <i data-i="scan"></i><span data-t="scan"></span>
             </button>

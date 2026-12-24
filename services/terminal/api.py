@@ -19,7 +19,7 @@ from services.agents.llm import policy
 from services.agents.router import probe_llm
 from services.core.app import DEMO
 
-from . import commerce
+from . import commerce, speech
 from .guidance import BY_NAME, inventory, media, select_film
 from .navigation import EDGES, POIS, ZONE_ONE, navigate
 from .runtime import lab
@@ -29,6 +29,7 @@ from .schemas import (
     Assist,
     Forget,
     Kiosk,
+    Lang,
     Open,
     Resume,
     Role,
@@ -155,6 +156,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
             and source_camera[0].status()["status"] == "running"
         )
     flights = display_flights(data)
+    interactive = getattr(request.app.state, "interactive", False)
     advertising = c.ad and (
         not c.ad_flight
         or any(f["code"] == c.ad_flight and f["state"] == "PLANNED" for f in flights)
@@ -164,6 +166,8 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "clock": data["clock"],
         "source": source,
         "web_demo": getattr(request.app.state, "web_demo", False),
+        "interactive": interactive,
+        "transcription": interactive and speech.available(),
         "kiosk": kiosk,
         "orientation": getattr(c.orientation, kiosk),
         "arrow_seconds": c.arrow_seconds,
@@ -176,7 +180,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "present": bool(monitor and monitor.read(kiosk) == "present"),
         "presence_ms": c.presence_ms,
         "vision": c.vision,
-        "attention": c.vision and face_available(),
+        "attention": c.vision and not interactive and face_available(),
         "jersey_camera": jersey_camera,
         "age_demo": _age_demo(c) and face_available(),
         "voice": c.voice,
@@ -527,6 +531,31 @@ def _analyse(sid, role, scan, raw, attention=False, outfit=False, age_opt_in=Fal
         s.frame_lock.release()
 
 
+@router.post("/transcribe")
+async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | None = Header(None)):
+    if not request.app.state.interactive:
+        raise HTTPException(404)
+    if not x_session_id:
+        raise HTTPException(401, "SESSION_REQUIRED")
+    lab.get(x_session_id, touch=False)
+    running()
+    if not lab.settings.voice or not speech.available():
+        raise HTTPException(503, "VOICE_UNAVAILABLE")
+    if request.headers.get("content-type") != "application/octet-stream":
+        raise HTTPException(415, "PCM_ONLY")
+    raw = bytearray()
+    async for part in request.stream():
+        if len(raw) + len(part) > 448000:
+            raise HTTPException(413, "AUDIO_SIZE")
+        raw.extend(part)
+    if len(raw) < 9600 or len(raw) % 2:
+        raise HTTPException(422, "INVALID_AUDIO")
+    text = await run_in_threadpool(speech.recognize, raw, lang)
+    lab.get(x_session_id, touch=False)
+    running()
+    return {"text": text}
+
+
 @router.post("/vision/frame")
 async def video(
     request: Request,
@@ -537,6 +566,8 @@ async def video(
     outfit: bool = False,
     age_opt_in: bool = False,
 ):
+    if request.app.state.interactive and (role != "kiosk" or attention or outfit or age_opt_in):
+        raise HTTPException(403, "FRAME_MODE")
     sid = x_session_id
     if not sid:
         raise HTTPException(401, "SESSION_REQUIRED")
@@ -545,7 +576,7 @@ async def video(
         raise HTTPException(415, "JPEG_ONLY")
     raw = bytearray()
     async for part in request.stream():
-        if len(raw) + len(part) > 2097152:
+        if len(raw) + len(part) > (524288 if request.app.state.interactive else 2097152):
             raise HTTPException(413, "FRAME_SIZE")
         raw.extend(part)
     return await run_in_threadpool(

@@ -2,6 +2,12 @@
 
 Sur B01, choisir **Services → Salle de prière**. Le trajet se trace, puis le plan reste entièrement visible. Au bout de 4 secondes, l’avatar pointe à gauche et la flèche apparaît de ce côté. Elle reste visible au moins 4 secondes par défaut. Le film montre ensuite le virage et l’arrivée pendant 12 secondes. Le passager peut ainsi voir la séquence entière en une vingtaine de secondes. Pour vérifier la droite, choisir **Toilettes**.
 
+## Pendant le guidage
+
+Sur grand écran, le guidage occupe environ les trois quarts de la largeur. Sur téléphone, le plan passe en pleine largeur. Le même avatar suit le trajet et reste présent dans les fenêtres de choix. Une fois la flèche de départ passée, l’étape courante est mise en évidence avec son numéro, une direction et un repère. Le dialogue reste disponible pour interrompre le parcours.
+
+La vidéo de démonstration et la visite 3D utilisent la même chronologie. Les consignes suivent les pauses et les sauts dans le film. Le café et les panneaux décrivent la maquette. Pour un film fourni par l’exploitant, seuls ses propres repères sont fiables. Il faudra valider des horodatages et des points de repère sur site avant de synchroniser des annonces avec ce film.
+
 ## Temps d’affichage
 
 La durée de présentation dépend du nombre de tronçons. Les temps en minutes dans le plan indiquent la marche et les pauses de la maquette. La durée en secondes dans l’onglet **Vidéo** indique seulement le film.

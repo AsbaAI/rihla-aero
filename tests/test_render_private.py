@@ -57,7 +57,7 @@ from fastapi.testclient import TestClient
 import preparer_render
 
 with patch.object(preparer_render, "YOLO", Path("preparer_render.py")), \\
-        patch("services.terminal.speech.available", return_value=True):
+        patch("services.terminal.speech.available", return_value=True), patch("services.terminal.speech.prewarm"):
     from services.main import app
     with TestClient(app, base_url='https://rihla-prive.onrender.com') as c:
         assert c.get('/health').json() == {"status": "ok", "mode": "simulation"}

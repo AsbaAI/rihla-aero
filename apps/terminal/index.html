@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="/directions.css" />
     <link rel="stylesheet" href="/approach-avatar.css" />
     <link rel="stylesheet" href="/conversation.css" />
+    <link rel="stylesheet" href="/portrait.css" />
     <script type="module" src="/terminal.js"></script>
   </head>
   <body>
@@ -59,6 +60,9 @@
         <div id="home">
           <div id="stageSlot">
             <div id="stage" aria-hidden="true">
+              <div class="portrait" data-pose="01">
+                <img class="front" src="/portrait/01.webp" width="480" height="600" alt="" fetchpriority="high" />
+              </div>
               <div class="niche"></div>
               <img class="fallback" src="/tour/avatar.svg" alt="" />
               <canvas id="robot"></canvas>

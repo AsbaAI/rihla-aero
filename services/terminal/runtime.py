@@ -43,6 +43,7 @@ class Journey:
     frame_lock: threading.Lock = field(default_factory=threading.Lock)
     epoch: int = 0
     assist: dict = field(default_factory=dict)
+    interactive: bool = False
     route_memo: tuple | None = None
     coupon_refs: dict = field(default_factory=dict)
 

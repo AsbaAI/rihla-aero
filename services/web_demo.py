@@ -7,6 +7,8 @@ import secrets
 
 from fastapi.responses import JSONResponse
 
+from .agents import live
+from .agents.llm import policy
 from .terminal import speech
 from .terminal.guidance import BY_NAME
 from .terminal.schemas import Settings
@@ -16,7 +18,7 @@ _READ = {"/", "/index.html", "/health", "/v2/status", "/tour/tour.js", "/tour/av
          "/vendor/three.js", "/guide-walk.webp"}
 _WRITE = {"/v2/" + name for name in ("session", "end", "ask", "route", "route-qr", "coupon")}
 _ASSET = re.compile(
-    r"/(?:[a-z0-9-]+\.(?:js|css|svg)|fonts/[a-z-]+\.woff2|voice/[a-zA-Z-]+\.mp3)"
+    r"/(?:[a-z0-9-]+\.(?:js|css|svg)|fonts/[a-z-]+\.woff2|portrait/(?:0[1-4]|11)\.webp|voice/original/greet-(?:fr|en|ar)\.mp3|voice/[a-zA-Z-]+\.mp3)"
 )
 
 
@@ -75,9 +77,13 @@ def configure(lab, interactive=False, *, protected=False):
             raise RuntimeError("Démo interactive réservée au serveur privé")
     elif not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.onrender\.com", host):
         raise RuntimeError("Démo web : nom d’hôte Render absent ou invalide")
+    use_live = interactive and protected and live.enabled()
+    if use_live and not policy({"llm": True}).configured:
+        raise RuntimeError("Démo privée : vérifier la configuration du modèle")
     for key in (
         "RIHLA_ADMIN_TOKEN", "RIHLA_MERCHANT_TOKEN", "RIHLA_USB_KIOSK", "RIHLA_RTSP_URL",
-        "RIHLA_FIDS_URL", "RIHLA_FIDS_TOKEN", "RIHLA_LLM_URL", "RIHLA_LLM_TOKEN",
+        "RIHLA_FIDS_URL", "RIHLA_FIDS_TOKEN",
+        *(() if use_live else ("RIHLA_LLM_URL", "RIHLA_LLM_TOKEN", "RIHLA_LLM_LIVE")),
     ):
         if os.getenv(key):
             raise RuntimeError(f"Démo web : retirer la variable {key}")
@@ -92,7 +98,7 @@ def configure(lab, interactive=False, *, protected=False):
             raise RuntimeError("Démo Render privée : exécuter le build des modèles")
     lab.store = None
     lab.configure(Settings(
-        vision=interactive, scan=interactive, gestures=False, llm=False,
+        vision=interactive, scan=interactive, gestures=False, llm=use_live,
         model="yolo" if interactive and os.getenv("RIHLA_YOLO_ONNX") else "motion",
         active_fps=2 if interactive else 8,
     ))

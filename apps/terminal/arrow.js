@@ -1,6 +1,7 @@
 // Angles horaires de l'orientation du passager face à chaque borne.
 // Il n'y a qu'un départ physique à corriger. Chaque virage suivant est
 // déjà exprimé par rapport au tronçon précédent dans le graphe local.
+const CUE_MS = 3000;
 const compass = ["straight", "right", "backTurn", "left"];
 const $ = (id) => document.getElementById(id);
 
@@ -50,17 +51,18 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
   document.body.append(overlay);
   $("firstTurn").append(replay);
 
-  let timer, finish;
+  let timer, voiceTimer, finish;
   function stop() {
     clearTimeout(timer);
+    clearTimeout(voiceTimer);
     finish = undefined;
     $("map").classList.remove("tracing");
     if (overlay.hidden) return;
+    overlay.hidden = true;
     if (stage.parentNode === overlay) {
       $("stageSlot").append(stage);
       robot.act("idle");
     }
-    overlay.hidden = true;
     heading.textContent = detail.textContent = "";
   }
   overlay.onclick = () => finish?.();
@@ -73,7 +75,7 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
   // Une sélection tactile de carte, film ou visite 3D prime sur les délais.
   // view() et clearPlan() invoquent stop() pour toute transition, y compris
   // lors d'un changement de vol, de langue ou d'une actualisation de trajet.
-  function start({ plan, preferred, resume, atShop, shop, seconds = 4, size = 100 }) {
+  function start({ plan, preferred, resume, atShop, shop, seconds = 3, size = 100 }) {
     stop();
     const { turn } = plan.steps[0];
     const text = $("firstStep").textContent;
@@ -84,7 +86,6 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
     const replayEnabled = () => !$("guide").hidden && !$("modal").open && !document.hidden;
     const staying = plan.advice === "STAY_SELECTED";
     const autoFilm = () => !plan.coupon && !shop && !staying && !!plan.video && !reduced.matches;
-    const duration = Math.min(12, Math.max(0, seconds)) * 1000;
     const urgent = ["LATE", "TIGHT"].includes(plan.timing);
 
     function show(manual) {
@@ -99,34 +100,22 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
       detail.textContent = text.split(" · ").slice(1).join(" · ");
       overlay.hidden = false;
       overlay.append(stage);
-      const minimum = duration || 4000;
-      // La fin réelle de la voix prime sur le délai, y compris en débit lent.
-      // Un moteur de synthèse sans événement de fin ne doit pas bloquer la borne.
-      const started = performance.now();
-      const limit = 18000;
-      robot.act(turn === "left" || turn === "right" ? turn : "present", limit);
+      // L’écran se libère même si la voix est lente, bloquée ou indisponible.
+      // La consigne déjà lancée peut finir pendant la lecture du film.
       finish = () => {
         stop();
         if (autoFilm() && replayEnabled()) view("film");
       };
+      timer = setTimeout(finish, CUE_MS);
+      robot.act(turn === "left" || turn === "right" ? turn : "present", CUE_MS);
 
-      // Sur un vol, l’annonce complète contient déjà la première direction.
-      // Pour un service, attendre la fin de l’introduction puis dire la direction.
-      let pending = manual || plan.advice === "SERVICE";
-      let until = started + minimum;
-      function advance() {
-        const now = performance.now();
-        if (now >= started + limit) return finish();
-        if (pending && (manual || canSpeak())) {
-          pending = false;
-          say(text);
-          until = Math.max(until, now + minimum);
-        }
-        if (!pending && now >= until && canSpeak()) return finish();
-        const nextCheck = !pending && now < until ? until - now : 120;
-        timer = setTimeout(advance, Math.min(nextCheck, started + limit - now));
+      // Le vol mentionne déjà le virage. Pour un service, attendre que la
+      // voix soit libre tant que la flèche est visible. Revoir reste prioritaire.
+      function announce() {
+        if (manual || canSpeak()) say(text);
+        else voiceTimer = setTimeout(announce, 120);
       }
-      advance();
+      if (manual || plan.advice === "SERVICE") announce();
     }
 
     replay.onclick = () => {
@@ -134,7 +123,7 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
       view("map");
       show(true);
     };
-    if (preferred || reduced.matches || atShop || !duration || staying) {
+    if (preferred || reduced.matches || atShop || !seconds || staying) {
       view(preferred || (autoFilm() ? "film" : "map"), resume);
       return;
     }

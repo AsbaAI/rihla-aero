@@ -74,8 +74,10 @@ def exercise(page, host, key):
     expect(page.locator("#previewB01")).to_contain_text("À gauche")
     expect(page.locator("#previewB02")).to_contain_text("À droite")
     expect(page.locator("#journey a")).to_have_attribute("href", "/v2/merchant")
+    expect(page.locator("#arrow_seconds")).to_have_value("3")
+    page.locator("#arrow_seconds").select_option("0")
     requested = dict(
-        voice_rate=90, presence_ms=660, zellige=3, arrow_seconds=9, arrow_size=115,
+        voice_rate=90, presence_ms=660, zellige=3, arrow_size=115,
         priority_minutes=13, coffee_minutes=31, shopping_minutes=46, coupon_minutes=12,
     )
     for field, value in requested.items():
@@ -94,6 +96,7 @@ def exercise(page, host, key):
         status = page.request.get(host + "/v2/status?kiosk=" + kiosk).json()
         for name, value in requested.items():
             assert status[name] == value, name
+        assert status["arrow_seconds"] == 0
         assert status["orientation"] == orientation and status["voice_style"] == "original"
         assert not status["gestures"] and status["offer_comfort"]
     tab("policy")

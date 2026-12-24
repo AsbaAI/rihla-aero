@@ -14,9 +14,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, HTMLResponse
 
 from preparer_visage import verify as verify_face
-from services.agents import FeedError, answer, display_flights, load_dataset
+from services.agents import FeedError, answer, display_flights, live, load_dataset
 from services.agents.llm import policy
-from services.agents.router import probe_llm
+from services.agents.router import normalize, probe_llm
 from services.core.app import DEMO
 
 from . import commerce, speech
@@ -167,6 +167,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "source": source,
         "web_demo": getattr(request.app.state, "web_demo", False),
         "interactive": interactive,
+        "live_llm": interactive and c.llm and live.enabled(),
         "transcription": interactive and speech.available(),
         "kiosk": kiosk,
         "orientation": getattr(c.orientation, kiosk),
@@ -204,10 +205,19 @@ def status(request: Request, kiosk: Kiosk = "B01"):
 
 
 @router.post("/session")
-def create_session(req: Open):
+def create_session(req: Open, request: Request):
     with lab.lock:
         running()
-        return {"session_id": lab.new(req.kiosk, req.lang), "ttl_s": 120}
+        sid = lab.new(req.kiosk, req.lang)
+        settings = lab.settings
+        journey = lab.get(sid)
+        journey.interactive = request.app.state.interactive
+    if journey.interactive:
+        if settings.voice:
+            speech.prewarm()
+        if settings.llm and live.enabled():
+            live.prewarm()
+    return {"session_id": sid, "ttl_s": 120}
 
 
 @router.post("/end")
@@ -318,7 +328,8 @@ def ask(req: Ask):
         ):
             selected = None
             context["lost_flight"] = True
-        llm = policy(c.model_dump()) if c.llm else False
+        # En dialogue interactif, conserver tous les choix jusqu'à la décision du passager.
+        llm = policy(c.model_dump()) if c.llm and not s.interactive else False
         result = answer(req.text, req.lang, {**data, **context}, selected, llm)
         if result.get("departures"):
             # Figer la liste proposée. Un numéro seul peut changer de vol.
@@ -326,6 +337,8 @@ def ask(req: Ask):
             result["departure_options"] = [
                 by_code[code] for code in result["departures"]
             ]
+    if s.interactive and not req.preview and (not c.llm or live.enabled()):
+        live.refine(result, req.text, bool(previous[0] or previous_poi), c)
     with lab.lock:
         running()
         s = lab.get(req.session_id)
@@ -536,7 +549,8 @@ def _analyse(sid, role, scan, raw, attention=False, outfit=False, age_opt_in=Fal
 
 
 @router.post("/transcribe")
-async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | None = Header(None)):
+async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | None = Header(None),
+                     preview: bool = False):
     if not request.app.state.interactive:
         raise HTTPException(404)
     if not x_session_id:
@@ -557,7 +571,17 @@ async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | No
     text = await run_in_threadpool(speech.recognize, raw, lang)
     lab.get(x_session_id, touch=False)
     running()
-    return {"text": text}
+    # Regrouper la transcription et la lecture sans engagement. Les commandes
+    # du micro ne passent jamais par le moteur de dialogue.
+    result = {"text": text}
+    if preview and 0 < len(text.strip()) <= 500 and normalize(text) not in {
+        "stop", "arrete", "arretez", "arreter", "terminer", "fin de conversation",
+        "fin de la conversation", "stop listening", "parar", "توقف", "حبس",
+    }:
+        result["preview"] = await run_in_threadpool(
+            ask, Ask(session_id=x_session_id, lang=lang, text=text, preview=True)
+        )
+    return result
 
 
 @router.post("/vision/proximity")

@@ -18,9 +18,12 @@ const events = [];
 const tracks = [];
 let node;
 let listen;
-let fetchResult = async () => ({ text: "oui" });
+let sessions = 0;
+let expectedConfirmation = false;
+const preview = { intent: "toilet", poi: "poi.wc" };
+let fetchResult = async () => ({ text: "oui", preview: expectedConfirmation ? undefined : preview });
 globalThis.fetch = async (url, { body, signal }) => {
-  assert.equal(url, "/v2/transcribe?lang=fr");
+  assert.equal(url, "/v2/transcribe?lang=fr" + (expectedConfirmation ? "" : "&preview=1"));
   assert.equal(tracks.at(-1).enabled, false);
   packets.push({ body, signal });
   return { ok: true, json: fetchResult };
@@ -57,7 +60,14 @@ globalThis.AudioWorkletNode = class extends AudioNode {
   constructor() { super(); node = this; }
 };
 const record = (value) => events.push(value);
-const mic = () => microphone(async () => "demo", "fr", record, record, record);
+const received = [];
+const mic = () => microphone(async () => {
+  sessions++;
+  return "demo";
+}, "fr", record, (text, answer) => {
+  received.push([text, answer]);
+  record(text);
+}, record);
 const options = {
   locale: "fr-FR", handsFree: true, onInterim: record, onSpeech: () => record("heard"),
 };
@@ -74,27 +84,37 @@ input(20, 0.02);
 input(1000);
 assert.deepEqual(events, ["micPermission", "listening"]);
 assert.equal(packets.length, 0);
+assert.equal(sessions, 0);
 input(110, 0.04);
+assert.equal(sessions, 1);  // Chargement pendant la phrase, sans envoi de PCM.
+assert.equal(packets.length, 0);
 input(410);
 assert.equal(events.at(-1), "heard");
 input(180);
 await tick();
 assert.deepEqual(events.splice(0), ["micPermission", "listening", "heard", "transcribing", "oui"]);
 assert.equal(packets.length, 1);
+assert.equal(sessions, 1);
+assert.deepEqual(received.shift(), ["oui", preview]);
 assert.ok(packets[0].body.size < 32000); // 19 secondes de veille exclues
 assert.ok(packets[0].body.size >= 9600);
 assert.ok(new Int16Array(await packets[0].body.arrayBuffer()).some((x) => x > 0));
 assert.equal(tracks[0].enabled, false);
 
+expectedConfirmation = true;
 await active.start({ ...options, confirmation: true });
 assert.equal(tracks.length, 1);
 input(2000);
 input(60, 0.025);
 assert.deepEqual(events.splice(0), ["listening", "heard"]);
-input(300);
+input(200);
+assert.equal(packets.length, 1);
+input(20);
 await tick();
 assert.deepEqual(events.splice(0), ["transcribing", "oui"]);
 assert.equal(packets.length, 2);
+assert.deepEqual(received.shift(), ["oui", undefined]);
+expectedConfirmation = false;
 fetchResult = () => new Promise((resolve) => { fetchResult = resolve; });
 await active.start(options);
 input(15000, 0.03);
@@ -134,6 +154,7 @@ deliver("Où est", false);
 deliver("Où est la porte ?", true);
 assert.deepEqual(events.splice(0), ["listening", "heard", "Où est", "Où est la porte ?"]);
 assert.equal(packets.length, 3);
+assert.deepEqual(received.at(-1), ["Où est la porte ?", undefined]);
 assert.equal(tracks[0].enabled, false);
 
 fetchResult = async () => ({ text: "non" });
@@ -157,6 +178,52 @@ assert.deepEqual(events.splice(0), ["listening", "heard", "voiceUnavailable"]);
 assert.equal(tracks[0].enabled, false);
 active.abort();
 assert.equal(tracks[0].readyState, "ended");
+
+// Le moteur de secours ne coupe pas une hésitation ou un débit lent.
+delete window.SpeechRecognition;
+const adaptive = mic();
+for (const [slow, pause, end, confirmation, length] of [
+  [false, 0, 380, false, 800],
+  [false, 0, 460, false, 160],
+  [false, 240, 540, false, 800],
+  [true, 0, 540, false, 800],
+  [true, 0, 540, true, 300],
+  [false, 0, 380, true, 1000], // « Non, plutôt la salle de prière. »
+]) {
+  expectedConfirmation = confirmation;
+  await adaptive.start({ ...options, slow, confirmation });
+  const count = packets.length;
+  if (pause) {
+    input(350, 0.04);
+    input(pause);
+  }
+  input(length, 0.04);
+  input(end - 20);
+  await tick();
+  assert.equal(events.at(-1), "heard");
+  assert.equal(packets.length, count);
+  input(20);
+  await tick();
+  assert.equal(packets.length, count + 1);
+  assert.equal(events.at(-1), "non");
+  events.length = 0;
+}
+adaptive.abort();
+expectedConfirmation = false;
+
+// Si l’utilisateur s’éloigne pendant le préchargement, ne rien transmettre.
+let ready;
+const count = packets.length;
+const paused = microphone(() => new Promise(resolve => { ready = resolve; }), "fr", record, record, record);
+await paused.start(options);
+input(800, .05);
+input(400);
+paused.abort();
+ready("demo");
+await tick();
+assert.equal(packets.length, count);
+assert.equal(tracks.at(-1).readyState, "ended");
+events.length = 0;
 
 const delayed = mic();
 let grant;

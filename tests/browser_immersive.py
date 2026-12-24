@@ -36,7 +36,8 @@ def exercise_immersive(page):
     page.goto(URL + "/?reader=usb")
     expect(page.locator(".flight").first).to_be_enabled()
     expect(page.locator("#end")).to_be_hidden()
-    expect(page.locator("#robot")).to_be_visible()
+    expect(page.locator("#home .portrait img.front")).to_be_visible()
+    expect(page.locator("#robot")).to_be_hidden()
     expect(page.locator("#stage")).to_have_attribute("data-render", "webgl")
     # Source opérateur unique. Aucune interaction tactile avant le salut.
     auth = {"Authorization": "Bearer " + environ["RIHLA_ADMIN_TOKEN"], "X-Rihla": "1"}
@@ -44,15 +45,15 @@ def exercise_immersive(page):
     params = {"role": "kiosk", "kiosk": "B01", "source": "01"}
     assert page.request.post(source, headers=auth, data=params).ok
     try:
-        expect(page.locator("body")).to_have_attribute("data-last-prompt", "/voice/greet-fr.mp3", timeout=10000)
+        expect(page.locator("body")).to_have_attribute("data-last-prompt", "/voice/original/greet-fr.mp3", timeout=10000)
         expect(page.locator("#stage")).to_have_attribute("data-pose", "wave")
-        assert page.evaluate("window.prompts") == ["/voice/greet-fr.mp3"]
+        assert page.evaluate("window.prompts") == ["/voice/original/greet-fr.mp3"]
         page.locator('[data-flight="RX101"]').click()
         expect(page.locator("#destination")).to_contain_text("A03")
         expect(page.locator("body")).to_have_attribute("data-last-prompt", "/voice/early-fr.mp3")
         expect(page.locator("#end")).to_be_hidden(timeout=13000)
         expect(page.locator("#guide")).to_be_hidden()
-        assert page.evaluate("window.prompts") == ["/voice/greet-fr.mp3", "/voice/early-fr.mp3"]
+        assert page.evaluate("window.prompts") == ["/voice/original/greet-fr.mp3", "/voice/early-fr.mp3"]
     finally:
         assert page.request.post(source, headers=auth, data={**params, "source": "off"}).ok
 
@@ -113,7 +114,8 @@ def exercise_immersive(page):
         page.locator(f'[data-lang="{language}"]').click()
         page.locator("#demo").click()
         page.locator("#tryWelcome").click()
-        expect(page.locator("body")).to_have_attribute("data-last-prompt", f"/voice/greet-{language}.mp3")
+        folder = "/voice/original" if language in ("en", "ar") else "/voice"
+        expect(page.locator("body")).to_have_attribute("data-last-prompt", f"{folder}/greet-{language}.mp3")
         page.locator("#scan").click()
         expect(page.locator("body")).to_have_attribute("data-last-prompt", f"/voice/scan-{language}.mp3")
         page.locator("#close").click()

@@ -13,7 +13,7 @@ La démo fonctionne sur un poste avec Python 3.12 et Chromium. Lancer `python3.1
 | Enfant perdu | « Je ne retrouve plus mon enfant » ou **Assistance → Enfant perdu** | Le plan disparaît. Le numéro de la borne reste visible. Consulter le personnel immédiatement. La demande de démonstration reste locale. |
 | Demande combinée | « Toilettes et salle de prière » | Choisir un service avant tout guidage. Une demande simple mène directement au plan. |
 | Prochain vol | « Quel est le prochain vol ? » | La borne annonce RX102 pour Paris à 15 h 36 puis attend le choix. Le programme renseigne l’embarquement uniquement. |
-| Direction | Choisir **Services → Salle de prière** ou demander « Où est la salle de prière ? » | Le trajet se dessine. La flèche pulse à gauche et l’avatar pointe à gauche. Le film de 12 secondes montre le virage et l’arrivée. Le bouton de répétition rejoue le départ. |
+| Direction | Choisir **Services → Salle de prière** ou demander « Où est la salle de prière ? » | Le trajet se dessine. L’avatar pointe à gauche. La flèche pulse à gauche puis disparaît au bout de 3 secondes. Le film de 12 secondes montre le virage et l’arrivée. Le bouton de répétition rejoue le départ. |
 | Vol | Dire « Je veux scanner mon billet » ou saisir RX101 | Le lecteur demande confirmation du billet scanné. Le numéro saisi directement suffit au calcul du trajet. |
 | En avance | RX101, puis **Gestes** ou « Pas de café », puis « Oui » | Une visite de la boutique est proposée si le temps le permet. La carte du bon s’affiche après recalcul. Le QR s’agrandit au toucher. |
 | Refus | Répondre « Non merci » ou sélectionner **Sans offre** | Les sollicitations cessent pour la session. On peut toujours continuer vers la porte. |
@@ -26,7 +26,7 @@ Pour simuler un lecteur USB, ouvrir [B01 en mode lecteur](http://127.0.0.1:8765/
 
 ## Paramètres opérateur
 
-L’onglet **Parcours passager** règle le délai de présence, les aides, la voix, le débit, l’opacité du zellige, la durée et la taille de la flèche, les deux orientations, les seuils de temps disponible et la durée des bons. Les cinq langues de l’interface sont le français, l’anglais, l’arabe, l’espagnol et la darija. Sélectionner explicitement la darija pour conserver ce registre. Les voix variables et la reconnaissance de la parole dépendent du navigateur. Le micro exige un accord et peut solliciter un fournisseur externe. Vérifier les autorisations de lecture sonore automatique avant un accueil sans contact.
+L’onglet **Parcours passager** règle le délai de présence, les aides, la voix, le débit, l’opacité du zellige, le mode d’affichage et la taille de la flèche, les deux orientations, les seuils de temps disponible et la durée des bons. Les cinq langues de l’interface sont le français, l’anglais, l’arabe, l’espagnol et la darija. Sélectionner explicitement la darija pour conserver ce registre. Les voix variables et la reconnaissance de la parole dépendent du navigateur. Le micro exige un accord et peut solliciter un fournisseur externe. Vérifier les autorisations de lecture sonore automatique avant un accueil sans contact.
 
 La console locale contrôle la simulation. Le [Control Center multisectoriel](../control-center/README.md) reste une démo indépendante hors ligne. Ses commandes ne pilotent pas la borne.
 

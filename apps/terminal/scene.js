@@ -1,3 +1,5 @@
+import { welcomePortrait } from "./portrait.js";
+
 // La caméra navigateur reste réservée aux commandes explicites. Le réveil
 // ne reçoit que l'état stabilisé de la source choisie par l'exploitant.
 export function watchPresence(kiosk, arrive, depart, onComfort, onJersey) {
@@ -53,6 +55,7 @@ export function watchPresence(kiosk, arrive, depart, onComfort, onJersey) {
 
 export function scene(stage) {
   const canvas = stage.querySelector("canvas");
+  const portrait = welcomePortrait(stage);
   let avatar,
     pose = "idle",
     zone = null,
@@ -82,6 +85,7 @@ export function scene(stage) {
     clearTimeout(gestureEnd);
     pose = next;
     stage.dataset.pose = next;
+    portrait();
     avatar?.setState(next);
     if (next === "wave" || ["left", "right", "cheer", "clap", "present", "heart"].includes(next)) {
       gestureEnd = setTimeout(() => act("idle"), next === "wave" ? 2250 : holdMs);
@@ -94,6 +98,7 @@ export function scene(stage) {
     zone = next;
     if (zone) stage.dataset.approach = zone;
     else delete stage.dataset.approach;
+    portrait();
     avatar?.setApproach(zone);
     prepareSvg();
     if (zone === "far" && (pose === "idle" || pose === "wave")) act("wave");
@@ -103,6 +108,7 @@ export function scene(stage) {
     speaking = value;
     avatar?.setSpeaking(value);
     stage.classList.toggle("speaking", value);
+    portrait();
   }
   function fallback() {
     avatar?.dispose();

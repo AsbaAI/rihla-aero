@@ -4,6 +4,7 @@ import { openGestures } from "./gestures.js";
 import { languages, label } from "./labels.js";
 import { icon } from "./icons.js";
 import { api } from "./network.js";
+import { prepareDialogue, closeDialogue, refineReply } from "./live.js";
 import { createCamera } from "./camera.js";
 import { createProximity } from "./proximity.js";
 import { createConversation, spokenDecision } from "./conversation.js";
@@ -83,7 +84,7 @@ let stopWelcome,
   savedCode = "",
   expires;
 const robot = scene($("stage"));
-// En défilant, conserver le même avatar 3D à la place de l'emblème.
+// En défilant, conserver le même avatar à la place de l'emblème.
 // Le parent #stageSlot garde sa place pour éviter les sauts de mise en page.
 const dockAvatar = () => {
   const stage = $("stage");
@@ -367,7 +368,7 @@ function micLabel() {
 }
 function newConversation(auto) {
   const current = createConversation({
-    session, lang: () => lang, locale, windowState: () => state, handsFree: auto,
+    session, lang: () => lang, locale, slow: () => slowVoice, windowState: () => state, handsFree: auto,
     continuous: auto || continuous,
     ready: () => conversation === current && !modal.open && !document.hidden &&
       !!state?.transcription && state.voice && !state.alert &&
@@ -382,10 +383,10 @@ function newConversation(auto) {
       drawCueStop();
       robot.act(!active ? "idle" : key === "transcribing" ? "think" : "listen");
     },
-    preview: async (text, signal) => {
+    preview: async (text, signal, included) => {
       const session_id = await session();
       if (signal.aborted) throw Error("cancelled");
-      const answer = await api("ask", { session_id, lang, text, preview: true }, null, signal);
+      const answer = included || await api("ask", { session_id, lang, text, preview: true }, null, signal);
       if (!signal.aborted && answer.agent !== "welcome") pauseGuidance();
       return answer;
     },
@@ -415,6 +416,8 @@ function startConversation(greeting = false) {
   conversation = parked || newConversation(handsFree);
   parked = null;
   micLabel();
+  session().catch(() => {}); // Préparer le moteur vocal pendant l’accueil.
+  if (greeting) robot.act("wave");
   conversation.start(greeting ? () => say(t("greet"), "greet") : null);
 }
 $("checkYes").onclick = () => conversation?.decide(true);
@@ -478,7 +481,9 @@ function cancelVoice() {
 function say(text, line, directions = "", fallback, language = lang) {
   cancelVoice();
   if ((!audio && line !== "goodbye") || !state?.voice || !text || listening) return;
-  const original = state.voice_style === "original";
+  const host = !!$("home").querySelector('#stage:not([data-portrait="unavailable"])');
+  const original = state.voice_style === "original" ||
+    (host && line === "greet" && originalLines.greet.includes(language));
   const useSystem = state.voice_style === "system";
   const rate = ((state.voice_rate ?? 100) / 100) * (slowVoice ? 0.82 : 1);
   function synthesize(message = text) {
@@ -492,17 +497,18 @@ function say(text, line, directions = "", fallback, language = lang) {
     item.lang = locale(language);
     item.rate = rate;
     if (!original && !useSystem) {
-      const male = speechSynthesis
+      const targetVoice = host
+        ? /\b(female|femme|amelie|amélie|audrey|hortense|julie|marie|samantha|sara|salma|zahra|monica|mónica|lucia)\b/i
+        : /\b(male|homme|thomas|henri|daniel|aaron|jorge|pablo|majed|tarik|hassan|david|paul|guy)\b/i;
+      const selected = speechSynthesis
         .getVoices?.()
         .find(
           (voice) =>
             voice.lang.toLowerCase().startsWith(item.lang.slice(0, 2)) &&
-            /\b(male|homme|thomas|henri|daniel|aaron|jorge|pablo|majed|tarik|hassan|david|paul|guy)\b/i.test(
-              voice.name,
-            ),
+            targetVoice.test(voice.name),
         );
-      if (male) item.voice = male;
-      else item.pitch = 0.88;
+      if (selected) item.voice = selected;
+      else if (!host) item.pitch = 0.88;
     }
     item.onstart = () => {
       if (utterance === item) robot.speak(true);
@@ -851,6 +857,8 @@ async function update() {
     const next = await api("status?kiosk=" + kiosk);
     const prev = state;
     state = next;
+    if (next.interactive && !next.live_llm && !next.alert) prepareDialogue();
+    else if (prev?.interactive && !prev.live_llm && !prev.alert) closeDialogue();
     if (next.alert && next.alert !== prev?.alert) reset();
     $("help").disabled =
       $("access").disabled =
@@ -1493,6 +1501,10 @@ async function ask(text, spoken = false) {
   try {
     const answer = await request("ask", { text, lang });
     if (ticket !== turn) return;
+    if (answer.dialogue) {
+      await refineReply(answer, text);
+      if (ticket !== turn) return;
+    }
     if (answer.agent === "welcome") {
       // Un merci ou une salutation préserve aussi bien la lecture que la pause.
       if (!plan && answer.lang !== lang) translate(answer.lang, spoken);
@@ -2350,7 +2362,8 @@ document.addEventListener("fullscreenchange", () => {
   $("full").setAttribute("aria-label", title);
   $("full").title = title;
 });
+window.addEventListener("pagehide", closeDialogue);
 update().then(() => {
   if (!state?.web_demo) watchPresence(kiosk, welcome, reset, proposeComfort, receiveJersey);
 });
-robot.act("wave");
+robot.act("idle");

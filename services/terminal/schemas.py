@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .navigation import COFFEE_MIN, EDGES, POIS, PRIORITY_MIN, SHOPPING_MIN
 
@@ -183,8 +183,15 @@ class Settings(Strict):
     events: list[Match] = Field(default_factory=list, max_length=12)
     zone_labels: ZoneLabels = Field(default_factory=ZoneLabels)
     orientation: Orientation = Field(default_factory=Orientation)
-    arrow_seconds: int = Field(default=4, ge=0, le=12)
+    arrow_seconds: int = Field(default=3, ge=0, le=12)
     arrow_size: int = Field(default=100, ge=60, le=125)
+
+    @field_validator("arrow_seconds")
+    @classmethod
+    def cue_duration(cls, seconds: int) -> int:
+        # Les profils précédents acceptaient toutes les durées de 1 à 12 s.
+        # Conserver le choix automatique ou manuel lors de leur chargement.
+        return 3 if seconds else 0
 
     @model_validator(mode="after")
     def check_config(self):

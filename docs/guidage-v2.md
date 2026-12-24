@@ -1,6 +1,6 @@
 # Départ guidé sur une borne Rihla
 
-Sur B01, choisir **Services → Salle de prière**. Le trajet se trace, puis le plan reste entièrement visible. Au bout de 4 secondes, l’avatar pointe à gauche et la flèche apparaît de ce côté. Elle reste visible au moins 4 secondes par défaut. Le film montre ensuite le virage et l’arrivée pendant 12 secondes. Le passager peut ainsi voir la séquence entière en une vingtaine de secondes. Pour vérifier la droite, choisir **Toilettes**.
+Sur B01, choisir **Services → Salle de prière**. Le trajet se trace, puis le plan reste entièrement visible. Au bout de 4 secondes, l’avatar pointe à gauche et la flèche apparaît de ce côté. Elle disparaît automatiquement 3 secondes après son apparition, même si la consigne vocale est encore en cours. Le film montre ensuite le virage et l’arrivée pendant 12 secondes. Le passager peut ainsi voir la séquence entière en une vingtaine de secondes. Pour vérifier la droite, choisir **Toilettes**.
 
 ## Pendant le guidage
 
@@ -33,7 +33,7 @@ Le tracé terminé reste visible pendant 1,5 s. En cas de départ prioritaire, l
 - Pendant le tracé, sélectionner le plan, la vidéo ou la visite 3D pour arrêter la séquence automatique. L’alerte opérateur et la fin de session doivent faire disparaître immédiatement le guidage.
 - Sélectionner **Pause** pour garder un repère à l’écran, **Lire** pour continuer ou **Revoir** à la fin du film. Dans **Visite 3D**, choisir **Précédent** ou **Suivant** pour examiner un tronçon.
 - Une actualisation interrompt la vidéo pendant la vérification du parcours. Si le chemin, le sens de départ, le niveau d’urgence, le conseil et le film restent identiques, le lecteur reprend à la même position et respecte la pause. Un changement de porte ou de chemin retire l’ancien guidage. La fin de session et la validité des données de vol restent prioritaires.
-- En débit lent, la flèche reste à l’écran pendant la consigne. Si le moteur vocal ne signale jamais la fin, la borne quitte cet écran au bout de 18 s au plus. La réécoute demandée par le voyageur reste prioritaire.
+- Après **Revoir**, la flèche se ferme également au bout de 3 secondes. L’annonce en cours peut se terminer pendant le film. Si la synthèse vocale ne répond plus, le trajet se poursuit à l’écran.
 - Avec la réduction des animations du système, le plan complet est affiché sans lecture automatique. La flèche reste disponible sur demande et apparaît sans pulsation. L’écriture arabe conserve le côté physique du geste.
 
 ## Régler l’orientation
@@ -49,7 +49,7 @@ Mesurer l’orientation du **passager face à l’écran** sur le plan de réfé
 
 À 0°, la vidéo de simulation peut être utilisée si le trajet exact correspond au catalogue. Les panneaux filmés indiquent déjà le sens du départ. Les films sont donc écartés quand l’orientation change. Le plan schématique reste disponible. Pour un autre site, mesurer la position réelle de chaque borne, vérifier le premier virage dans les deux sens avec un agent et valider tous les itinéraires accessibles sur place. **Les données et plans fournis ici sont fictifs.**
 
-Dans **Parcours passager → Flèche de départ**, choisir une durée minimale de 1 à 12 secondes. La valeur 0 désactive l’apparition automatique. Les profils précédemment enregistrés conservent leur réglage. La taille de référence est 100 %, ajustable de 60 % à 125 % dans la limite de l’espace disponible.
+Dans **Parcours passager → Flèche de départ**, choisir **Automatique · 3 s** ou **Sur demande**. En mode manuel, utiliser **Revoir**. Les anciens profils à 0 restent en mode manuel. Les valeurs de 1 à 12 secondes deviennent 3 secondes au chargement. La taille de référence est 100 %, ajustable de 60 % à 125 % dans la limite de l’espace disponible.
 
 ## Recette locale
 
@@ -59,7 +59,7 @@ Installer les dépendances de test du dépôt et un Chromium compatible H.264, p
 RIHLA_BROWSER=/usr/bin/chromium python tests/browser_directions.py
 ```
 
-La [recette Chromium](../tests/browser_directions.py) démarre sa propre simulation sur un port local temporaire. Elle vérifie les orientations, le déroulement plan, flèche et film, la réécoute, la disposition arabe en portrait, la réduction du mouvement, une annonce lente, la reprise après actualisation, un détour et l’annulation en cours de trajet.
+La [recette Chromium](../tests/browser_directions.py) démarre sa propre simulation sur un port local temporaire. Elle vérifie les orientations, le déroulement plan, flèche et film, la réécoute, la disposition arabe en portrait, la réduction du mouvement, la fermeture en 3 secondes avec une synthèse bloquée ou une annonce lente, la reprise après actualisation, un détour et l’annulation en cours de trajet.
 
 Le [test des poses](../tests/test_walker.py) contrôle les 160 poses transparentes et le côté indiqué sur chaque image des 48 films. Pour recalculer les poses après une évolution du modèle 3D, exécuter les commandes suivantes avec Chromium et Node.js 24 disponibles.
 

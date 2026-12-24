@@ -24,7 +24,7 @@ def endpoint(service: str) -> SplitResult:
         raise SourceError from None
 
 
-def request_json(service: str, payload: dict | None = None) -> dict:
+def request_json(service: str, payload: dict | None = None, *, client: httpx.Client | None = None) -> dict:
     url = endpoint(service).geturl()
     token = os.environ.get(f"RIHLA_{service}_TOKEN", "").strip()
     try:
@@ -32,8 +32,10 @@ def request_json(service: str, payload: dict | None = None) -> dict:
         if token:
             headers["Authorization"] = "Bearer " + token
         deadline = monotonic() + 4
-        with httpx.stream("GET" if payload is None else "POST", url, headers=headers,
-                          json=payload, timeout=2.0, follow_redirects=False, trust_env=False) as response:
+        stream = client.stream if client else httpx.stream
+        options = {"timeout": 1.0} if client else {"timeout": 2.0, "trust_env": False}
+        with stream("GET" if payload is None else "POST", url, headers=headers,
+                    json=payload, follow_redirects=False, **options) as response:
             if response.status_code != 200 or response.headers.get("content-encoding", "identity") != "identity":
                 raise SourceError
             result = bytearray()

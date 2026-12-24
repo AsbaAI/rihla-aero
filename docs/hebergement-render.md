@@ -17,6 +17,12 @@ Le dépôt GitHub peut rester privé. **Pour un essai personnel avec micro et ca
 - Whisper Tiny multilingue, YOLO11n et YuNet s’exécutent sur l’instance gratuite. La [veille de proximité](proximite.md) utilise la caméra au premier plan et génère des requêtes régulières même sans visiteur. Les temps de réponse dépendent de sa charge. En cas de lenteur, arrêter la caméra avant de parler ou utiliser la saisie texte. Le dialogue est simulé avec des règles aéroportuaires. Aucun vol réel ni appel de secours. Vérifier les licences des modèles avant tout usage commercial.
 - Garder `RIHLA_RENDER_PRIVATE=1` et `RIHLA_INTERACTIVE=1` ensemble. Si un modèle manque, relancer la compilation et consulter les journaux. En cas de configuration incomplète, corriger les variables du service privé. Ne jamais transférer de secrets vers le service public.
 
+### Modèle facultatif
+
+Le déploiement personnel fonctionne sans compte IA externe. Par défaut, il utilise les règles locales et, si disponible, le modèle déjà installé dans le navigateur. Voir [les limites du dialogue interactif](agents.md#dialogue-interactif).
+
+Pour le profil privé authentifié uniquement, ajouter ensemble dans Render **Environment** les variables `RIHLA_LLM_LIVE=1`, `RIHLA_LLM_URL` (URL HTTPS complète de Responses ou Chat Completions), `RIHLA_LLM_MODEL` et, si requis par le fournisseur, le secret `RIHLA_LLM_TOKEN`. Définir `RIHLA_LLM_CALLS_PER_MIN` entre 1 et 60, par défaut 8. Les appels au fournisseur peuvent être payants. Aucun secret dans Git ou dans le navigateur. Vérifier le champ `live_llm` sur `/v2/status` après authentification. Il indique une configuration active. Pour contrôler l’inférence, vérifier le champ `model` de la réponse à « Comment allez-vous ? » dans `/v2/ask`. Les valeurs `rules` et `fallback` indiquent un traitement local. Retirer ensemble les variables du fournisseur pour revenir aux réglages initiaux.
+
 ## Alternative publique sans capteurs
 
 Le [Blueprint public](../render.yaml) relie la même branche GitHub à un service Python gratuit. Toute personne qui ouvre son adresse HTTPS peut utiliser les parcours fictifs.

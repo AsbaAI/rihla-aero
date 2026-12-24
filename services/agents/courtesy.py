@@ -19,6 +19,8 @@ _THANKS = (
 _HOW = (
     r"comment (?:ca va|vas tu|allez vous|tu vas|vous allez|va la vie)|"
     r"(?:est ce que )?(?:ca va|tout va bien|tu vas bien|vous allez bien)|"
+    r"(?:vous passez|tu passes) une bonne journee|(?:tu es|vous etes) en forme|"
+    r"comment (?:se passe|va) (?:votre|ta) journee|how s your day(?: going)?|"
     r"how (?:are you(?: doing)?|is it going|s it going|do you do)|"
     r"como (?:estas|esta usted|te va)|que tal|كيف (?:حالك|حالكم|الحال|داير|دايرة)|"
     r"كيدايرة?|(?:واش )?لاباس(?: عليك)?|اش خبارك|labas(?: 3lik)?|ki ?dayra?"
@@ -60,12 +62,15 @@ _SOCIAL = (
         r"(?:te|le) gusta (?:marruecos|el aeropuerto|tu trabajo)|"
         r"(?:هل (?:تحب|تحبين|يعجبك)|واش (?:كيعجبك|عجبك|كتعجبك)) (?:المغرب|المطار)")),
     ("morocco", re.compile(
+        r"je decouvre le maroc|c est (?:ma premiere fois|mon premier voyage) au maroc|"
         r"(?:oui )?j (?:aime|adore|apprecie)(?: beaucoup| bien)? le maroc|"
         r"(?:yes )?i (?:really )?(?:like|love) morocco|(?:si )?me (?:gusta|encanta) marruecos|"
         r"(?:احب|اعجبني|عجبني|كنبغي) المغرب(?: بزاف)?")),
     ("encouragement", re.compile(
         rf"(?:{_WISH})|(?:souhaite|souhaitez) moi (?:bon courage|bonne chance)|"
         r"je suis (?:(?:un peu|tres|vraiment|assez) )?(?:stressee?|nerveu(?:x|se))|je stresse|j ai peur de l avion|"
+        r"j ai (?:un peu )?le trac|prendre l avion m inquiete|je suis (?:un peu )?angoissee?|"
+        r"i m (?:a little )?anxious|me da miedo volar|"
         r"wish me (?:good )?luck|(?:i am|i m) (?:a little )?nervous|"
         r"deseame (?:buena )?suerte|estoy nervios[oa]|تمن[ىي]? لي التوفيق|انا متوترة?|دعي معايا")),
     ("welcome", re.compile(rf"(?:{_HELLO}){_NAME}")),

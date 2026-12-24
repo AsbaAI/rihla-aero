@@ -346,8 +346,12 @@
                 </div>
                 <div class="pair">
                   <label
-                    >Durée minimale · s<input type="number" min="0" max="12" id="arrow_seconds" required
-                  /></label>
+                    >Affichage
+                    <select id="arrow_seconds">
+                      <option value="3">Automatique · 3 s</option>
+                      <option value="0">Sur demande</option>
+                    </select>
+                  </label>
                   <label
                     >Taille · %<input type="number" min="60" max="125" id="arrow_size" required
                   /></label>
@@ -360,8 +364,8 @@
                   </div>
                 </div>
                 <p>
-                  De 1 à 12 s, la flèche reste affichée pendant la consigne vocale. À 0 s, elle apparaît uniquement sur demande. Seules
-                  les bornes à 0° peuvent jouer les films de démonstration.
+                  La grande flèche se ferme après 3 secondes, même si la voix parle encore.
+                  Le bouton « Revoir » permet de la réafficher. Seules les bornes à 0° peuvent jouer les films de démonstration.
                 </p>
               </article>
               <article>

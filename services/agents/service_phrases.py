@@ -14,7 +14,7 @@ def _words(pattern: str) -> re.Pattern:
 _TOILET = (
     r"petit coin|pipi|lavabos?|vespasiennes?|water closets?|les cabinets|petits coins|"
     r"(?:me |se |nous )?laver les mains|double (?:ve|v) (?:ce|c)|"
-    r"loo|wash (?:my|our) hands|lavarme las manos|"
+    r"me repoudrer|faire pipi|freshen up|loo|wash (?:my|our) hands|lavarme las manos|"
     r"بيت الماء|بيت الما|بيت الراحة|دار الراحة|الطواليطات|طواليطات|الطواليت|طواليت"
 )
 _PRAYER = (
@@ -31,6 +31,8 @@ _CAFE = (
     r"grignoter|casser la croute|casse croute|me restaurer|se restaurer|boissons?(?: chaudes?| froides?)?|"
     r"restauration|sandwichs?|encas|viennoiseries?|(?:du|un|le) (?:petit |bon )?the(?: a la menthe)?|the a la menthe|"
     r"(?:un )?verre d eau|(?:une )?bouteille d eau|"
+    r"expresso|chocolat chaud|croissants?|rien avale depuis (?:ce matin|hier)|manger un morceau|"
+    r"something (?:warm|hot) to drink|una taza de te|كاس ديال اتاي|"
     r"petit creux|(?:grab|have) a bite|a cup of tea|breakfast|lunch|"
     r"desayunar|desayuno|almorzar|tengo hambre|tengo sed|(?:ال)?وجبة|جوعان|جيعان|عطشان|نتغدي"
 )
@@ -84,7 +86,7 @@ _UNMAPPED = (
      ("Retrait d’argent", "Cash withdrawal", "سحب المال", "Sacar dinero", "نسحب الفلوس")),
     (_words(r"(?:borne|station|point) de recharge|(?:re)?charger (?:mon|un|le) (?:portable|telephone|mobile)|"
             r"(?:plus|peu) de batterie|(?:batterie|telephone|portable) (?:est )?(?:a plat|vide)|"
-            r"prise (?:electrique|usb|pour (?:mon |le )?telephone)|"
+            r"prises? (?:electriques?|usb|pour (?:mon |le )?(?:telephone|chargeur))|"
             r"charging (?:point|station)|charge my phone|cargar (?:mi |el )?(?:movil|telefono)|"
             r"شحن (?:ال)?هاتف|نشارجي (?:ال)?تليفون"),
      ("Recharge du téléphone", "Phone charging", "شحن الهاتف", "Cargar el móvil", "شحن التليفون")),

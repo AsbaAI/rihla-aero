@@ -19,10 +19,10 @@ function pcm16(samples, rate) {
 
 // Pendant la veille, seules les 320 dernières millisecondes restent en mémoire.
 // Elles préservent l'attaque des mots courts, y compris « oui » et « non ».
-function utterance(rate, confirmation, onSpeech) {
+function utterance(rate, confirmation, slow, onSpeech) {
   const before = new Float32Array(Math.ceil(0.32 * rate));
   const onset = (confirmation ? 0.055 : 0.09) * rate;
-  const end = (confirmation ? 0.29 : 0.55) * rate;
+  let hesitant = false;
   let samples, offset = 0, voiced = 0, lastVoice = 0, noise = 0.003;
   return function receive(block) {
     let energy = 0;
@@ -45,8 +45,15 @@ function utterance(rate, confirmation, onSpeech) {
     const part = block.subarray(0, samples.length - offset);
     samples.set(part, offset);
     offset += part.length;
-    if (loud) lastVoice = offset;
-    if (offset === samples.length || offset - lastVoice >= end)
+    if (loud) {
+      // Un second groupe de mots après une pause laisse plus de temps à la suite.
+      if (offset - part.length - lastVoice >= .16 * rate) hesitant = true;
+      lastVoice = offset;
+    }
+    const duration = (lastVoice - before.length + onset) / rate;
+    const end = slow || hesitant ? .54
+      : confirmation && duration < .65 ? .22 : duration < .32 ? .46 : .38;
+    if (offset === samples.length || offset - lastVoice >= Math.round(end * rate))
       return samples.subarray(0, Math.min(offset, lastVoice + Math.round(0.16 * rate)));
   };
 }
@@ -114,10 +121,10 @@ export function microphone(session, lang, progress, result, fail) {
     context = null;
   }
 
-  async function start({ confirmation, handsFree, onSpeech, onInterim, locale } = {}) {
+  async function start({ confirmation, handsFree, slow, onSpeech, onInterim, locale } = {}) {
     if (closed) return;
     pause();
-    let node, source, track, watchdog, silence;
+    let node, source, track, watchdog, silence, sessionReady;
     let speaking = false, sending = false;
     const current = { controller: new AbortController(), mute };
     turn = current;
@@ -136,15 +143,14 @@ export function microphone(session, lang, progress, result, fail) {
         // fin au processeur de ce tour sur le fil de traitement audio.
         node.port.onmessage = null;
         node.port.postMessage?.("stop");
-        node.port.postMessage?.("stop");
         node.port.close?.();
       } else if (node) node.onaudioprocess = null;
       node = source = null;
     }
-    function finish(text, error = "noSpeech") {
+    function finish(text, error = "noSpeech", preview) {
       if (turn !== current) return;
       pause();
-      if (text) result(text);
+      if (text) result(text, preview);
       else fail(error);
     }
     const unavailable = () => finish("", "voiceUnavailable");
@@ -153,9 +159,13 @@ export function microphone(session, lang, progress, result, fail) {
       speaking = true;
       clearTimeout(silence);
       onSpeech?.();
+      // Préparer Whisper pendant la phrase, sans envoyer de son en cours de
+      // capture. Une session refusée peut être retentée à la fin du tour.
+      if (turn === current) sessionReady = session().catch(() => null);
     }
 
     try {
+      const localEngine = onInterim && installedRecognizer(locale);
       const resumed = prime();
       if (!resumed) return unavailable();
       if (!stream || stream.getAudioTracks()[0]?.readyState !== "live") {
@@ -177,7 +187,7 @@ export function microphone(session, lang, progress, result, fail) {
       const rate = context.sampleRate;
       if (rate < 16000) return unavailable();
       let voiced = false;
-      const detect = utterance(rate, confirmation, () => {
+      const detect = utterance(rate, confirmation, slow, () => {
         voiced = true;
         speechStarted();
       });
@@ -191,11 +201,14 @@ export function microphone(session, lang, progress, result, fail) {
         clearTimeout(current.finalTimer);
         stopRecognizer(current);
         try {
-          const id = await session();
-          if (turn !== current) return;
           const data = pcm16(samples, rate);
-          const out = await api("transcribe?lang=" + lang, data, id, current.controller.signal);
-          finish(out.text?.trim());
+          const id = (await sessionReady) || (turn === current && await session());
+          if (turn !== current) return;
+          // Les confirmations se décident sur le terminal. Pour une demande,
+          // grouper l’interprétation sans effet de bord et la transcription.
+          const path = "transcribe?lang=" + lang + (confirmation ? "" : "&preview=1");
+          const out = await api(path, data, id, current.controller.signal);
+          finish(out.text?.trim(), "noSpeech", out.preview);
         } catch (error) {
           finish("", error.status === 429 ? "voiceBusy" : "voiceUnavailable");
         }
@@ -245,7 +258,7 @@ export function microphone(session, lang, progress, result, fail) {
           progress("listening");
           if (turn !== current) return;
           if (!handsFree) silence = setTimeout(() => finish(""), 7000);
-          if (onInterim) installedRecognizer(locale).then(local);
+          if (localEngine) localEngine.then(local);
         }
         const samples = detect(input);
         if (!samples || turn !== current) return;
@@ -254,7 +267,7 @@ export function microphone(session, lang, progress, result, fail) {
         progress("transcribing");
         if (turn !== current) return;
         if (!current.recognizer) return send();
-        current.finalTimer = setTimeout(send, 450);
+        current.finalTimer = setTimeout(send, confirmation ? 150 : 220);
         try {
           current.recognizer.stop();
         } catch {

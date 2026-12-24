@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from threading import Event
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,9 @@ from services.terminal import speech
 
 
 class SpeechTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(speech, "_pending", None))
+
     def test_silent(self):
         with patch.object(speech, "_model") as model:
             for value in (0, 230, -230):
@@ -47,6 +51,47 @@ class SpeechTests(unittest.TestCase):
                 self.assertEqual(len(samples), len(raw) // 2)
                 if seconds == 4:
                     self.assertLess(options["audio_ctx"], 512)
+
+    @patch.dict(os.environ, RIHLA_WHISPER_MODEL="/demo.bin")
+    @patch.object(speech, "available", return_value=True)
+    @patch.object(speech, "_model")
+    def test_prewarm_in_parallel(self, model, _):
+        entered, finish = Event(), Event()
+
+        def load(path):
+            entered.set()
+            if not finish.wait(3):
+                raise AssertionError("Le démarrage de la session attend le modèle")
+            return model.return_value
+
+        model.side_effect = load
+        model.return_value.transcribe.return_value = [SimpleNamespace(text="Bonjour", probability=.9)]
+        speech.prewarm()
+        self.assertTrue(entered.wait(2))
+        speech.prewarm()
+        self.assertFalse(speech._pending[1].done())
+        model.return_value.transcribe.assert_not_called()
+        finish.set()
+        raw = np.array([0, 4000], "<i2").tobytes() * 8000
+        self.assertEqual(speech.recognize(raw, "fr"), "Bonjour")
+        speech.prewarm()
+        model.assert_called_once_with("/demo.bin")
+        model.return_value.transcribe.assert_called_once()
+
+    @patch.dict(os.environ, RIHLA_WHISPER_MODEL="/demo.bin")
+    @patch.object(speech, "_model")
+    def test_prewarm_absent_or_unavailable(self, model):
+        with patch.object(speech, "available", return_value=False):
+            speech.prewarm()
+            self.assertIsNone(speech._pending)
+        with patch.object(speech, "available", return_value=True):
+            model.side_effect = [OSError(), model.return_value]
+            speech.prewarm()
+            with self.assertRaises(OSError):
+                speech._pending[1].result(timeout=2)
+            speech.prewarm()
+            self.assertIs(speech._pending[1].result(timeout=2), model.return_value)
+            self.assertEqual(model.call_count, 2)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js nécessaire pour la capture simulée")
     def test_microphone(self):

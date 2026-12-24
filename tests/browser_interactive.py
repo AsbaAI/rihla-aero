@@ -74,9 +74,10 @@ def exercise(page, host):
     expect(ui("#modal #stage")).to_be_visible()
     expect(ui("#followUp")).to_be_checked()
     assert page.evaluate("tracks.length") == 0
-    with page.expect_response("**/v2/transcribe?lang=fr", timeout=24000) as first:
+    with page.expect_response("**/v2/transcribe?lang=fr&preview=1", timeout=24000) as first:
         ui("#content .major").click()
     assert first.value.ok
+    assert first.value.json()["preview"]["flight_code"] == "RX101"
     expect(ui("#intentTitle")).to_contain_text("RX101")
     expect(ui("#voiceClock")).to_be_visible()
     expect(ui("#guide")).to_be_hidden()
@@ -108,6 +109,50 @@ def exercise(page, host):
     ui("#end").click()
     expect(ui("#cameraPanel")).to_be_hidden()
     expect(ui("#voiceStatus")).to_be_hidden()
+
+
+def exercise_device(page, host):
+    # Simuler un navigateur muni du modèle, sans télécharger de poids.
+    page.add_init_script("""
+      window.calls = [];
+      window.destroyed = 0;
+      Object.defineProperty(window, "LanguageModel", { value: {
+        availability: async () => "available",
+        create: async () => {
+          window.connected = true;
+          return {
+            destroy() {},
+            async clone() {
+              return {
+                async prompt(text) {
+                  window.calls.push(JSON.parse(text));
+                  return window.modelReply || "warm";
+                },
+                destroy() { window.destroyed++; }
+              };
+            }
+          };
+        }
+      }});
+    """)
+    page.goto(host)
+    ui = page.locator
+    page.wait_for_function("window.connected")
+    expect(ui('#stage[data-portrait="ready"] .portrait img.front')).to_be_visible()
+    expect(ui("#robot")).to_be_hidden()
+    assert page.evaluate("calls.length === 0")
+    ui("#question").fill("Comment allez-vous ?")
+    ui("#send").click()
+    expect(ui("#reply")).to_contain_text("merci de demander")
+    assert page.evaluate("calls.length === 1 && destroyed === 1")
+    page.evaluate('window.modelReply = "une porte inventée"')
+    ui("#question").fill("Merci")
+    ui("#send").click()
+    expect(ui("#reply")).to_contain_text("Bon voyage")
+    ui("#question").fill("Je cherche la police")
+    ui("#send").click()
+    expect(ui("#modal #title")).to_have_text("Police")
+    assert page.evaluate("calls.length === 2 && destroyed === 2")
 
 
 def exercise_auto(page, host):
@@ -144,12 +189,16 @@ def exercise_auto(page, host):
         expect(ui("#zone")).to_contain_text("Micro coupé")
         zone = "far"
         expect(ui('#stage[data-approach="far"]')).to_have_attribute("data-pose", "wave")
+        expect(ui("#home .portrait")).to_have_attribute("data-pose", "03")
         zone = "middle"
         expect(ui("#stage")).to_have_attribute("data-approach", zone)
+        expect(ui("#home .portrait")).to_have_attribute("data-pose", "04")
         assert page.evaluate("tracks.length === 1 && tracks[0].kind === 'video'")
         zone = "near"
         expect(ui("#stage")).to_have_attribute("data-approach", "near")
         expect(ui("#voiceStatus")).to_contain_text("Bonjour")
+        expect(ui("#home .portrait")).to_have_attribute("data-pose", "02")
+        expect(ui("#home .portrait")).to_have_attribute("data-pose", "11", timeout=12000)
         speak()
         check("Les toilettes")
         # La prise de parole à la fin de la fenêtre neutralise le délai,
@@ -211,7 +260,7 @@ if __name__ == "__main__":
             ])
             try:
                 errors = []
-                for test in (exercise, exercise_auto, exercise_courtesy):
+                for test in (exercise, exercise_auto, exercise_courtesy, exercise_device):
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
                     page.on("pageerror", lambda error: errors.append(str(error)))
 

@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from services import web_demo
+from services.agents import live
 from services.core.app import ROOT, app
 from services.terminal.api import router
 from services.terminal import presence
@@ -36,6 +37,7 @@ async def lifespan(app):
             await task
         for role in list(lab.captures):
             lab.stop(role)
+        live.close()
         lab.sessions.clear()
         lab.passes.clear()
 

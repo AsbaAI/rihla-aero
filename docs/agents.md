@@ -91,6 +91,14 @@ Pour un FIDS ou une AODB, une passerelle contrôlée par l’exploitant doit fou
 
 Les dates incluent le fuseau. La révision entière positive est facultative. Le schéma [feed.py](../services/agents/feed.py) refuse les champs en trop, les identifiants dupliqués, plus de 1 000 vols, une ancienneté supérieure à 60 secondes et une avance de plus de 5 secondes. Les états admis sont PLANNED, CANCELLED, STALE, DELAYED et UNKNOWN. Seul PLANNED permet un guidage vers une porte connue si les autres vérifications réussissent. Une panne d’une source configurée bloque les trajets de vol. Les lieux de service restent sur le graphe local.
 
+## Dialogue interactif
+
+Au démarrage de la page privée, le navigateur teste la disponibilité de son modèle intégré via `LanguageModel` si aucun fournisseur serveur n’est configuré. Il ouvre une session uniquement si le modèle est déjà installé. Chaque demande admissible utilise une copie isolée, détruite après le tour. Le texte de ce tour est alors traité sur l’appareil. La disponibilité dépend du matériel et du navigateur.
+
+Avec [le fournisseur privé facultatif](hebergement-render.md#modèle-facultatif), le serveur prépare la connexion HTTPS dès l’ouverture de la session par une requête HEAD sans corps ni jeton, au plus une fois toutes les 30 secondes. Le modèle reçoit uniquement le type d’échange, la présence éventuelle d’un guidage et les choix du catalogue. Les mots du voyageur, les identifiants, les billets, le son et les images restent hors de cette requête. Seules les clés proposées sont acceptées.
+
+Le modèle peut choisir une formulation en français pour une politesse ou classer les choix entre plusieurs services du plan. Un ordre de visite explicite reste prioritaire. Tous les boutons restent accessibles. Aucune inférence pour les alertes, les vols, les refus de confidentialité ou les aperçus vocaux. Après 650 ms d’attente, en cas d’absence de modèle ou de sortie non conforme, la réponse locale prévaut. Une requête déjà envoyée peut toutefois être facturée.
+
 ## Activer le classifieur facultatif
 
 Définir les variables d’environnement côté serveur, puis activer le modèle dans la [console](console.md). `RIHLA_LLM_URL` attend l’URL complète de l’opération Responses ou Chat Completions du fournisseur compatible. Choisir le modèle par défaut avec `RIHLA_LLM_MODEL` et les autres modèles autorisés avec `RIHLA_LLM_MODELS`. Les jetons `RIHLA_LLM_TOKEN` et `RIHLA_FIDS_TOKEN` sont indépendants. Utiliser le gestionnaire de secrets du déploiement.
@@ -98,7 +106,7 @@ Définir les variables d’environnement côté serveur, puis activer le modèle
 - Une demande simple utilise les règles locales. Pour « café ou gare ? », le modèle reçoit uniquement les valeurs `["coffee", "rail"]` et une consigne fixe. Il ne reçoit ni question libre, ni identifiant de session, ni destination de vol, ni image.
 - La réponse doit correspondre à une des intentions proposées. En cas de panne, d’erreur de format ou de dépassement du plafond, la première intention locale est retenue. Le modèle ne rédige aucun texte destiné au voyageur.
 - `RIHLA_LLM_CALLS_PER_MIN` limite les tentatives par fenêtre glissante de 60 secondes et par processus. La valeur par défaut est 8, le maximum est 60 et 0 désactive les requêtes. Ce plafond ne garantit aucun budget monétaire.
-- La requête limite la sortie à 16 jetons. Le compteur mesure `usage.total_tokens` déclaré par le fournisseur. Une mesure absente vaut zéro dans les compteurs et un appel peut néanmoins être facturé.
+- La limite de sortie est de 256 jetons par défaut. La console du laboratoire accepte de 16 à 1 024 jetons. Le compteur mesure `usage.total_tokens` déclaré par le fournisseur. Une mesure absente vaut zéro dans les compteurs et un appel peut néanmoins être facturé.
 - L’adaptateur HTTP impose HTTPS hors boucle locale, sans redirection, sans paramètres de requête ni identifiants dans l’URL. Il demande une réponse sans compression, avec une limite de 512 Kio pour le programme et 32 Kio pour le modèle.
 
 ## Connecter un client MCP

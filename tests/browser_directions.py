@@ -49,6 +49,14 @@ def check_side(page, side):
     }""", side)
 
 
+def check_autoclose(page, count):
+    page.wait_for_function("n => cueDurations.length >= n", arg=count, timeout=5000)
+    elapsed = page.evaluate("cueDurations.at(-1)")
+    assert 2850 <= elapsed < 3900, elapsed
+    expect(page.locator("#turnCue")).to_be_hidden()
+    expect(page.locator("#stageSlot #stage")).to_have_count(1)
+
+
 def exercise(page, url):
     # Une synthèse sans événement de fin simule une longue annonce.
     page.add_init_script("""
@@ -74,6 +82,18 @@ def exercise(page, url):
         };
     """)
     page.goto(url)
+    page.evaluate("""() => {
+        const cue = document.querySelector("#turnCue");
+        window.cueDurations = [];
+        let start;
+        new MutationObserver(() => {
+            if (!cue.hidden) start = performance.now();
+            else if (start != null) {
+                cueDurations.push(performance.now() - start);
+                start = null;
+            }
+        }).observe(cue, {attributes: true, attributeFilter: ["hidden"]});
+    }""")
     assert page.evaluate("""async () => {
         const {orientPlan} = await import('/arrow.js');
         return [0,90,180,270].map(deg => {
@@ -98,13 +118,14 @@ def exercise(page, url):
     check_side(page, "left")
     expect(cue.locator(".turnName")).to_have_text("À gauche")
     assert page.evaluate("spoken.length") == 1
-    page.evaluate("currentLine.onend()")
-    expect(page.locator("body")).to_have_attribute("data-left", "1", timeout=2500)
+    # L’introduction ne libère jamais la synthèse. La flèche doit quand
+    # même disparaître, et le rappel vocal en attente est annulé.
+    check_autoclose(page, 1)
     expect(page.locator("#film video")).to_have_attribute(
         "src", "/v2/films/b01-prayer-direct.mp4", timeout=8000
     )
-    expect(cue).to_be_hidden()
-    assert page.evaluate("leftFinishedWithCue")
+    page.evaluate("currentLine.onend()")
+    assert not page.evaluate("clips.includes('/voice/left-fr.mp3')")
     expect(page.locator("#seconds")).to_have_text("12 s")
     walker = page.locator("#film .walker")
     expect(walker).to_be_visible()
@@ -116,8 +137,14 @@ def exercise(page, url):
     expect(page.locator("#stageSlot #stage")).to_have_count(1)
     page.locator("#repeatTurn").click()
     check_side(page, "left")
-    expect(page.locator("body")).to_have_attribute("data-left", "2")
+    expect(page.locator("body")).to_have_attribute("data-left", "1")
     assert page.evaluate("spoken.length") == 1
+    # La voix ralentie termine son annonce après la disparition du geste.
+    check_autoclose(page, 2)
+    expect(page.locator("#film video")).to_be_visible()
+    page.wait_for_function("() => window.leftFinishedWithCue === false", timeout=5000)
+    page.locator("#repeatTurn").click()
+    check_side(page, "left")
     page.keyboard.press("Escape")
     expect(cue).to_be_hidden()
     page.locator("#end").click()
@@ -134,6 +161,10 @@ def exercise(page, url):
     page.locator("#repeatTurn").click()
     check_side(page, "right")
     expect(cue.locator(".turnArrow")).to_have_css("animation-name", "none")
+    check_autoclose(page, 4)
+    expect(page.locator("#film video")).to_have_count(0)
+    page.locator("#repeatTurn").click()
+    check_side(page, "right")
     cue.locator(".turnSkip").click()
     expect(cue).to_be_hidden()
     expect(page.locator("#map svg")).to_be_visible()

@@ -58,16 +58,16 @@ INSTRUCTIONS = (
 )
 
 
-def _payload(categories: list[str], cfg: Policy) -> dict:
+def _payload(categories: list[str] | dict, cfg: Policy, instructions: str = INSTRUCTIONS) -> dict:
     labels = json.dumps(categories)
     if cfg.api == "responses":
         return {
-            "model": cfg.model, "store": False, "instructions": INSTRUCTIONS, "input": labels,
+            "model": cfg.model, "store": False, "instructions": instructions, "input": labels,
             "reasoning": {"effort": cfg.effort}, "max_output_tokens": cfg.max_tokens,
         }
     return {
         "model": cfg.model, "temperature": 0, "max_tokens": cfg.max_tokens,
-        "messages": [{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": labels}],
+        "messages": [{"role": "system", "content": instructions}, {"role": "user", "content": labels}],
     }
 
 
@@ -88,11 +88,12 @@ def _label(response: dict, api: str):
     return None
 
 
-def choose(categories: list[str], cfg: Policy) -> tuple[str, int, str]:
+def choose(categories: list[str], cfg: Policy, *, client=None, task: dict | None = None,
+           instructions: str = INSTRUCTIONS) -> tuple[str, int, str]:
     """Ne restituer qu'une des catégories soumises, même si le fournisseur répond librement."""
     tokens = 0
     try:
-        response = request_json("LLM", _payload(categories, cfg))
+        response = request_json("LLM", _payload(task or categories, cfg, instructions), client=client)
         usage = response.get("usage")
         total = usage.get("total_tokens") if isinstance(usage, dict) else None
         if type(total) is int and 0 <= total < 1_000_000:

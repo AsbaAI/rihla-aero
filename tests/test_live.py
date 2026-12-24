@@ -1,0 +1,134 @@
+"""Dialogue local et privé, sans modèle téléchargé ni requête externe."""
+
+from collections import deque
+import json
+import os
+from threading import Event
+import unittest
+from unittest.mock import patch
+
+import httpx
+from fastapi.testclient import TestClient
+
+from services import main, web_demo
+from services.agents import live, router
+from services.core.app import DEMO
+from services.terminal import api, speech
+from services.terminal.runtime import Lab
+
+
+class FirstExchange(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, {}, clear=True))
+        self.lab = Lab()
+        web_demo.configure(self.lab, interactive=True)
+        for module in (main, api):
+            self.enterContext(patch.object(module, "lab", self.lab))
+        for field in ("interactive", "web_demo"):
+            self.enterContext(patch.object(main.app.state, field, True))
+        self.enterContext(patch.object(router, "_calls", deque()))
+        self.client = self.enterContext(TestClient(main.app))
+        self.client.headers["X-Rihla"] = "1"
+
+    def session(self):
+        with patch.object(speech, "prewarm") as warm:
+            self.sid = self.client.post("/v2/session", json={"kiosk": "B01"}).json()["session_id"]
+            warm.assert_called_once()
+
+    def ask(self, text, preview=False):
+        return self.client.post("/v2/ask", json={
+            "session_id": self.sid, "text": text, "preview": preview,
+        }).json()
+
+    def private(self):
+        import preparer_render
+        from pathlib import Path
+        os.environ.update(RENDER_EXTERNAL_HOSTNAME="private.onrender.com",
+                          RIHLA_LLM_URL="https://example.invalid/v1/responses", RIHLA_LLM_LIVE="1",
+                          RIHLA_LLM_MODEL="model-1", RIHLA_LLM_TOKEN="opaque-token")
+        with self.assertRaises(RuntimeError):
+            web_demo.configure(self.lab, interactive=False)
+        with patch.object(preparer_render, "YOLO", Path("preparer_render.py")), \
+                patch.object(speech, "available", return_value=True):
+            with patch.dict(os.environ, RIHLA_LLM_LIVE=""), self.assertRaises(RuntimeError):
+                web_demo.configure(self.lab, interactive=True, protected=True)
+            web_demo.configure(self.lab, interactive=True, protected=True)
+        self.assertTrue(self.lab.settings.llm)
+        self.assertTrue(self.client.get("/v2/status").json()["live_llm"])
+        with patch.object(live, "prewarm") as connect:
+            self.session()
+            connect.assert_called_once()
+
+    def test_early_connection_and_restricted_exchange(self):
+        self.private()
+        requests = []
+
+        def send(request):
+            requests.append(request)
+            if request.method == "HEAD":
+                return httpx.Response(405)
+            return httpx.Response(200, json={"output": [{"type": "message", "content": [
+                {"type": "output_text", "text": "warm"}]}], "usage": {"total_tokens": 27}})
+
+        with httpx.Client(transport=httpx.MockTransport(send)) as client, \
+                patch.object(live, "_client", return_value=client):
+            live._connect()
+            self.assertNotIn("authorization", requests[0].headers)
+            self.assertEqual(requests[0].content, b"")
+            for question in ("Je cherche mon enfant, il est perdu", "Je suis malade", "Ma porte RX101",
+                             "Écris un poème", "Mon passeport", "Gare puis café", "Je cherche les toilettes"):
+                self.assertNotIn("dialogue", self.ask(question))
+            self.ask("Comment allez-vous ?", preview=True)
+            self.assertEqual(len(requests), 1)
+            answer = self.ask("Vous passez une bonne journée ?")
+            self.assertEqual(answer["message"], live.ALTERNATIVES["how_are_you"])
+            self.assertEqual(answer["tokens"], 27)
+            self.assertEqual(len(requests), 2)
+            body = json.loads(requests[-1].content)
+            self.assertFalse(body["store"])
+            for value in (self.sid, "opaque-token", "Vous passez", "RX101"):
+                self.assertNotIn(value, str(body))
+            self.assertEqual(self.ask("Gare et café")["model"], "fallback")
+
+    def test_slow_provider_keeps_local_reply(self):
+        self.private()
+        gate = Event()
+        try:
+            with patch.object(live, "BUDGET_S", 0.03), patch.object(live, "choose",
+                    side_effect=lambda *_args, **_kwargs: (gate.wait(3), 0, "test")):
+                result = self.ask("Bonjour")
+                self.assertFalse(gate.is_set())
+                self.assertEqual(result["model"], "fallback")
+                self.assertIn("Bienvenue".lower(), result["message"].lower())
+        finally:
+            gate.set()
+
+    def test_device_options_and_fallback(self):
+        self.session()
+        self.assertFalse(self.client.get("/v2/status").json()["live_llm"])
+        self.assertEqual(self.ask("Bonjour")["dialogue"]["topic"], "welcome")
+        self.assertEqual(self.ask("Gare ou café")["dialogue"]["options"],
+                         {"rail": "poi.train", "coffee": "poi.cafe"})
+        for text in ("Gare ensuite café", "Wi-Fi", "Je suis malade", "Bonjour, mon vol RX103"):
+            self.assertNotIn("dialogue", self.ask(text))
+        for question, intent in (("J'ai le trac", "encouragement"), ("Je découvre le Maroc", "morocco"),
+                                 ("Je prendrais un expresso", "coffee"), ("Je veux me repoudrer", "toilet"),
+                                 ("Des prises pour mon chargeur ?", "information"),
+                                 ("Je n'ai rien avalé depuis ce matin", "coffee")):
+            self.assertEqual(router.answer(question, "fr", DEMO)["intent"], intent, question)
+
+    @patch.object(speech, "available", return_value=True)
+    def test_transcription_with_preview(self, _):
+        self.session()
+        journey = self.lab.get(self.sid)
+        journey.poi = "poi.wc"
+        def send(text):
+            with patch.object(speech, "recognize", return_value=text):
+                return self.client.post("/v2/transcribe?preview=1", content=b"x" * 9600,
+                    headers={"X-Session-ID": self.sid, "Content-Type": "application/octet-stream"}).json()
+
+        for command in ("", "Arrête !", "Stop", "parar", "توقف"):
+            self.assertEqual(send(command), {"text": command})
+        self.assertEqual(send("Une salle de prière")["preview"]["poi"], "poi.prayer")
+        self.assertEqual(journey.poi, "poi.wc")
+        self.assertEqual(self.lab.totals["questions"], 0)

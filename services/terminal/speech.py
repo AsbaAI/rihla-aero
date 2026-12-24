@@ -1,6 +1,6 @@
 """Transcription optionnelle en mémoire sur le serveur privé de démonstration."""
 
-from functools import lru_cache
+from concurrent.futures import ThreadPoolExecutor
 from importlib.util import find_spec
 from math import ceil
 import os
@@ -12,6 +12,9 @@ import numpy as np
 
 
 _lock = Lock()
+_loading = Lock()
+_loader = ThreadPoolExecutor(max_workers=1, thread_name_prefix="whisper-load")
+_pending = None
 
 
 def available():
@@ -20,7 +23,6 @@ def available():
             and find_spec("pywhispercpp") is not None)
 
 
-@lru_cache(maxsize=1)
 def _model(path):
     from pywhispercpp.model import Model
     return Model(
@@ -28,6 +30,23 @@ def _model(path):
         no_context=True, print_progress=False,
         print_timestamps=False, print_realtime=False, redirect_whispercpp_logs_to=None,
     )
+
+
+def _load(path):
+    # La préparation et la première question partagent le même chargement.
+    # Le cache ne reçoit ni son ni identifiant de session.
+    global _pending
+    with _loading:
+        if (_pending is None or _pending[0] != path or
+                (_pending[1].done() and _pending[1].exception() is not None)):
+            _pending = path, _loader.submit(_model, path)
+        return _pending[1]
+
+
+def prewarm():
+    """Lancer le chargement du modèle local sans retarder la session."""
+    if available() and (path := os.getenv("RIHLA_WHISPER_MODEL")):
+        _load(path)
 
 
 def recognize(raw, lang):
@@ -40,7 +59,7 @@ def recognize(raw, lang):
     try:
         if not available():
             raise HTTPException(503, "VOICE_UNAVAILABLE")
-        model = _model(os.environ["RIHLA_WHISPER_MODEL"])
+        model = _load(os.environ["RIHLA_WHISPER_MODEL"]).result()
         # Réinitialiser les options à chaque tour, pywhispercpp les conserve.
         # Un contexte audio de 256 unités (20 ms chacune) suffit pour une
         # question de quatre secondes. Prévoir une marge pour les autres.

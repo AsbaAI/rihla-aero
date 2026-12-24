@@ -40,7 +40,7 @@ const WAIT = 3000;
 const DRAIN = 120;
 
 export function createConversation({
-  session, lang, locale, ready, speaking, say, silence, capture, preview, execute,
+  session, lang, locale, slow, ready, speaking, say, silence, capture, preview, execute,
   interrupt, onEnd, interact, continuous, handsFree, windowState,
 }) {
   const t = (key) => label(key, lang());
@@ -144,7 +144,7 @@ export function createConversation({
     capture(true);
     try {
       device().start({
-        confirmation: !!pending, handsFree, locale: locale(), onSpeech: onVoice,
+        confirmation: !!pending, handsFree, slow: slow(), locale: locale(), onSpeech: onVoice,
         onInterim: (text) => {
           if (stopped || !text) return;
           onVoice();
@@ -164,12 +164,12 @@ export function createConversation({
       if (!active()) return;
       if (speaking()) {
         if (performance.now() < until) {
-          timer = setTimeout(resume, 75);
+          timer = setTimeout(resume, 40);
           return;
         }
         silence();
       }
-      timer = setTimeout(listen, 115);
+      timer = setTimeout(listen, 85);
     }
     resume();
   }
@@ -202,7 +202,7 @@ export function createConversation({
     interact();
     return accept(question);
   }
-  async function result(text) {
+  async function result(text, included) {
     if (!active()) return;
     pause();
     interact();
@@ -223,7 +223,7 @@ export function createConversation({
     status(t("waiting"));
     checking = true;
     try {
-      const answer = await preview(text, cancel.signal);
+      const answer = await preview(text, cancel.signal, wasCorrection ? null : included);
       if (!active()) return;
       checking = false;
       if (wasCorrection && answer.intent === "blocked") return correct();

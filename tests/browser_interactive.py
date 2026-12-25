@@ -293,6 +293,12 @@ def exercise_auto(page, host):
         zone = "near"
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
         assert page.evaluate("lines.filter(text => text.startsWith('Bonjour')).length") == greetings
+        # Le premier virage doit aussi être prononcé après un choix tactile,
+        # même si la reprise du micro attend encore la fin du calcul.
+        ui("#services").click()
+        ui("#content button").filter(has_text="prière").click()
+        expect(ui("#destination")).to_contain_text("prière")
+        assert page.evaluate("lines.at(-1).includes('tournez à gauche')")
         ui("#standby").click()
         expect(ui("#standby")).to_be_hidden()
         assert page.evaluate("tracks.every(t=>t.readyState === 'ended')")

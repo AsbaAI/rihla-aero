@@ -1305,7 +1305,9 @@ function recommendation(p) {
 
 function speakGuide(detail = "") {
   const p = plan;
-  if (conversation) {
+  if (conversation || direct.borrow() || (handsFree && zone === "near" && !suspended)) {
+    // En mode tactile, la voix locale peut annoncer le trajet avant la reprise
+    // du micro. Garder la même première consigne qu’en conversation.
     // Le premier virage est dit tout de suite, pendant le tracé. La flèche
     // peut ensuite rester visible sans monopoliser le tour de parole.
     const first = p.steps[0];

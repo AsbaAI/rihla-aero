@@ -1,4 +1,4 @@
-"""Render each synthetic route at a pace adapted to its landmarks from the local RIHLA canvas."""
+"""Render each synthetic route at a pace adapted to its landmarks from the local NourIA canvas."""
 
 import argparse
 import base64

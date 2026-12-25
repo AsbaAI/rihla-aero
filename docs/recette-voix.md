@@ -1,4 +1,4 @@
-# RIHLA sur iPhone et borne en aéroport
+# NourIA sur iPhone et borne en aéroport
 
 ## Vérifier la prise de parole et les mots compris
 
@@ -31,7 +31,7 @@ Les enseignes Marjane, Café Atlas, Médina, Thé du Rif, Argan et Bab Fès sont
 
 | Essai | Résultat à contrôler |
 | --- | --- |
-| Dire « Hola, ¿dónde están los baños? » | Rihla répond « ¡Hola, qué gusto recibirte! ¿Los aseos? » et affiche la confirmation en espagnol. |
+| Dire « Hola, ¿dónde están los baños? » | NourIA répond « ¡Hola, qué gusto recibirte! ¿Los aseos? » et affiche la confirmation en espagnol. |
 | Toucher **English**, puis écrire « Où sont les toilettes ? » | Réponse, destination, directions et mémo QR en anglais. |
 | Toucher **Auto**, puis dire « عافاك فين كاينة الصيدلية؟ » | Darija et affichage de droite à gauche. Si le son est ambigu, choisir **الدارجة**. |
 | Terminer ou quitter durablement la zone de présence en mains libres | La prochaine personne retrouve le mode Auto. |
@@ -44,7 +44,7 @@ Ouvrir la démo Render privée dans Safari au premier plan. Autoriser le micro e
 
 | Essai | Résultat à contrôler |
 | --- | --- |
-| Dire « Mon toilette » pendant l’accueil | La voix s’interrompt. Rihla propose « Les toilettes ? ». Aucun trajet avant la confirmation. |
+| Dire « Mon toilette » pendant l’accueil | La voix s’interrompt. NourIA propose « Les toilettes ? ». Aucun trajet avant la confirmation. |
 | Relire **Vous avez dit**, puis toucher **Corriger** | La validation automatique disparaît. Attendre 4 s. Remplacer les toilettes par « Comment me rendre à la porte A03 ? ». Vérifier qu’une seule carte s’ouvre, vers A03. |
 | Attendre la fin du film | « Merci ! » après 3 s, QR de l’itinéraire encore 2 s plus tard. Après 10 s sans interaction, la carte disparaît et l’avatar revient en grand. Il souhaite bon voyage dans la langue retenue. Le mode muet affiche le texte seul. Poser une autre question sans redemander les capteurs en mode direct. |
 | Répondre « Non » | La première proposition est annulée. La nouvelle écoute dure au plus 10 s. Un nouveau besoin stable peut être reformulé après une pause de vérification plus longue. Une correction qui arrive avant la proposition annule le premier choix. |
@@ -90,15 +90,15 @@ Le scénario automatisé de fin de guidage se lance avec `python -B tests/browse
 
 ## Avatar et voix
 
-Le portrait de Rihla utilise les poses existantes, avec clignements, sourire, gestes et mouvement des lèvres piloté par le niveau de la sortie WebRTC. Il ne suit jamais l'amplitude du micro du voyageur. Le guide de marche utilise 160 poses d’un modèle 3D stylisé en tenue verte et dorée. Régénération hors ligne avec `python -B tools/guidage/build_walker.py` puis `python -B -m unittest discover -s tests -p 'test_walker.py'`.
+Le portrait de NourIA utilise les poses existantes, avec clignements, sourire, gestes et mouvement des lèvres piloté par le niveau de la sortie WebRTC. Il ne suit jamais l'amplitude du micro du voyageur. Le guide de marche utilise 160 poses d’un modèle 3D stylisé en tenue verte et dorée. Régénération hors ligne avec `python -B tools/guidage/build_walker.py` puis `python -B -m unittest discover -s tests -p 'test_walker.py'`.
 
-Pour passer à la vidéo photoréaliste, tester [LiveAvatar en mode LITE](https://docs.liveavatar.com/) avec la piste audio de réponse de Rihla et un avatar autorisé. [LiveKit](https://docs.livekit.io/agents/models/avatar/) documente la synchronisation des pistes audio et vidéo. Mesurer le délai jusqu’à la première image, la synchronisation des lèvres et l’arrêt sur interruption sur un iPhone réel. Ne jamais jouer les deux pistes audio en même temps. Conserver le portrait local si la vidéo décroche. Aucun de ces fournisseurs vidéo n’est activé. Vérifier les droits, les coûts et les transferts de données avant toute activation. [Azure Speech Avatar](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/text-to-speech-avatar/real-time-synthesis-avatar) propose une autre voie avec synthèse à partir du texte, qui demanderait de revalider la continuité du timbre.
+Pour passer à la vidéo photoréaliste, tester [LiveAvatar en mode LITE](https://docs.liveavatar.com/) avec la piste audio de réponse de NourIA et un avatar autorisé. [LiveKit](https://docs.livekit.io/agents/models/avatar/) documente la synchronisation des pistes audio et vidéo. Mesurer le délai jusqu’à la première image, la synchronisation des lèvres et l’arrêt sur interruption sur un iPhone réel. Ne jamais jouer les deux pistes audio en même temps. Conserver le portrait local si la vidéo décroche. Aucun de ces fournisseurs vidéo n’est activé. Vérifier les droits, les coûts et les transferts de données avant toute activation. [Azure Speech Avatar](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/text-to-speech-avatar/real-time-synthesis-avatar) propose une autre voie avec synthèse à partir du texte, qui demanderait de revalider la continuité du timbre.
 
 [OpenAI Realtime](https://developers.openai.com/api/docs/guides/realtime-conversations/) recommande Marin ou Cedar pour la qualité et fige le timbre après la première réponse audio. La perception de chaleur, l’accent et la prononciation des lieux doivent être évalués à l’écoute.
 
 ## Distinguer les modes audio
 
-- **Realtime ✓** confirme que le canal a reçu l’événement de création de session. Vérifier ensuite une transcription, une réponse audible et une interruption. Le modèle vocal est `gpt-realtime`, voix Marin par défaut, associé à `gpt-4o-transcribe`. La conversation générale peut produire du texte libre. Les décisions de trajet et d’aide sont prises par le routeur de RIHLA.
+- **Realtime ✓** confirme que le canal a reçu l’événement de création de session. Vérifier ensuite une transcription, une réponse audible et une interruption. Le modèle vocal est `gpt-realtime`, voix Marin par défaut, associé à `gpt-4o-transcribe`. La conversation générale peut produire du texte libre. Les décisions de trajet et d’aide sont prises par le routeur de NourIA.
 - **Whisper** utilise le serveur privé. Une partie du son peut aussi être traitée par ce serveur pendant la connexion et pour les aperçus. La caméra ne participe pas à la séparation des voix. Le mode mains libres demande une option explicite pour ouvrir Realtime en zone proche. Ne pas la cocher en présence de personnes non informées.
 - **Diagnostic après authentification**. Lire `voice_check` sur `/v2/status` ou le message `RIHLA OpenAI` du démarrage dans Render. Le contrôle de modèle et l’ouverture de session sont deux opérations distinctes. Une réponse à `/health` prouve uniquement que le service HTTP fonctionne.
 

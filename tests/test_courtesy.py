@@ -14,6 +14,8 @@ class Courtesy(unittest.TestCase):
     def test_french_conversation(self):
         for text, intent, phrase in (
             ("Bonjour Rihla !", "welcome", "bienvenue au Maroc"),
+            ("Bonjour Nour IA !", "welcome", "bienvenue au Maroc"),
+            ("Bonjour NourIA !", "welcome", "bienvenue au Maroc"),
             ("Comment allez-vous ?", "how_are_you", "merci"),
             ("Ça va ?", "how_are_you", "merci"),
             ("Très bien, merci.", "feeling_well", "bon voyage"),
@@ -32,7 +34,7 @@ class Courtesy(unittest.TestCase):
             ("Je suis un peu stressée.", "encouragement", "Bon courage"),
             ("Souhaitez-moi bonne chance !", "encouragement", "bonne chance"),
             ("Merci et à bientôt !", "goodbye", "à bientôt"),
-            ("Au revoir, Rihla.", "goodbye", "Bon voyage"),
+            ("Au revoir, NourIA.", "goodbye", "Bon voyage"),
         ):
             with self.subTest(text=text):
                 result = answer(text, "fr", DEMO, "RX101")

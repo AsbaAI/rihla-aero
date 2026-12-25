@@ -1,4 +1,4 @@
-# RIHLA Live · Mesures du dialogue
+# NourIA Live · Mesures du dialogue
 
 Pour la version iPhone, voir les [mesures et limites actuelles](recette-voix.md). Les tableaux historiques ci-dessous utilisent la révision Git `946bb3e` comme référence. Les mesures sont locales, sur la même machine Linux. Elles ne représentent pas la latence du réseau mobile, le réveil de Render ni la qualité d'un micro installé en aérogare.
 

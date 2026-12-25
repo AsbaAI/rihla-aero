@@ -100,7 +100,7 @@ if __name__ == "__main__":
                     page.on("pageerror", lambda error: errors.append(error))
                     exercise(page, host, token)
                     assert not errors, errors
-                    print("RIHLA • QR trajet, café, boutique et utilisation unique en caisse vérifiés.")
+                    print("NourIA • QR trajet, café, boutique et utilisation unique en caisse vérifiés.")
                 finally:
                     browser.close()
         finally:

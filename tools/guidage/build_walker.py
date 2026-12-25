@@ -1,4 +1,4 @@
-"""Regenerate the walking animation from Rihla's own Three.js model, offline."""
+"""Regenerate the walking animation from NourIA's own Three.js model, offline."""
 import base64
 import os
 from pathlib import Path
@@ -11,7 +11,7 @@ TERMINAL = HERE.parents[1] / 'apps' / 'terminal'
 def serve(request):
     name = request.request.url.removeprefix('https://rihla.invalid/')
     if not name:
-        request.fulfill(body='<!doctype html><title>Rihla</title>', content_type='text/html')
+        request.fulfill(body='<!doctype html><title>NourIA</title>', content_type='text/html')
     elif name in ('avatar3d.js', 'vendor/three.js', 'walker.js'):
         directory = HERE if name == 'walker.js' else TERMINAL
         request.fulfill(path=directory / name, content_type='text/javascript')

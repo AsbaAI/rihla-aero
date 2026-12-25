@@ -136,7 +136,7 @@ def exercise_immersive(page):
             assert f"/voice/early-{language}.mp3" not in page.evaluate("window.prompts")
         page.locator("#end").click()
     assert not errors, errors
-    print("RIHLA • Présence, avatar, audio, scan USB simulé, confirmation et guidage vérifiés.")
+    print("NourIA • Présence, avatar, audio, scan USB simulé, confirmation et guidage vérifiés.")
 
 
 if __name__ == "__main__":

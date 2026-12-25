@@ -249,4 +249,4 @@ if __name__ == "__main__":
         finally:
             server.should_exit = True
             thread.join(6)
-    print("RIHLA • Réglages du parcours, événements, IA, agrégats et filtres vérifiés dans Chromium.")
+    print("NourIA • Réglages du parcours, événements, IA, agrégats et filtres vérifiés dans Chromium.")

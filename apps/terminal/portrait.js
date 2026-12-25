@@ -1,4 +1,4 @@
-// Poses originales de RIHLA Live. La voix, le capteur et la session restent
+// Poses originales de NourIA Live. La voix, le capteur et la session restent
 // ceux de la borne. Le portrait suit le passager pendant le guidage.
 // Départs de syllabes et respirations du fichier original greet-fr.mp3.
 // Ne pas appliquer cette chronologie à une autre voix ou à une traduction.

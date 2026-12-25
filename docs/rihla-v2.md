@@ -1,4 +1,4 @@
-# Rihla V2 · Essayer la borne et sa console
+# NourIA V2 · Essayer la borne et sa console
 
 La démo fonctionne sur un poste avec Python 3.12 et Chromium. Lancer `python3.12 demarrer.py --demo` ou `py -3.12 demarrer.py --demo` sous Windows. Le premier lancement installe les dépendances. Ouvrir [B01](http://127.0.0.1:8765/) et [la supervision](http://127.0.0.1:8765/admin/) dans deux onglets. La clé d’administration est imprimée dans le terminal privé.
 
@@ -8,7 +8,7 @@ La démo fonctionne sur un poste avec Python 3.12 et Chromium. Lancer `python3.1
 
 | Essai | Action | Résultat attendu |
 | --- | --- | --- |
-| Arrivée | Utiliser **… → Simuler une arrivée** ou la source vidéo 01 associée à B01 | Rihla salue en grand et dit bonjour. L’écran d’accueil accepte la première interaction immédiatement. |
+| Arrivée | Utiliser **… → Simuler une arrivée** ou la source vidéo 01 associée à B01 | NourIA salue en grand et dit bonjour. L’écran d’accueil accepte la première interaction immédiatement. |
 | Confort | **… → Simuler une arrivée avec aide** puis attendre la fin du salut | La borne propose une aide. Accepter active une voix plus lente, un texte plus grand, des commandes plus basses, le contraste et le trajet sans marches. Chacun se règle séparément dans Accessibilité. |
 | Enfant perdu | « Je ne retrouve plus mon enfant » ou **Assistance → Enfant perdu** | Le plan disparaît. Le numéro de la borne reste visible. Consulter le personnel immédiatement. La demande de démonstration reste locale. |
 | Demande combinée | « Toilettes et salle de prière » | Choisir un service avant tout guidage. Une demande simple mène directement au plan. |

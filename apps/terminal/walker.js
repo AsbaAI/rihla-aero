@@ -49,11 +49,30 @@ export function mountWalker(container, film) {
   container.append(layer);
   // La vidéo et les consignes restent disponibles si la feuille manque.
   atlas.decode().then(() => { sprite.hidden = false; }).catch(() => {});
+  // Le nom est incrusté dans les anciens films de simulation (1152 × 648).
+  // Recouvrir seulement le cartouche, sans toucher au trajet ou aux vidéos locales.
+  const brand = film && document.createElement("canvas");
+  if (brand) {
+    brand.width = 240;
+    brand.height = 100;
+    brand.className = "filmBrand";
+    brand.setAttribute("aria-hidden", "true");
+    const ctx = brand.getContext("2d");
+    ctx.fillStyle = "#10382e";
+    ctx.fillRect(0, 0, 240, 100);
+    ctx.font = "bold 46px Arial, sans-serif";
+    ctx.fillStyle = "#9cecd2";
+    ctx.fillText("NourIA", 44, 68, 182);
+    container.append(brand);
+  }
   // Le film est en object-fit:contain. Ne jamais marcher dans les bandes
   // latérales ni sur les bandeaux de texte, même après une rotation du téléphone.
   function fit() {
     const width = Math.min(container.clientWidth, container.clientHeight * 16 / 9);
     layer.style.width = width + "px";
+    brand.style.width = width * 120 / 1152 + "px";
+    brand.style.left = (container.clientWidth - width) / 2 + "px";
+    brand.style.top = (container.clientHeight - width * 9 / 16) / 2 + "px";
   }
   const resize = film ? new ResizeObserver(fit) : null;
   if (resize) {
@@ -73,5 +92,5 @@ export function mountWalker(container, film) {
     sprite.style.height = height * 100 + "%";
     sprite.style.backgroundPosition = (tile % 10) * 100 / 9 + "% " + Math.floor(tile / 10) * 100 / 15 + "%";
   }
-  return { draw, stop() { resize?.disconnect(); layer.remove(); } };
+  return { draw, stop() { resize?.disconnect(); layer.remove(); if (brand) brand.remove(); } };
 }

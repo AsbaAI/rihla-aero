@@ -125,7 +125,7 @@ def coupon_text(receipt):
     when = datetime.fromtimestamp(receipt["expires_at"], UTC).strftime("%d/%m/%Y %H:%M:%S UTC")
     # Les lecteurs clavier terminent sur Retour. Le bon est donc sur une seule ligne.
     label = receipt["label"].replace("é", "e")
-    return f"{receipt['code']} | DEMO RIHLA | {label} | -10% famille | {when}"
+    return f"{receipt['code']} | DEMO NourIA | {label} | -10% famille | {when}"
 
 
 def encode(receipt):
@@ -210,7 +210,7 @@ def itinerary(lab, req):
             return DARIJA_PATH[key]
         return PATH_LABELS[key][pos]
 
-    lines = [f"RIHLA · {session.kiosk} · {plan['duration_min']} min", label("demo")]
+    lines = [f"NourIA · {session.kiosk} · {plan['duration_min']} min", label("demo")]
     for index, step in enumerate(plan["steps"]):
         if plan["pause_min"] and step["from"] == (
                 "poi.cafe" if plan["advice"] == "PAUSE_SELECTED" else "node.checkin"):
@@ -226,13 +226,13 @@ MERCHANT_PAGE = """<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RIHLA · Contrôle des bons</title>
+<title>NourIA · Contrôle des bons</title>
 <link rel="stylesheet" href="/commerce.css">
 <script type="module" src="/commerce.js"></script>
 </head>
 <body id="couponDesk">
 <main>
-  <small>RIHLA · EXERCICE DE CAISSE</small>
+  <small>NourIA · EXERCICE DE CAISSE</small>
   <h1>Contrôle des bons</h1>
   <p>Aucune remise réelle. Vérifiez le commerce indiqué avant toute validation.</p>
   <label>Clé du poste<input id="deskKey" type="password" autocomplete="off"></label>

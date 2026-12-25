@@ -331,6 +331,6 @@ if __name__ == "__main__":
             page.on("pageerror", lambda error: errors.append(error))
             exercise(page, host)
             assert not errors, errors
-            print("RIHLA • Orientation, départ, vidéo, réécoute, arabe et arrêt vérifiés.")
+            print("NourIA • Orientation, départ, vidéo, réécoute, arabe et arrêt vérifiés.")
         finally:
             browser.close()

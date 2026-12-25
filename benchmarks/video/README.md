@@ -1,4 +1,4 @@
-# RIHLA | Mesures de référence du prototype vidéo
+# NourIA | Mesures de référence du prototype vidéo
 
 Ces mesures concernent le prototype autonome **Rihla_MVP** antérieur au Sprint 0, sur un hôte Linux virtuel AMD EPYC 9V74 et trois clips synthétiques de 8 s. Elles ne donnent ni la puissance électrique d’une borne ni la consommation de son écran. Les différentes expériences s’exécutent séparément. Ne pas additionner les chiffres du détecteur, de FFmpeg et du navigateur.
 

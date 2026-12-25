@@ -16,7 +16,7 @@ from .feed import FeedError, display_flights, load_dataset
 # Settings. Terminer la résolution avant le premier chargement de configuration.
 Settings.model_rebuild()
 server = FastMCP(
-    "RIHLA Aéro",
+    "NourIA Aéro",
     instructions=("Simulation de laboratoire indépendante. Les trajets utilisent un plan fictif. "
                   "Les alertes et les fermetures de la console locale ne sont pas synchronisées. "
                   "Ne pas utiliser pour diriger des voyageurs réels."),

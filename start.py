@@ -16,7 +16,7 @@ if __name__ == "__main__":
         restore(lab, ROOT)
     except (OSError, ValueError):
         raise SystemExit("Réglages illisibles. Vérifiez le profil local de la console.") from None
-    print("RIHLA • http://127.0.0.1:8765/ • Terminal fictif")
+    print("NourIA • http://127.0.0.1:8765/ • Terminal fictif")
     if not os.environ.get("RIHLA_ADMIN_TOKEN"):
         if os.isatty(1):
             os.environ["RIHLA_ADMIN_TOKEN"] = secrets.token_urlsafe(18)

@@ -44,7 +44,7 @@ async function updateTicket() {
     if (epoch !== generation || ticketKey !== key) return;
     ticketUrl = URL.createObjectURL(blob);
     $("qr").src = $("saveQr").href = ticketUrl;
-    $("saveQr").download = "rihla-match-" + match.event_id + ".png";
+    $("saveQr").download = "NourIA-match-" + match.event_id + ".png";
     $("qrNotice").hidden = true;
     $("ticketBox").hidden = false;
     $("printedMatch").textContent = match.team + " – " + match.opponent;

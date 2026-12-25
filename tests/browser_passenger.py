@@ -165,6 +165,6 @@ if __name__ == "__main__":
             page = browser.new_page(viewport={"width": 1366, "height": 768},
                                     locale="fr-FR", timezone_id="Africa/Casablanca")
             exercise(page, host)
-            print("RIHLA • Accueil, services, urgence, embarquements et effacement vérifiés.")
+            print("NourIA • Accueil, services, urgence, embarquements et effacement vérifiés.")
         finally:
             browser.close()

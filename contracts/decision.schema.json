@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "RIHLA Aéro, proposition de travail v1, decision",
+  "title": "NourIA Aéro, proposition de travail v1, decision",
   "oneOf": [
     {
       "type": "object",

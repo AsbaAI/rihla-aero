@@ -71,7 +71,7 @@ function paint(i) {
 
     fill(0, 0, W, H, dark);
     ctxOut.drawImage(raw, 0, 50, W, 504);
-    text(25, 34, "RIHLA", 23, mint);
+    text(25, 34, "NourIA", 23, mint);
     fill(122, 14, 2, 23, "#6b9998");
     text(146, 34, data.kiosk, 23);
     line([[206,25],[235,25]], mint, 2.5);

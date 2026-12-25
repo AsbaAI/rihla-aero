@@ -6,14 +6,14 @@ La borne peut saluer les couleurs d’une équipe pendant l’accueil. Le dialog
 
 1. Ouvrir **Mains libres** et cocher **Tester les couleurs de deux maillots sur le serveur privé**. Sélectionner les équipes, par exemple Maroc et Espagne. Le partage audio avec OpenAI est indépendant.
 2. Se placer seul face à la caméra en gardant le haut du buste visible dès l’approche. La comparaison réutilise la vignette de proximité. Elle ne transmet aucune image à OpenAI.
-3. Trois observations consécutives concordantes au moment de l’accueil permettent de saluer les couleurs dans la langue de la session. Si les deux premières ne concordent pas, Rihla garde l’accueil neutre sans attendre. Vérifier aussi le résultat avec un tee-shirt rouge uni, un buste hors cadre et deux personnes proches.
+3. Trois observations consécutives concordantes au moment de l’accueil permettent de saluer les couleurs dans la langue de la session. Si les deux premières ne concordent pas, NourIA garde l’accueil neutre sans attendre. Vérifier aussi le résultat avec un tee-shirt rouge uni, un buste hors cadre et deux personnes proches.
 
 Le fichier [kits.py](../services/vision/kits.py) contient 32 palettes indicatives de sélections nationales. On compare deux tenues à la fois. Pour le Maroc et l’Espagne, on cherche du rouge accompagné de vert ou de jaune. Le rouge seul ne suffit pas. Si deux tenues sont compatibles, comme certains maillots du Maroc et du Portugal, aucune équipe n’est annoncée. La langue ne dépend jamais du maillot.
 
 ## Match et couleurs à l’accueil
 
 1. Dans **Événements**, choisir une **Palette de maillot** par équipe, adapter les teintes aux tenues du jour puis publier le match. Pour un modèle bicolore, garder **Exiger un second motif** activé. À défaut, choisir deux dominantes vives bien distinctes. Pour activer la suggestion, cocher **Saluer les couleurs des équipes à l’accueil**. Activer l’analyse vidéo, préparer le modèle de frontalité avec `--accueil` et associer à la bonne borne une caméra d’accueil USB ou RTSP. Un clip enregistré ne déclenche pas cette fonction.
-2. À l’approche, Rihla salue le passager. Si les couleurs du buste correspondent nettement à une équipe, un encouragement apparaît automatiquement. Le passager n’a aucune action supplémentaire à effectuer. Une couleur ambiguë, une caméra indisponible ou plusieurs visages donnent un accueil neutre.
+2. À l’approche, NourIA salue le passager. Si les couleurs du buste correspondent nettement à une équipe, un encouragement apparaît automatiquement. Le passager n’a aucune action supplémentaire à effectuer. Une couleur ambiguë, une caméra indisponible ou plusieurs visages donnent un accueil neutre.
 3. Ouvrir **Match du jour** ou présenter au scanner le QR d’essai du match publié. En mode lecteur USB, utiliser le code `RIHLA:MATCH:<identifiant>`. Le scanner identifie la rencontre. Ce code de démonstration ne donne aucun droit d’entrée au stade.
 4. Le voyageur peut corriger la suggestion en touchant une équipe ou **Sans préférence**. Sa correction reste prioritaire pendant la session, y compris à la réouverture du dialogue et quand le score change. Une reconfiguration du match ou de la vision peut réinitialiser ce choix. Changer de rencontre ferme la fenêtre. La fin de session efface la suggestion d’accueil.
 

@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const f = require("./fleet.js");
-test("RIHLA ne peut recevoir aucune commande, même par appel direct", () => {
+test("NourIA ne peut recevoir aucune commande, même par appel direct", () => {
   const s = f.initial();
   const protectedId = f.rows(s).find((a) => a.locked).id;
   for (const status of Object.keys(f.types)) {
@@ -48,7 +48,7 @@ test("profil borné et restauration", () => {
   assert.deepEqual(restored.agents[2].config, c);
   assert.throws(() => f.change(restored, 2, "undo", 3), /interdite/);
 });
-test("graphique, volumes et filtres concordent, sans inventer de mesures pour RIHLA", () => {
+test("graphique, volumes et filtres concordent, sans inventer de mesures pour NourIA", () => {
   const all = f.rows(f.initial());
   for (const d of [1, 7, 30]) {
     const r = f.report(all, d);

@@ -1,4 +1,4 @@
-# Héberger la démonstration RIHLA sur Render
+# Héberger la démonstration NourIA sur Render
 
 Le dépôt GitHub peut rester privé. **Pour un essai personnel avec micro et caméra, sélectionner explicitement `render-private.yaml`.** Le fichier par défaut `render.yaml` correspond à une autre démonstration, publique et sans capteurs. Un seul service suffit.
 
@@ -8,7 +8,7 @@ Le dépôt GitHub peut rester privé. **Pour un essai personnel avec micro et ca
 2. Dans **New → Blueprint**, sélectionner le dépôt et la branche `feat/rihla-v2`. Dans **Blueprint Path**, saisir [`render-private.yaml`](../render-private.yaml) à la racine. Si le service existe déjà, ouvrir son Blueprint et synchroniser la dernière révision au lieu de le recréer.
 3. Vérifier le récapitulatif. Il doit indiquer **rihla-prive**, une seule instance Web **Free** à Francfort, sans base, disque ou groupe de variables partagé. Si le prix est nul, choisir **Deploy Blueprint**. Render télécharge les modèles pendant la compilation et vérifie leurs empreintes.
 4. Quand le statut est **Live**, ouvrir **rihla-prive → Environment**. Copier le mot de passe généré dans `RIHLA_ACCESS_PASSWORD`. Ne le placer ni dans un lien ni dans Git. Toute personne disposant du mot de passe peut utiliser la borne. Pour révoquer les accès, remplacer la valeur par une nouvelle chaîne aléatoire de 32 caractères ou plus et redéployer.
-5. Dans Safari ou Chrome, ouvrir l’adresse HTTPS affichée par Render. Saisir **rihla** comme identifiant et le mot de passe de l’étape 4. À l’ouverture, autoriser le micro et la caméra. Si nécessaire, toucher **Touchez pour démarrer la voix**. Pour tester le déclenchement par distance, choisir **Mains libres** et suivre les indications. Pour la voix seule, choisir **Parler à Rihla**. Demander « Où est le café ? ». Ouvrir **Caméra → Flux → Accepter et activer**, vérifier la mention **OpenCV · YOLO** puis couper la caméra. Pour le scanner, afficher le QR fictif RX102 sur le deuxième appareil. [Parcours détaillé](demo-interactive.md).
+5. Dans Safari ou Chrome, ouvrir l’adresse HTTPS affichée par Render. Saisir **rihla** comme identifiant et le mot de passe de l’étape 4. À l’ouverture, autoriser le micro et la caméra. Si nécessaire, toucher **Touchez pour démarrer la voix**. Pour tester le déclenchement par distance, choisir **Mains libres** et suivre les indications. Pour la voix seule, choisir **Parler à NourIA**. Demander « Où est le café ? ». Ouvrir **Caméra → Flux → Accepter et activer**, vérifier la mention **OpenCV · YOLO** puis couper la caméra. Pour le scanner, afficher le QR fictif RX102 sur le deuxième appareil. [Parcours détaillé](demo-interactive.md).
 
 ### Vérification et confidentialité
 
@@ -21,7 +21,7 @@ Le dépôt GitHub peut rester privé. **Pour un essai personnel avec micro et ca
 
 Dans **rihla-prive → Environment**, enregistrer une clé de projet OpenAI en tant que secret `OPENAI_API_KEY`, puis redéployer. Utiliser une clé réservée à cet essai et surveiller sa consommation. Les requêtes peuvent être facturées. Ne jamais intégrer la clé à Git, à l’application cliente ni à une capture. La retirer ou définir `RIHLA_LLM_CALLS_PER_MIN=0` pour couper les appels. Le plafond par défaut de huit tentatives par minute est partagé avec le classifieur.
 
-Sur le service privé (`RIHLA_RENDER_PRIVATE=1`), la variable d’environnement est prioritaire. Si elle est vide ou absente, Rihla peut lire un **Secret File** nommé exactement `OPENAI_API_KEY`, monté sous `/etc/secrets/OPENAI_API_KEY`. Le fichier doit contenir la clé seule, sans guillemets ni préfixe `OPENAI_API_KEY=`. Utiliser une seule source et redémarrer le service après rotation. La comparaison des couleurs et la proximité utilisent OpenCV sur le serveur et ne nécessitent aucune clé.
+Sur le service privé (`RIHLA_RENDER_PRIVATE=1`), la variable d’environnement est prioritaire. Si elle est vide ou absente, NourIA peut lire un **Secret File** nommé exactement `OPENAI_API_KEY`, monté sous `/etc/secrets/OPENAI_API_KEY`. Le fichier doit contenir la clé seule, sans guillemets ni préfixe `OPENAI_API_KEY=`. Utiliser une seule source et redémarrer le service après rotation. La comparaison des couleurs et la proximité utilisent OpenCV sur le serveur et ne nécessitent aucune clé.
 
 Pour les tests iPhone, garder le profil audio par défaut `near_field`. N’essayer `RIHLA_MIC_PROFILE=far_field` que pour un microphone éloigné sur une borne dédiée. Le réglage vaut pour toutes les nouvelles sessions Realtime du service. Comparer les deux profils sur place selon la [recette voix](recette-voix.md).
 

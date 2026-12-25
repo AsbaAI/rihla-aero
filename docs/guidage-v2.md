@@ -1,4 +1,4 @@
-# Départ guidé sur une borne Rihla
+# Départ guidé sur une borne NourIA
 
 Sur B01, choisir **Services → Salle de prière**. Le trajet se trace, puis le plan reste entièrement visible. Au bout de 4 secondes, l’avatar pointe à gauche et la flèche apparaît de ce côté. Elle disparaît automatiquement 3 secondes après son apparition, même si la consigne vocale est encore en cours. Le fondu occupe les 240 dernières millisecondes, sauf en mode de réduction des animations. Une nouvelle consigne réinitialise le délai et le fondu. Le film montre ensuite le virage et l’arrivée pendant 12 secondes. Le passager peut ainsi voir la séquence entière en une vingtaine de secondes. Pour vérifier la droite, choisir **Toilettes**.
 
@@ -6,7 +6,7 @@ Sur B01, choisir **Services → Salle de prière**. Le trajet se trace, puis le 
 
 Sur grand écran, le guidage occupe environ les trois quarts de la largeur. Sur téléphone, le plan passe en pleine largeur. Le même avatar suit le trajet et reste présent dans les fenêtres de choix. Une fois la flèche de départ passée, l’étape courante est mise en évidence avec son numéro, une direction et un repère. Le dialogue reste disponible pour interrompre le parcours.
 
-Dans **Vidéo** et **Visite 3D**, Rihla marche dans le couloir, se dirige vers le côté indiqué, reprend la ligne droite puis se retourne et salue pendant les deux dernières secondes. L’arrivée à une porte s’accompagne d’un souhait de bon voyage. La salle de prière reçoit « Taqabbal Allah ». Ces messages restent visibles si le son est coupé ou si le micro est en train d’écouter.
+Dans **Vidéo** et **Visite 3D**, NourIA marche dans le couloir, se dirige vers le côté indiqué, reprend la ligne droite puis se retourne et salue pendant les deux dernières secondes. L’arrivée à une porte s’accompagne d’un souhait de bon voyage. La salle de prière reçoit « Taqabbal Allah ». Ces messages restent visibles si le son est coupé ou si le micro est en train d’écouter.
 
 La vidéo de démonstration et la visite 3D utilisent la même chronologie. Les pas, les flèches et les consignes suivent les pauses, la reprise et les sauts dans le film. Sur les 48 parcours de simulation, l’interface redessine la galerie 3D et le guide dans la partie centrale de la vidéo. Les bandeaux et la chronologie viennent du MP4 d’origine. Avec la réduction des animations, le guide change de pose selon la direction sans cycle de marche. Si le chargement de l’avatar échoue, le film et ses panneaux restent utilisables.
 

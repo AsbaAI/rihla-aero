@@ -1,4 +1,4 @@
-"""PC 2 • rejoindre une démo RIHLA déjà lancée sur le PC 1."""
+"""PC 2 • rejoindre une démo NourIA déjà lancée sur le PC 1."""
 
 import argparse
 import json
@@ -71,7 +71,7 @@ def run(process):
             break
         if time.monotonic() >= deadline:
             print(
-                "Démo introuvable après 90 s. Vérifier le lancement de RIHLA sur le PC 1."
+                "Démo introuvable après 90 s. Vérifier le lancement de NourIA sur le PC 1."
             )
             return 1
         time.sleep(0.5)

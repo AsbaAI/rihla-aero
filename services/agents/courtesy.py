@@ -43,11 +43,12 @@ _WISH = (
     r"bon courage|bonne chance|good luck|(?:mucha |buena )?suerte|animo|"
     r"بالتوفيق|حظا موفقا|الله يوفقك"
 )
-_NAME = r"(?: (?:rihla aero|rihla|monsieur|madame|sir|madam|senor|senora|يا رحلة))?"
+_HOST = r"(?:nour ?ia(?: aero)?|nourya|(?:يا )?نوريا|rihla(?: aero)?|يا رحلة)"
+_NAME = rf"(?: (?:{_HOST}|monsieur|madame|sir|madam|senor|senora))?"
 _AND = r"(?:(?:et|and|y|و) )?"
 # Le contrôle d'une porte ou d'un numéro de vol reste strict une fois les
 # politesses retirées. Les mots significatifs ne sont jamais ignorés.
-_INTRO = re.compile(rf"(?:(?:{_HELLO}|{_THANKS}|{_HOW}|{_WELL}|{_WISH}){_NAME} |rihla |يا رحلة )")
+_INTRO = re.compile(rf"(?:(?:{_HELLO}|{_THANKS}|{_HOW}|{_WELL}|{_WISH}){_NAME} |{_HOST} )")
 _END = re.compile(rf" (?:{_THANKS}|{_BYE}|{_WISH}){_NAME}$")
 _SOCIAL = (
     ("goodbye", re.compile(rf"(?:{_BYE}){_NAME}(?: {_AND}(?:{_THANKS}|{_BYE}|{_WISH}))?")),

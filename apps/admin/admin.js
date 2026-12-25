@@ -506,7 +506,7 @@ $("download").onclick = () => {
     keys.join(","),
     ...data.series.map((r) => keys.map((k) => r[k] || 0).join(",")),
   ].join("\n");
-  downloadCsv("rihla-60min", [csv]);
+  downloadCsv("NourIA-60min", [csv]);
 };
 function lock() {
   stopPreview();

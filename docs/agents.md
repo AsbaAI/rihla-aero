@@ -1,6 +1,6 @@
 # Dialogue, connecteur de vols et serveur MCP
 
-RIHLA reste une **simulation**. La carte est fictive, y compris avec un programme chargé par HTTP. La borne démarre sans compte cloud. Les agents sont des modules Python spécialisés avec des messages contrôlés. Un classifieur distant facultatif départage certaines demandes multiples.
+NourIA reste une **simulation**. La carte est fictive, y compris avec un programme chargé par HTTP. La borne démarre sans compte cloud. Les agents sont des modules Python spécialisés avec des messages contrôlés. Un classifieur distant facultatif départage certaines demandes multiples.
 
 ## Tester sur la borne
 
@@ -8,10 +8,10 @@ Ouvrir la borne lancée avec `python start.py`. Essayer ces messages dans le cha
 
 | Demande | Résultat attendu |
 | --- | --- |
-| Bonjour, comment allez-vous ? | Rihla répond et demande comment se passe le voyage. Une vidéo en cours continue et une pause reste active. |
-| Très bien, merci. | Rihla souhaite un bon voyage. |
+| Bonjour, comment allez-vous ? | NourIA répond et demande comment se passe le voyage. Une vidéo en cours continue et une pause reste active. |
+| Très bien, merci. | NourIA souhaite un bon voyage. |
 | Est-ce que vous appréciez le Maroc ? | Réponse d’accueil, sans changer le vol. |
-| Merci et à bientôt ! | Rihla prend congé et coupe l’écoute vocale. Le bouton **Terminer** efface la session. |
+| Merci et à bientôt ! | NourIA prend congé et coupe l’écoute vocale. Le bouton **Terminer** efface la session. |
 | Bonjour, comment allez-vous ? Où est le petit coin ? | La demande de toilettes a priorité sur la salutation. |
 | Mon téléphone est à plat | La réponse précise le service de recharge puis indique le comptoir d’information. |
 | Où puis-je faire mes ablutions ? | Trajet vers la salle de prière. |
@@ -107,7 +107,7 @@ Le routeur local traite en premier les urgences, les services, le trajet et les 
 
 Le mode personnel continu ouvre une session WebRTC avec OpenAI via le relais SDP authentifié `/v2/realtime`. La clé reste sur le serveur. La piste audio est transmise pendant l’écoute et la fenêtre d’interruption, sans vidéo. Le client désactive la piste de transmission pour la transcription finale, la décision du routeur et après dix secondes de silence en mode personnel. La piste du micro continue à alimenter la détection de parole locale. La borne peut analyser la même piste sur son serveur privé, notamment pendant la connexion et pour les aperçus. En mains libres, la case Realtime est désactivée par défaut et le micro ne s’ouvre qu’en zone proche. Le modèle reçoit aussi les textes lus à voix haute. Utiliser des données fictives dans un endroit privé. Le bouton micro ferme la connexion.
 
-`gpt-4o-transcribe` transcrit les tours avec le filtrage OpenAI de proximité. Le traitement du microphone et la caméra ne permettent pas d’isoler une voix à coup sûr. Voir la [recette voix](recette-voix.md). Le serveur RIHLA prévisualise la demande avant toute réponse. Les services gardent leur confirmation et leur guidage. `gpt-realtime` (Marin par défaut, Coral et Shimmer au choix) lit les indications et répond directement aux échanges libres. Ces réponses audio ne passent pas par le filtre de sortie du mode texte. Vérifier les consignes avant tout usage public.
+`gpt-4o-transcribe` transcrit les tours avec le filtrage OpenAI de proximité. Le traitement du microphone et la caméra ne permettent pas d’isoler une voix à coup sûr. Voir la [recette voix](recette-voix.md). Le serveur NourIA prévisualise la demande avant toute réponse. Les services gardent leur confirmation et leur guidage. `gpt-realtime` (Marin par défaut, Coral et Shimmer au choix) lit les indications et répond directement aux échanges libres. Ces réponses audio ne passent pas par le filtre de sortie du mode texte. Vérifier les consignes avant tout usage public.
 
 ### Discussion avec OpenAI en mode texte
 

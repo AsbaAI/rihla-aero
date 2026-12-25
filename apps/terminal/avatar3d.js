@@ -1,4 +1,4 @@
-// Rihla, robot articulé. Les formes, reflets de studio et LED sont calculés
+// NourIA, robot articulé. Les formes, reflets de studio et LED sont calculés
 // localement. Le personnage n'accède à aucun capteur ni à la voix.
 import * as T from "./vendor/three.js";
 

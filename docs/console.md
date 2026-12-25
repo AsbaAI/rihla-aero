@@ -1,4 +1,4 @@
-# Piloter les bornes Rihla
+# Piloter les bornes NourIA
 
 Lancer `python3.12 demarrer.py --demo` (Windows `py -3.12 demarrer.py --demo`). Ouvrir la [console](http://127.0.0.1:8765/admin/) sur le poste d’administration et la [borne B01](http://127.0.0.1:8765/) dans un second onglet. Saisir dans la console la clé affichée dans le terminal privé. La démo emploie les vols fictifs et ignore le fournisseur de modèle externe.
 
@@ -28,7 +28,7 @@ En dehors de Realtime, les trois profils IA privilégient une voix féminine loc
 
 1. Dans **Événements**, choisir **Exemple de match** ou **Nouveau match**. Saisir les deux équipes, les couleurs de référence, le stade, la ville et l’horaire local. Utiliser un code de 2 à 16 lettres majuscules ou chiffres différent pour chaque rencontre. Ne jamais réutiliser le code d’un ancien ticket diffusé.
 2. Cocher **Publier sur les bornes** puis **Appliquer les réglages**. Le catalogue accepte douze rencontres au total. Une seule est diffusée à la fois. Les autres restent dans la console. L’opérateur change la phase et le score manuellement, indépendamment du texte de l’horaire.
-3. Choisir **Télécharger le QR**. Présenter le code au scanner de la borne, ou saisir `RIHLA:MATCH:MATCH01` avec le lecteur clavier si le code publié est `MATCH01`. Le lecteur accepte uniquement le QR Rihla du match actif pour ouvrir cette rencontre. Il n’authentifie aucun droit d’entrée. Une billetterie partenaire devra fournir ses formats ou une API de validation avant un usage réel.
+3. Choisir **Télécharger le QR**. Présenter le code au scanner de la borne, ou saisir `RIHLA:MATCH:MATCH01` avec le lecteur clavier si le code publié est `MATCH01`. Le lecteur accepte uniquement le QR NourIA du match actif pour ouvrir cette rencontre. Il n’authentifie aucun droit d’entrée. Une billetterie partenaire devra fournir ses formats ou une API de validation avant un usage réel.
 4. Pour personnaliser l’accueil, cocher **Saluer les couleurs des équipes à l’accueil**. Choisir deux couleurs vives distinctes, activer l’analyse vidéo et associer une source USB ou RTSP à la borne. La caméra d’accueil compare localement les couleurs du buste. Le passager peut corriger la suggestion dans **Match du jour** ou sélectionner **Sans préférence**. La fenêtre Match reste accessible sans caméra et ne lance aucune capture. Voir les [conditions d’essai](gestes-et-maillots.md).
 5. Essayer les phases avant match, en cours et terminé. Le résultat final exige les deux scores. Un score de 2 à 1 donne des félicitations pour la première équipe et un encouragement pour la seconde. Le nul possède son propre message. Le texte est disponible en français, anglais, arabe, espagnol et darija. L’annonce du match dépend de la synthèse vocale du poste.
 

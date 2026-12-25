@@ -155,7 +155,7 @@ def exercise_return(browser):
             expect(b.locator("#guide")).to_be_hidden()
             expect(b.locator("#forget")).to_be_hidden()
         print(
-            "RIHLA • Deux profils, reprise longue, réutilisation et révocation validées."
+            "NourIA • Deux profils, reprise longue, réutilisation et révocation validées."
         )
     finally:
         a.close()
@@ -297,7 +297,7 @@ def fake_camera(playwright, directory):
         expect(page.locator("#destination")).to_have_text("Porte A01")
         expect(page.locator("#stats dd").last).to_have_text("-13 min")  # Départ de B01.
         page.locator("#end").click()
-        print("RIHLA • Webcam virtuelle et confirmation de billet validées.")
+        print("NourIA • Webcam virtuelle et confirmation de billet validées.")
     finally:
         browser.close()
 
@@ -316,7 +316,7 @@ if __name__ == "__main__":
             exercise(screen)
             exercise_return(browser)
             assert not errors, errors
-            print("RIHLA • Recette navigateur réussie.")
+            print("NourIA • Recette navigateur réussie.")
         finally:
             browser.close()
         if os.getenv("RIHLA_TEST_CAMERA") == "1":

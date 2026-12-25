@@ -64,7 +64,7 @@ by('reset').onclick=()=>{by('assumptions').reset();compute()};
 by('save').onclick=()=>{
   if(!last)return;
   const file=URL.createObjectURL(new Blob([JSON.stringify(last,null,2)],{type:'application/json'}));
-  const link=document.createElement('a');link.href=file;link.download='RIHLA_projection.json';
+  const link=document.createElement('a');link.href=file;link.download='NourIA_projection.json';
   link.click();setTimeout(()=>URL.revokeObjectURL(file),3000);
 };
 compute();

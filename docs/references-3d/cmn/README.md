@@ -1,6 +1,6 @@
-# RIHLA Aéro – Références visuelles pour la visite 3D
+# NourIA Aéro – Références visuelles pour la visite 3D
 
-Ces douze images générées par IA s’inspirent de Mohammed V à Casablanca. Le terminal reste fictif. Les inscriptions, les numéros de porte et les directions sont illustratifs. Pour le guidage, conserver les données de trajet de RIHLA et générer les panneaux localisés dans la scène.
+Ces douze images générées par IA s’inspirent de Mohammed V à Casablanca. Le terminal reste fictif. Les inscriptions, les numéros de porte et les directions sont illustratifs. Pour le guidage, conserver les données de trajet de NourIA et générer les panneaux localisés dans la scène.
 
 Pour comparer le rendu, placer la caméra à hauteur de passager, autour de 1,60 m. Garder le premier plan dégagé pour le guidage. Recréer les volumes en 3D afin de conserver la parallaxe lors des déplacements.
 

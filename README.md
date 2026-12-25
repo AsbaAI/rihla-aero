@@ -1,12 +1,12 @@
-# RIHLA Aéro · 0.5.0-dev
+# NourIA Aéro · 0.5.0-dev
 
-Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa destination, présente un billet fictif ou pose une question. Rihla calcule le trajet, explique la marge avant l’embarquement et ouvre un film local de 12 à 37 secondes selon le nombre de tronçons. Dans le film et la visite 3D, Rihla marche dans le sens des flèches et salue à l’arrivée. Des échanges comme « Comment allez-vous ? » ou « Merci » préservent la lecture et le trajet. Le plan reste accessible.
+Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa destination, présente un billet fictif ou pose une question. NourIA calcule le trajet, explique la marge avant l’embarquement et ouvre un film local de 12 à 37 secondes selon le nombre de tronçons. Dans le film et la visite 3D, NourIA marche dans le sens des flèches et salue à l’arrivée. Des échanges comme « Comment allez-vous ? » ou « Merci » préservent la lecture et le trajet. Le plan reste accessible.
 
 **Ce laboratoire utilise un terminal fictif.** Les vols, portes, manœuvres et durées servent à la démonstration. Aucun service d’urgence ni système d’exploitation aéroportuaire réel n’est relié par défaut. Ne pas utiliser ces indications pour un déplacement sur site.
 
-[Essayer Rihla V2](docs/rihla-v2.md) · [Flèche de départ](docs/guidage-v2.md) · [Maillots et gestes](docs/gestes-et-maillots.md) · [Bons et caisse](docs/commerce.md)
+[Essayer NourIA V2](docs/rihla-v2.md) · [Flèche de départ](docs/guidage-v2.md) · [Maillots et gestes](docs/gestes-et-maillots.md) · [Bons et caisse](docs/commerce.md)
 
-[Accueil RIHLA Live et voix](docs/borne-immersive.md#rendu-et-voix) · [Tester le micro, la conversation, la caméra et le guidage](docs/demo-interactive.md) · [Étalonner l’accueil mains libres](docs/proximite.md) · Profil privé pour téléphone et ordinateur avec OpenCV, YOLO et Whisper optionnels.
+[Accueil NourIA Live et voix](docs/borne-immersive.md#rendu-et-voix) · [Tester le micro, la conversation, la caméra et le guidage](docs/demo-interactive.md) · [Étalonner l’accueil mains libres](docs/proximite.md) · Profil privé pour téléphone et ordinateur avec OpenCV, YOLO et Whisper optionnels.
 
 [Déployer depuis GitHub sur Render Free](docs/hebergement-render.md) · Choisir `render-private.yaml` pour l’essai personnel avec micro et caméra. Le fichier `render.yaml` ouvre la simulation publique sans capteurs.
 
@@ -20,7 +20,7 @@ Essayer « Quel est le prochain vol pour Paris ? », « Toilettes et salle de pr
 
 ## Essayer le nouvel accueil
 
-Lancer `python3.12 demarrer.py --demo` ou `py -3.12 demarrer.py --demo` sous Windows. Ouvrir [la borne B01](http://127.0.0.1:8765/). Dans le menu **…** en bas de l’écran, choisir **Simuler une arrivée** pour entendre Rihla et voir le salut. La touche d’agrandissement voisine ouvre le plein écran. Une source de présence configurée peut déclencher automatiquement le même accueil.
+Lancer `python3.12 demarrer.py --demo` ou `py -3.12 demarrer.py --demo` sous Windows. Ouvrir [la borne B01](http://127.0.0.1:8765/). Dans le menu **…** en bas de l’écran, choisir **Simuler une arrivée** pour entendre NourIA et voir le salut. La touche d’agrandissement voisine ouvre le plein écran. Une source de présence configurée peut déclencher automatiquement le même accueil.
 
 Demander « Je veux scanner mon billet » ou saisir « RX101 sans escaliers ». Le lecteur demande confirmation du vol avant le guidage. [Configuration de la borne immersive, lecteur USB et recette](docs/borne-immersive.md).
 
@@ -38,7 +38,7 @@ Ouvrir [B01](http://127.0.0.1:8765/), demander **« Comment aller à la zone 1 ?
 
 Dans le menu **…**, activer **Accueil caméra** pour tester séparément la frontalité avec YuNet. Après quatre secondes de face, l’avatar demande « Bonjour, comment puis-je vous aider ? ». Demander RX101, puis **Continuer sur une autre borne**. Le code court reste le choix par défaut. L’option de 12 h ajoute le son, l’affichage et, sur accord distinct, deux couleurs de la tenue. Un indice de tenue peut proposer la reprise. Seul le code l’ouvre.
 
-Le PC 1 exécute RIHLA. Le PC 2 lance `py -3.12 lancer_b02.py demo@PC1` sous Windows en remplaçant le compte et l’hôte par ceux du PC 1. Il faut un accès SSH autorisé. Pour faire le test sur un seul ordinateur, ouvrir B01 et B02 dans deux profils du navigateur.
+Le PC 1 exécute NourIA. Le PC 2 lance `py -3.12 lancer_b02.py demo@PC1` sous Windows en remplaçant le compte et l’hôte par ceux du PC 1. Il faut un accès SSH autorisé. Pour faire le test sur un seul ordinateur, ouvrir B01 et B02 dans deux profils du navigateur.
 
 [Installer et tester les deux postes](docs/deux-pc.md) · [Flux caméra et métadonnées](docs/accueil.md) · [Essais volontaires d’âge en laboratoire](docs/age.md)
 

@@ -15,7 +15,7 @@ MARK = ENV / ".rihla-dependencies"
 
 
 def main():
-    parser = argparse.ArgumentParser(description="RIHLA Aéro · démarrage local")
+    parser = argparse.ArgumentParser(description="NourIA Aéro · démarrage local")
     parser.add_argument(
         "--demo",
         action="store_true",
@@ -66,7 +66,7 @@ def main():
         cwd=ROOT,
     )
     if args.check:
-        print("RIHLA • Dépendances chargées.")
+        print("NourIA • Dépendances chargées.")
         return
     env = os.environ.copy()
     if args.demo:

@@ -1,4 +1,4 @@
-/* Rihla • vision locale du banc. Une instance par séquence, sans réseau.
+/* NourIA • vision locale du banc. Une instance par séquence, sans réseau.
    L'entrée est un tableau RGBA, jamais un identifiant de scénario. */
 (function (root) {
   'use strict';

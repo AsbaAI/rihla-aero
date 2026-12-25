@@ -6,7 +6,7 @@
 
 **Le test à faire** — Sur B01, choisir **Accueil caméra**, autoriser la webcam et rester quatre secondes de face. Demander « Où est ma porte pour le vol RX101 ? ». Choisir le trajet sans marches, puis **Continuer sur une autre borne**. À B02, le code rend le trajet disponible sans répéter la question. La borne repart des formalités et recalcule 22 minutes vers A03 sur la maquette.
 
-![Seconde borne de la démo. Rihla propose de reprendre le trajet avec un code. Seul le tableau public des vols est visible.](apercus/reprise.webp)
+![Seconde borne de la démo. NourIA propose de reprendre le trajet avec un code. Seul le tableau public des vols est visible.](apercus/reprise.webp)
 
 ## Un arrêt volontaire devant la borne
 

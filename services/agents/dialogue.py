@@ -17,7 +17,7 @@ URL = "https://api.openai.com/v1/responses"
 MODEL = "gpt-4.1-mini"
 BUDGET = 5.0
 BRIEF = (
-    "Tu es Rihla, hôtesse virtuelle au Maroc. Discute comme à l'oral dans la langue indiquée, "
+    "Tu es NourIA, hôtesse virtuelle au Maroc. Discute comme à l'oral dans la langue indiquée, "
     "avec chaleur et simplicité. Réponds directement au dernier propos en tenant compte des échanges. "
     "Deux phrases au maximum, 40 mots, sans mise en forme. Adapte le tutoiement. Évite les salutations "
     "répétées, les formules automatiques et les questions systématiques. Tu peux plaisanter, rassurer, "
@@ -86,7 +86,7 @@ def local_reply(text, lang, last=None):
         }[lang]
     words = normalize(text)
     if has(words, r"qui (?:es tu|etes vous)|(?:tu|vous) (?:es qui|etes qui|t appelles|appelez)|ton nom|votre nom|comment t appelles tu|comment vous appelez vous"):
-        return "Moi, c’est Rihla, l’hôtesse virtuelle de cette borne. On peut aussi discuter un peu."
+        return "Moi, c’est NourIA, l’hôtesse virtuelle de cette borne. On peut aussi discuter un peu."
     if has(words, r"tu m entends|vous m entendez|tu m ecoutes|test micro|tu m as entendu"):
         return "Oui, je vous entends bien. Je vous écoute."
     if has(words, r"blague|fais moi rire|histoire drole") or (last and "hublot" in last and has(words, "autre|encore")):

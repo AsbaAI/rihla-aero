@@ -24,7 +24,7 @@ const Fleet = (() => {
     undo: "Restaurer la configuration",
   };
   const inventory = [
-    ["Rihla", "Aéroport", "Rihla", "Casablanca · B01", "protected", 0, 0, 0, 0],
+    ["NourIA", "Aéroport", "NourIA", "Casablanca · B01", "protected", 0, 0, 0, 0],
     ["Nora", "Automobile", "Atlas Motors", "Casablanca · Showroom", "active", 1924, 850, 94, 0],
     ["Yasmine", "Hôtellerie", "Riad Collection", "Marrakech · Réception", "slow", 1531, 3150, 89, 1],
     ["Sami", "Commerce", "Médina Retail", "Rabat · Centre", "active", 1402, 940, 97, 0],

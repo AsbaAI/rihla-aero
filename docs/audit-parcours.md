@@ -1,4 +1,4 @@
-# Audit RIHLA V2 · Préparation de la version finale
+# Audit NourIA V2 · Préparation de la version finale
 
 **Décision du 23 décembre 2026**. L’équipe peut démarrer les développements de la version finale sur le laboratoire. La mise à disposition du public en aéroport reste bloquée. Un trajet fictif et une demande d’assistance sans destinataire opérationnel seraient dangereux sur une borne en libre-service.
 
@@ -55,7 +55,7 @@ P0 concerne la sécurité ou une indication de trajet incorrecte. P1 désigne un
 
 ### Architecture de référence proposée
 
-La maquette repose sur **un processus FastAPI**, un profil JSON local et de la mémoire volatile. Les sessions, codes, demandes, bons et compteurs sont perdus lors d’un redémarrage. La console locale règle la borne. Le [Control Center](../control-center/README.md) ne reçoit aucune télémétrie RIHLA et ne lui envoie aucune commande.
+La maquette repose sur **un processus FastAPI**, un profil JSON local et de la mémoire volatile. Les sessions, codes, demandes, bons et compteurs sont perdus lors d’un redémarrage. La console locale règle la borne. Le [Control Center](../control-center/README.md) ne reçoit aucune télémétrie NourIA et ne lui envoie aucune commande.
 
 Pour le pilote, conserver le rendu et la vision sur la borne. Placer l’API, les plans versionnés et l’adaptateur des vols sur le réseau administré du site. Envisager PostgreSQL pour les configurations, événements opérationnels et agrégats autorisés, et un cache à expiration pour les sessions si plusieurs processus doivent les partager. Séparer les clés d’administration, de caisse et de modèle. Garder les images hors des bases et des journaux.
 

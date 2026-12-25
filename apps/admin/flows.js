@@ -196,5 +196,5 @@ function exportFlows() {
       );
     }
   }
-  downloadCsv(["rihla", $("zone").value, origin, $("period").value + "min"].join("-"), csv);
+  downloadCsv(["NourIA", $("zone").value, origin, $("period").value + "min"].join("-"), csv);
 }

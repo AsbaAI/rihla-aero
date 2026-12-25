@@ -123,6 +123,6 @@ if __name__ == "__main__":
             page.on("pageerror", lambda error: errors.append(error))
             exercise_feed(page)
             assert not errors, errors
-            print("RIHLA • Changements FIDS vérifiés dans une session Chromium.")
+            print("NourIA • Changements FIDS vérifiés dans une session Chromium.")
         finally:
             browser.close()

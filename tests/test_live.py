@@ -359,7 +359,7 @@ class FirstExchange(unittest.TestCase):
             self.assertEqual(self.ask("Les romans policiers")["tokens"], 18)
             self.assertEqual(calls[1][-2]["content"], final["answer"]["message"])
             self.assertNotIn("B99", self.ask("Et toi, tu lis quoi ?")["message"])
-            self.assertIn("Rihla", self.ask("Qui es-tu ?")["message"])
+            self.assertIn("NourIA", self.ask("Qui es-tu ?")["message"])
             self.assertEqual(len(self.lab.get(self.sid).chat), 6)
             self.ask("Au revoir")
             self.assertFalse(self.lab.get(self.sid).chat)
@@ -369,7 +369,7 @@ class FirstExchange(unittest.TestCase):
 
     def test_fallback_and_priority(self):
         self.session()
-        self.assertIn("Rihla", self.ask("Comment tu t'appelles ?")["message"])
+        self.assertIn("NourIA", self.ask("Comment tu t'appelles ?")["message"])
         self.assertIn("compagnie", self.ask("On peut discuter ?")["message"])
         self.assertIn("hublot", self.ask("Raconte une blague")["message"])
         self.assertIn("valise", self.ask("Encore une autre")["message"])

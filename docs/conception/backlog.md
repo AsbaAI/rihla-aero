@@ -1,4 +1,4 @@
-# Carnet de développement RIHLA Aéro
+# Carnet de développement NourIA Aéro
 
 > Document initial du Sprint 0. Le [guide de la version 0.2](../exploitation.md) précise les fonctions effectivement intégrées.
 

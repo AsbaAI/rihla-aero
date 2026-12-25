@@ -65,7 +65,7 @@ def authorize(request, expected):
     if scheme.lower() != "basic" or not secrets.compare_digest(value.encode(), expected):
         return JSONResponse(
             {"detail": "AUTH_REQUIRED"}, status_code=401,
-            headers={"WWW-Authenticate": 'Basic realm="RIHLA"', "Cache-Control": "no-store"},
+            headers={"WWW-Authenticate": 'Basic realm="NourIA"', "Cache-Control": "no-store"},
         )
     return None
 

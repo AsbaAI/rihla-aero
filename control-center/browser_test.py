@@ -67,7 +67,7 @@ with sync_playwright() as p:
     expect(q('.log')).to_have_count(7)
     q('#reset').click()
     q('#apply').click()
-    q('#org').select_option("Rihla")
+    q('#org').select_option("NourIA")
     expect(q('#plot')).to_contain_text("Aucune télémétrie")
     q('#plot').click()
     expect(q('#cursor')).to_be_hidden()

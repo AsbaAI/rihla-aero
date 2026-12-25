@@ -146,4 +146,4 @@ if __name__ == "__main__":
         page.on("pageerror", lambda error: errors.append(str(error)))
         exercise(page, url)
         assert not errors, errors
-        print("RIHLA • Fin du trajet, chronométrage, QR décodé, interruption et reprise vérifiés.")
+        print("NourIA • Fin du trajet, chronométrage, QR décodé, interruption et reprise vérifiés.")

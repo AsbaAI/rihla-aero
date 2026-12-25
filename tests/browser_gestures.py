@@ -155,6 +155,6 @@ if __name__ == "__main__":
         browser = p.chromium.launch(executable_path=os.getenv("RIHLA_BROWSER"))
         try:
             check(browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block"))
-            print("RIHLA • Choix par mouvement, consentement et extinction caméra vérifiés.")
+            print("NourIA • Choix par mouvement, consentement et extinction caméra vérifiés.")
         finally:
             browser.close()

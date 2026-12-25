@@ -87,7 +87,7 @@ def exercise(page, host):
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")
     assert page.evaluate("tracks.length === 1 && tracks[0].enabled")
     ui("#mic").click()
-    expect(ui("#mic")).to_have_accessible_name("Parler à Rihla")
+    expect(ui("#mic")).to_have_accessible_name("Parler à NourIA")
     assert page.evaluate("tracks[0].readyState === 'ended'")
     ui("#mic").click()
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")
@@ -653,7 +653,7 @@ def exercise_realtime(page, host, check_languages=False, check_early=False):
         print("Fin imposée au flux WebRTC (ms)", elapsed, flush=True)
         assert 9200 < elapsed < 11200
         assert page.evaluate("sent.filter(e => e.type === 'input_audio_buffer.commit').length === 1")
-        expect(page.locator("#mic")).to_have_accessible_name("Parler à Rihla", timeout=5000)
+        expect(page.locator("#mic")).to_have_accessible_name("Parler à NourIA", timeout=5000)
         assert page.evaluate("micTrack.readyState === 'ended'")
         page.locator("#end").click()
         expect(captured).to_be_empty()
@@ -688,7 +688,7 @@ def exercise_key_refused(page, host):
         expect(page.locator("#guide")).to_be_hidden()
         expect(page.locator("#mic")).to_have_attribute("data-phase", "listening")
         expect(page.locator("#voiceStatus")).to_contain_text("10 s")
-        expect(page.locator("#mic")).to_have_accessible_name("Parler à Rihla", timeout=12000)
+        expect(page.locator("#mic")).to_have_accessible_name("Parler à NourIA", timeout=12000)
         assert page.evaluate("tracks[0].readyState === 'ended'")
         expect(page.locator("#guide")).to_be_hidden()
 
@@ -929,7 +929,7 @@ def exercise_refusal(page, host):
         expect(page.locator("#localVideo")).to_have_count(0)
         page.locator("#question").fill("Comment tu t'appelles ?")
         page.locator("#send").click()
-        expect(page.locator("#reply")).to_contain_text("Rihla")
+        expect(page.locator("#reply")).to_contain_text("NourIA")
         assert page.evaluate("requests === 1")
 
 

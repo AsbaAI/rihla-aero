@@ -16,7 +16,7 @@ TRANSCRIPTION_PROMPT = (
     "Ignore les annonces de fond et les conversations éloignées. "
     "Garde les négations, corrections, réponses brèves, lettres et chiffres. "
     "Ne complète pas les mots inaudibles. Aéroport au Maroc. "
-    "Vocabulaire possible : Rihla, toilettes, WC, salle de prière, pharmacie, "
+    "Vocabulaire possible : NourIA, toilettes, WC, salle de prière, pharmacie, "
     "bagages, porte, vol, billet, café, ascenseur, escaliers, correspondance, "
     "restrooms, prayer room, boarding pass, equipaje, baños, puerta, "
     "فين، عافاك، الطواليط، الصيدلية، المصلى. Ne récite pas la liste."
@@ -43,7 +43,7 @@ async def connect(offer, style="marin"):
     config = {
         "type": "realtime", "model": "gpt-realtime", "output_modalities": ["audio"],
         "instructions": (
-            "Tu es Rihla, hôtesse virtuelle au Maroc. Garde le même timbre, chaleureux et souriant. "
+            "Tu es NourIA, hôtesse virtuelle au Maroc. Garde le même timbre, chaleureux et souriant. "
             "Parle comme à une seule personne, avec des pauses brèves. En cas de stress, reste calme. "
             "Reprends le contexte sans répéter sa demande. Évite les formules automatiques. "
             "Réponds dans la langue du voyageur, français par défaut, darija, arabe standard, anglais ou espagnol. "

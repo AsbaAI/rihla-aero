@@ -184,6 +184,6 @@ if __name__ == "__main__":
             exercise(page, host)
             exercise_proximity(page)
             assert not errors, errors
-            print("RIHLA • Consentement, OpenCV, passages, QR, proximité, refus et arrêt vérifiés.")
+            print("NourIA • Consentement, OpenCV, passages, QR, proximité, refus et arrêt vérifiés.")
         finally:
             browser.close()

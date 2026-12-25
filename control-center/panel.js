@@ -169,7 +169,7 @@ function dashboard() {
     .join("");
   for (const b of $("ranges").children) b.setAttribute("aria-pressed", Number(b.dataset.days) === days);
   $("source").textContent =
-    "Historique fictif arrêté au 30 juin 2026 · Heure de Casablanca · RIHLA exclu des calculs";
+    "Historique fictif arrêté au 30 juin 2026 · Heure de Casablanca · NourIA exclue des calculs";
   draw();
   const colors = ["#07816c", "#eb9e30", "#718cba", "#ce5262", "#bdc8c8"];
   let offset = 0,
@@ -219,7 +219,7 @@ function draw() {
     cursor.oninput = null;
     cursor.removeAttribute("aria-valuetext");
     $("reading").textContent = "";
-    $("plot").innerHTML = empty("Aucune télémétrie connectée pour RIHLA.");
+    $("plot").innerHTML = empty("Aucune télémétrie connectée pour NourIA.");
     return;
   }
   const w = Math.max(220, $("plot").clientWidth),
@@ -439,7 +439,7 @@ function agent(id) {
   if (a.locked) {
     drawer.innerHTML =
       head +
-      '<div class="note"><b>Assistant protégé</b><p>RIHLA fonctionne indépendamment de ce panel. Son état réel est inconnu. La configuration et les commandes à distance sont désactivées.</p></div>';
+      '<div class="note"><b>Assistant protégé</b><p>NourIA fonctionne indépendamment de ce panel. Son état réel est inconnu. La configuration et les commandes à distance sont désactivées.</p></div>';
   } else {
     const cmd = (k) =>
       '<button type="button" data-command="' +

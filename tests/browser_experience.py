@@ -222,6 +222,6 @@ if __name__ == "__main__":
             page.on("pageerror", lambda error: errors.append(error))
             exercise(page, host)
             assert not errors, errors
-            print("RIHLA • Confort, refus, espagnol, darija et fin de session vérifiés.")
+            print("NourIA • Confort, refus, espagnol, darija et fin de session vérifiés.")
         finally:
             browser.close()

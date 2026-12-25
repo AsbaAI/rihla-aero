@@ -242,7 +242,7 @@ if __name__ == "__main__":
                     page.on("pageerror", lambda error: errors.append(error))
                     exercise(page, host)
                     assert not errors, errors
-                    print("RIHLA • Match, maillot, voix simulées et billets vérifiés dans Chromium.")
+                    print("NourIA • Match, maillot, voix simulées et billets vérifiés dans Chromium.")
                 finally:
                     browser.close()
         finally:

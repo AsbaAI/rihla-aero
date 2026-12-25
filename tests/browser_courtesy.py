@@ -128,6 +128,6 @@ if __name__ == "__main__":
             page.on("pageerror", lambda error: errors.append(str(error)))
             exercise_courtesy(page, host)
             assert not errors, errors
-            print("RIHLA • Courtoisie vocale, vidéo, demande de service et urgence vérifiées.")
+            print("NourIA • Courtoisie vocale, vidéo, demande de service et urgence vérifiées.")
         finally:
             browser.close()

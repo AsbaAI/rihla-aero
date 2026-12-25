@@ -154,6 +154,18 @@ class Reprise(unittest.TestCase):
         self.post("forget", code=code)
         self.assertTrue(all(s.pass_code != code for s in lab.sessions.values()))
 
+    def test_opt_in_hint_b03_is_not_a_login(self):
+        start = lab.totals.copy()
+        self.face(self.sid)
+        self.issue(outfit=True, journey=True)
+        sid = self.open("B03")
+        self.assertTrue(self.face(sid)["hint"])
+        self.assertFalse(self.face(self.open("B03"), False)["hint"])
+        self.assertIsNone(lab.sessions[sid].flight_code)
+        self.assertIsNone(lab.sessions[sid].colors)
+        self.assertEqual(lab.totals["outfit_trials"] - start["outfit_trials"], 1)
+        self.assertEqual(lab.totals["outfit_hints"] - start["outfit_hints"], 1)
+
     def test_front_camera_optional_hints(self):
         match = Match(team="Atlas", opponent="Rif", stadium="Stade", city="Casa",
                       time="19 h", jersey=True, opponent_color="#0000FF")

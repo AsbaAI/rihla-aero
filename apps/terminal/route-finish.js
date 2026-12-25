@@ -126,6 +126,12 @@ export function createRouteFinish({ request, lang, announce, home, ready }) {
       panel.replaceChildren(heading, close);
       if (qr) panel.append(qr);
       panel.append(controls);
+      if (!$("move").hidden) {
+        const transfer = node("button", label("move", lang()));
+        transfer.className = "plain";
+        transfer.onclick = () => $("move").click();
+        panel.append(transfer);
+      }
 
       function restart() {
         clearTimeout(current.countdown);

@@ -66,6 +66,12 @@ class TestPresence(unittest.TestCase):
         self.assertEqual(self.observe(30, False), "unavailable")
         self.assertEqual(self.observe(31, False), "absent")
 
+    def test_gallery_usb_assigned_only_to_b03(self):
+        with patch.dict(os.environ, RIHLA_USB_KIOSK="B03"), patch("services.vision.Capture"):
+            presence.start_usb()
+            self.assertEqual(self.lab.captures["kiosk"][1].kiosk, "B03")
+            self.assertEqual(self.monitor.read("B01"), "unavailable")
+
     def test_opt_in_usb_device_and_kiosk(self):
         with patch.dict(os.environ, RIHLA_USB_KIOSK="", RIHLA_USB_INDEX="1"), \
                 patch("services.vision.Capture") as capture:

@@ -1,4 +1,4 @@
-"""Serveur local, un seul worker afin de partager B01 et B02."""
+"""Serveur local, un seul worker afin de partager l’état des trois bornes."""
 
 import os
 import secrets

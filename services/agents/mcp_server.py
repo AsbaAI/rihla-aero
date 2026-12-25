@@ -8,7 +8,7 @@ from mcp.server.fastmcp.server import Settings
 from mcp.types import ToolAnnotations
 
 from services.core.app import DEMO
-from services.terminal.navigation import POIS, navigate
+from services.terminal.navigation import POIS, navigate, pois_for
 from services.terminal.schemas import Code, Kiosk
 from .feed import FeedError, display_flights, load_dataset
 
@@ -59,14 +59,15 @@ def flight_route(flight_code: Code, kiosk: Kiosk = "B01", busy: bool = False,
 
 
 @server.tool(annotations=OFFLINE)
-def service_directory() -> dict:
-    """Renvoyer les lieux du terminal fictif avec leurs libellés français, anglais et arabes."""
-    return {"mode": "simulation", "places": POIS}
+def service_directory(kiosk: Kiosk | None = None) -> dict:
+    """Lister les services du terminal fictif, éventuellement filtrés par borne de départ."""
+    places = POIS if kiosk is None else [p for p in pois_for(kiosk) if p["id"].startswith("poi.")]
+    return {"mode": "simulation", "places": places}
 
 
 @server.tool(annotations=OFFLINE)
 def service_route(poi: ServiceId, kiosk: Kiosk = "B01", accessible: bool = False) -> dict:
-    """Simuler un trajet depuis B01 ou B02 vers un service connu du plan local."""
+    """Simuler un trajet depuis B01, B02 ou B03 vers un service connu du plan local."""
     # En mode FIDS, garder l'heure du terminal sans appeler le réseau pour un service local.
     data = {**DEMO, "clock": datetime.now(timezone.utc).isoformat()} if os.getenv("RIHLA_FIDS_URL") else DEMO
     return navigate(data, kiosk, None, poi, False, False, accessible, [])

@@ -68,8 +68,8 @@ class Terminal(unittest.TestCase):
         self.assertEqual(self.route()["payload"]["reason"], "NO_PATH")
         self.assertEqual(self.route(flight_code="RX103")["decision"], "GUIDE")
 
-    def test_pois_both_kiosks(self):
-        for kiosk in ["B01", "B02"]:
+    def test_pois_all_kiosks(self):
+        for kiosk in ["B01", "B02", "B03"]:
             sid = self.post("session", kiosk=kiosk)["session_id"]
             for p in self.c.get("/v2/status", params={"kiosk": kiosk}).json()["pois"]:
                 res = self.post("route", session_id=sid, poi=p["id"], accessible=True)
@@ -77,6 +77,46 @@ class Terminal(unittest.TestCase):
                 self.assertNotIn("boarding_at", res["payload"])
             self.post("route", 422, session_id=sid, poi="poi.secret")
             self.post("route", 422, session_id=sid, poi="poi.help", flight_code="RX101")
+
+    def test_gallery_access_and_compatible_guidance(self):
+        with patch.dict(os.environ, NOURIA_KIOSK_ID="B03"):
+            self.assertEqual(self.c.get("/v2/presence?kiosk=B02").status_code, 403)
+        self.post("session", 422, kiosk="B04")
+        self.assertEqual(self.c.get("/v2/status?kiosk=B04").status_code, 422)
+        status = self.c.get("/v2/status?kiosk=B03").json()
+        self.assertEqual({p["id"] for p in status["pois"]},
+                         {"poi.help", "poi.cafe", "poi.prayer", "poi.wc"})
+        sid = self.post("session", kiosk="B03")["session_id"]
+        for code, edges in (("RX103", ["gate_b04"]), ("RX102", ["hallB_hallA", "gate_a01"]),
+                            ("RX101", ["hallB_hallA", "gate_a03"])):
+            guide = self.post("route", session_id=sid, flight_code=code, accessible=True,
+                              coffee=True, busy=True)["payload"]
+            self.assertEqual(guide["node_ids"][0], "node.hallB")
+            self.assertEqual(guide["edge_ids"], edges)
+            self.assertNotIn("video", guide)
+            self.assertNotIn("offer", guide)
+            self.assertTrue(all(s["step_free"] for s in guide["steps"]))
+            if code == "RX103":
+                self.assertEqual(guide["steps"][0]["turn"], "right")
+                self.assertEqual(guide["duration_min"], 5)
+            else:
+                self.assertEqual([step["turn"] for step in guide["steps"]], ["left", "straight"])
+        for poi in ("node.checkin", "poi.train"):
+            blocked = self.post("route", session_id=sid, poi=poi)
+            self.assertEqual(blocked["payload"]["reason"], "NO_PATH")
+        self.settings(closed=["hallB_hallA"])
+        self.assertEqual(self.post("route", session_id=sid, flight_code="RX102")["decision"], "BLOCK")
+        self.assertEqual(self.route(flight_code="RX102")["decision"], "GUIDE")
+
+    def test_gallery_information_instead_of_return_through_formalities(self):
+        sid = self.post("session", kiosk="B03")["session_id"]
+        for text in ("Zone 1", "Check-in", "Où se trouve la gare ?", "la gare et l’information"):
+            response = self.post("ask", session_id=sid, text=text)
+            self.assertEqual((response["intent"], response["poi"]), ("gallery_help", "poi.help"))
+        response = self.post("ask", session_id=sid, text="Café puis train")
+        self.assertEqual(response["choices"], ["poi.cafe", "poi.help"])
+        self.assertEqual(self.post("ask", session_id=sid, text="J’ai perdu ma fille à la gare")["assist"],
+                         "lost_child")
 
     def test_one_time_transfer_recalculates(self):
         self.route(accessible=True)

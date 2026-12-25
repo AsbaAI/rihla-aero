@@ -85,7 +85,7 @@
         </nav>
         <div class="links">
           <small>Accès rapide</small> <a href="/">Borne B01</a><a href="/?kiosk=B02">Borne B02</a
-          ><a href="/tickets/">Billets</a><a href="/budget/">Coûts</a>
+          ><a href="/?kiosk=B03">Borne B03</a><a href="/tickets/">Billets</a><a href="/budget/">Coûts</a>
         </div>
         <button id="out" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -328,7 +328,7 @@
                   Indiquez l’orientation du passager face à l’écran, dans le sens horaire par
                   rapport à l’axe du plan.
                 </p>
-                <div class="pair">
+                <div class="triple">
                   <label
                     >Borne B01
                     <select id="orientationB01">
@@ -341,6 +341,15 @@
                   <label
                     >Borne B02
                     <select id="orientationB02">
+                      <option value="0">0°</option>
+                      <option value="90">90°</option>
+                      <option value="180">180°</option>
+                      <option value="270">270°</option>
+                    </select>
+                  </label>
+                  <label
+                    >Borne B03
+                    <select id="orientationB03">
                       <option value="0">0°</option>
                       <option value="90">90°</option>
                       <option value="180">180°</option>
@@ -362,14 +371,15 @@
                 </div>
                 <div class="directionSample">
                   <strong>Exemple pour un départ droit sur le plan</strong>
-                  <div class="pair">
+                  <div class="triple">
                     <output for="orientationB01 arrow_size" id="previewB01"></output>
                     <output for="orientationB02 arrow_size" id="previewB02"></output>
+                    <output for="orientationB03 arrow_size" id="previewB03"></output>
                   </div>
                 </div>
                 <p>
                   La grande flèche se ferme après 3 secondes, même si la voix parle encore.
-                  Le bouton « Revoir » permet de la réafficher. Seules les bornes à 0° peuvent jouer les films de démonstration.
+                  Le bouton « Revoir » permet de la réafficher. Les films sont disponibles sur B01 et B02 à 0°. B03 affiche le plan de la galerie.
                 </p>
               </article>
               <article>
@@ -495,9 +505,10 @@
 
             <article>
               <h2>Libellés des zones</h2>
-              <div class="triple">
+              <div class="pair">
                 <label>Borne B01<input id="zoneB01" maxlength="70" required /></label>
                 <label>Borne B02<input id="zoneB02" maxlength="70" required /></label>
+                <label>Borne B03<input id="zoneB03" maxlength="70" required /></label>
                 <label>Couloir central<input id="zoneCENTRAL" maxlength="70" required /></label>
               </div>
             </article>

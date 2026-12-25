@@ -264,7 +264,6 @@ function initSettings() {
     }
   };
 }
-const kiosks = ["B01", "B02"];
 function previewJourney() {
   $("gestures").disabled = !$("vision").checked;
   $("gestureNote").textContent = $("gestures").disabled

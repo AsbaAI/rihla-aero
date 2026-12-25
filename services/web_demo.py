@@ -15,6 +15,7 @@ from .terminal.schemas import Settings
 
 
 _READ = {"/", "/index.html", "/health", "/v2/status", "/tour/tour.js", "/tour/avatar.svg",
+         "/demo", "/demo/", "/demo/index.html", "/demo/presentation.css", "/demo/presentation.js", "/demo/pass.svg",
          "/vendor/three.js", "/guide-walk.webp"}
 _WRITE = {"/v2/" + name for name in ("session", "end", "ask", "route", "route-qr", "coupon")}
 _ASSET = re.compile(
@@ -23,8 +24,12 @@ _ASSET = re.compile(
 )
 
 
-def allowed(method, path, interactive=False):
+def allowed(method, path, interactive=False, protected=False):
     if interactive:
+        if protected and method == "POST" and path in {
+            "/v2/transfer", "/v2/resume", "/v2/resume-qr", "/v2/forget",
+        }:
+            return True
         if method == "POST" and path in {
             "/v2/vision/frame", "/v2/vision/reset", "/v2/vision/proximity", "/v2/transcribe", "/v2/realtime",
         }:

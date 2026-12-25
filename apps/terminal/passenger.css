@@ -1,0 +1,141 @@
+/* Les réglages de présentation restent séparés des actions du voyageur. */
+#showcase, #kioskLinks, #locationBar, #locationBar b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+#showcase { margin-inline-start: auto; justify-content: center; }
+#showcase a { min-height: 2.75rem; padding: .4rem .72rem; font-weight: 750; border-radius: 2rem; color: var(--primary); }
+#showcase #startDemo { background: var(--ink); color: white; gap: .45rem; }
+#startDemo i { color: #f3d19b; }
+#showcase #kioskLinks { gap: 0; }
+#kioskLinks a[aria-current] { background: var(--mint); box-shadow: inset 0 0 0 1px var(--primary); }
+footer:has(#showcase:not([hidden])) { flex-wrap: wrap; gap: .45rem .9rem; }
+#locationBar {
+  justify-content: space-between;
+  padding: .55rem 0;
+  border-block: 1px solid var(--line);
+  font-size: .88rem;
+  margin-bottom: .8rem;
+}
+#locationBar b { gap: .35rem; }
+#locationBar i { color: var(--primary); }
+#locationBar span { color: #775020; font-weight: 700; }
+body[data-ui="passenger"] header { display: flex; gap: .5rem; flex-wrap: wrap; padding-block: .7rem; }
+#languageMenu { margin-inline-start: auto; min-height: 3rem; }
+#languageMenu::after, #schedule::after {
+  content: ""; width: .45em; height: .45em;
+  border: 2px solid currentColor; border-inline-start: none; border-top: none;
+  transform: rotate(45deg); align-self: center; margin: -.25em .25em 0;
+}
+[dir="rtl"] :is(#schedule, #languageMenu)::after { transform: rotate(-45deg); }
+body[data-ui="passenger"] #languages { order: 5; flex: 1 0 100%; justify-content: center; flex-wrap: wrap; border-radius: 1.2rem; }
+#languageMenu:not([hidden])[aria-expanded="false"] ~ #languages,
+body[data-ui="passenger"] :is(#demo, #tools, .welcome > :not(#prompt)),
+body[data-ui="passenger"] .dialogue:has(#moreActions[aria-expanded="false"]) :is(#handsFree, #liveCamera, #services, #gestures, #sport, #departures, #optInCamera),
+body[data-ui="passenger"] #normal:has(#departures[aria-expanded="false"]) .board,
+body[data-ui="passenger"] #schedule[aria-expanded="false"] ~ #stats,
+body[data-ui="passenger"] .dialogue:has(#moreActions[aria-expanded="false"]) .sessionLinks:has(#resume[hidden]):has(#forget[hidden]) {
+  display: none;
+}
+body[data-ui="passenger"] #prompt {
+  font-size: clamp(2.5rem, 4.45vw, 5rem);
+  line-height: 1.12;
+  letter-spacing: -.045em;
+  margin-block-end: .35rem;
+}
+[dir="rtl"] body[data-ui="passenger"] #prompt { line-height: 1.5; letter-spacing: 0; }
+body[data-ui="passenger"] #guide[hidden] ~ .dialogue { width: min(41vw, 35rem); }
+body[data-ui="passenger"] #normal .quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+body[data-ui="passenger"] .quick :is(#scan, #moreActions) { order: -1; }
+body[data-ui="passenger"] .quick:has(#scan[hidden]) #moreActions { grid-column: 1 / -1; }
+#moreActions[aria-expanded="true"], #languageMenu[aria-expanded="true"] { background: var(--mint); }
+body[data-ui="passenger"] #guide:not([hidden]) ~ .dialogue .quick { display: none; }
+body[data-ui="passenger"] .dialogue:has(#resume:not([hidden])) .sessionLinks {
+  order: -1;
+  justify-content: start;
+}
+body[data-ui="passenger"] .welcome { order: -2; }
+body[data-ui="passenger"] #resume {
+  width: 100%;
+  background: var(--mint);
+  box-shadow: inset 0 0 0 1px #b7dac6;
+  color: var(--primary);
+  border-radius: 1rem;
+  padding: .8rem;
+}
+body[data-ui="passenger"] #resume.suggest { background: var(--primary); color: #fff; }
+#move { flex: none; background: var(--mint); color: var(--primary); margin-top: .3rem; }
+#schedule { color: var(--primary); padding: .4rem .2rem; justify-content: flex-start; }
+#continuation { font-size: .97rem; color: var(--primary); font-weight: 780; line-height: 1.35; margin-top: .55rem; }
+#guide #advice.warning { order: 1; }
+#guide:has(#advice.warning) :is(#move, #schedule, #stats) { order: 2; }
+body[data-ui="passenger"] #guide #advice small { display: none; }
+body[data-ui="passenger"] #guide #schedule[aria-expanded="true"] ~ #advice small { display: block; }
+#content:has(.journeyQR) { text-align: center; gap: .6rem; }
+#content .journeyQR { width: min(100%, 28svh, 15rem); margin-inline: auto; image-rendering: pixelated; }
+#content output.journeyCode {
+  font: 750 clamp(1.2rem, 5vw, 2.1rem)/1.25 Manrope, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .085em;
+}
+#content output.journeyCode span + span { margin-inline-start: .3em; }
+#content .journeyCamera { max-height: 24svh; object-fit: contain; background: var(--ink); border-radius: 1rem; }
+#scanJourney { background: var(--primary); color: #fff; }
+#content:has(#scanJourney) form .major { background: var(--mint); color: var(--primary); }
+#content:has(.journeyQR) a { justify-content: center; }
+@media (max-width: 960px), (max-aspect-ratio: 4/5) {
+  body[data-ui="passenger"] #normal #guide[hidden] ~ .dialogue { width: min(100%, 36rem); gap: .6rem; }
+  body[data-ui="passenger"]:not([data-arrival]) #normal #home #stageSlot #stage:not(.docked) {
+    width: min(37svh, 80vw);
+  }
+  body[data-ui="passenger"] #prompt { font-size: clamp(1.55rem, 5.3vw, 2.4rem); }
+  body[data-ui="passenger"] #locationBar { font-size: .78rem; }
+  body[data-ui="passenger"] .brand span { display: none; }
+  body[data-ui="passenger"] #guide #continuation, #guide #advice.warning { order: 1; margin: 0; }
+  #guide:has(#advice.warning) :is(#schedule, #stats) { order: 3; }
+  #showcase { margin-inline: auto; }
+}
+@media (max-width: 650px) {
+  body[data-ui="passenger"] header { gap: .28rem; padding-block: .4rem; }
+  body[data-ui="passenger"] .utilities { gap: .25rem; }
+  body[data-ui="passenger"] .utilities :is(.round, #help) { width: 2.75rem; min-height: 2.75rem; }
+  body[data-ui="passenger"] .brand { font-size: 1.26rem; }
+  body[data-ui="passenger"] #languageMenu { min-height: 2.75rem; padding: .4rem .5rem; font-size: .87rem; }
+  body[data-ui="passenger"]:has(#end:not([hidden])) .brand strong { display: none; }
+  body[data-ui="passenger"] .quick .minor { min-height: 3.15rem; font-size: .92rem; }
+  body[data-ui="passenger"] footer { justify-content: center; font-size: .83rem; }
+  body[data-ui="passenger"] footer :is(.place, #source) { display: none; }
+  body[data-ui="passenger"] footer #time { margin-inline-start: 0; }
+  body[data-ui="passenger"] #locationBar { gap: .18rem; font-size: .72rem; }
+  body[data-ui="passenger"] #locationBar b { gap: .2rem; }
+}
+@media (max-width: 365px) {
+  body[data-ui="passenger"] .brand strong { display: none; }
+  body[data-ui="passenger"] header .utilities { margin-inline-start: auto; }
+}
+
+/* Garder l'action de reprise à portée de main avant les détails du plan. */
+#showcase a { text-decoration: none; }
+#showcase a:hover, #showcase a:focus-visible { text-decoration: underline; }
+#firstStep { text-wrap: balance; }
+body[data-ui="passenger"] footer :is(#source, .place) { display: none; }
+body[data-ui="passenger"] #time { margin-inline-start: 0; }
+body[data-ui="passenger"] footer { justify-content: space-between; }
+@media (max-width: 960px), (max-aspect-ratio: 4/5) {
+  body[data-ui="passenger"] #guide #move { order: 1; margin-top: 0; }
+  body[data-ui="passenger"] #guide:has(#advice.warning) #move { order: 1; }
+  body[data-ui="passenger"] #guide #forget { scroll-margin-bottom: 6rem; }
+}
+
+body[data-ui="passenger"] .cameraModel,
+body[data-profile="passenger"] :is(#liveCamera, .cameraSamples, .cameraModes, .cameraStats) {
+  display: none;
+}
+body[data-ui="passenger"] #normal #guide[hidden] ~ .dialogue:has(#resume:not([hidden])) #resume {
+  order: -1;
+}
+body[data-ui="passenger"] #languageMenu[aria-expanded="true"]::after,
+body[data-ui="passenger"] #schedule[aria-expanded="true"]::after { transform: rotate(225deg); }
+[dir="rtl"] body[data-ui="passenger"] :is(#languageMenu, #schedule)[aria-expanded="true"]::after { transform: rotate(135deg); }

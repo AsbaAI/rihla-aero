@@ -1,0 +1,653 @@
+@font-face {
+  font-family: Manrope;
+  src: url(/fonts/manrope.woff2);
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: Fraunces;
+  src: url(/fonts/fraunces.woff2);
+  font-style: italic;
+  font-weight: 600;
+  font-display: swap;
+}
+:root {
+  --paper: #fcf9f3;
+  --red: #bc1037;
+  --ink: #10382e;
+  --green: #006247;
+  --mint: #e2f3ea;
+  --line: #ded8cc;
+  --muted: #50665e;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    600 1rem/1.42 Manrope,
+    sans-serif;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+body:before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: url(/zellige.svg) left/180px;
+  opacity: 0.083;
+  mask-image: linear-gradient(115deg, black, transparent 60%, black);
+}
+header,
+main,
+footer {
+  width: min(1400px, 92vw);
+  margin: auto;
+}
+header,
+button,
+a,
+.brand,
+nav,
+#timeline,
+#location,
+#actions,
+.tag,
+.detail,
+dialog form,
+#options {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+header {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.brand {
+  font-size: clamp(1.35rem, 2vw, 2rem);
+  letter-spacing: -0.055em;
+  font-weight: 800;
+  color: var(--green);
+  gap: 0;
+}
+.brand span {
+  color: #996213;
+}
+.brand img {
+  width: 1.5em;
+  margin-right: 0.3em;
+}
+.simulation,
+#location,
+.ticket small {
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  letter-spacing: 0.09em;
+}
+.simulation {
+  margin-right: auto;
+  border: 1px solid #d8bb82;
+  color: #764c10;
+  background: #fff4da;
+  padding: 0.4em 0.8em;
+  border-radius: 2rem;
+}
+button,
+a {
+  cursor: pointer;
+  min-height: 46px;
+  font: inherit;
+  font-weight: 800;
+  justify-content: center;
+  text-decoration: none;
+  border: 1px solid var(--line);
+  background: white;
+  color: inherit;
+  padding: 0.55em 1em;
+  border-radius: 1rem;
+}
+button:hover:not(:disabled),
+a:hover {
+  border-color: var(--green);
+  box-shadow: 0 3px 9px #10382e19;
+}
+:focus-visible {
+  outline: 3px solid #a15f00;
+  outline-offset: 3px;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+i[data-i],
+button > svg {
+  width: 1.35em;
+  height: 1.35em;
+  flex: none;
+}
+i svg,
+button > svg {
+  stroke: currentColor;
+  stroke-width: 1.85;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+main {
+  padding: 1.1rem 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+nav {
+  position: relative;
+  justify-content: space-between;
+  align-self: center;
+  width: min(100%, 48rem);
+  padding: 0.3rem;
+  border-radius: 2.3rem;
+  background: #eeeae1;
+  border: 1px solid #e5ddcf;
+}
+nav button {
+  flex: 1;
+  border-radius: 2rem;
+  background: none;
+  border-color: transparent;
+  font-weight: 700;
+  padding: 0.5em;
+}
+nav b {
+  font-weight: 800;
+}
+nav [aria-current],
+#options [aria-pressed="true"],
+#play,
+#sound[aria-pressed="true"] {
+  color: white;
+  background: var(--green);
+  border-color: var(--green);
+}
+nav button:not([aria-current]) b {
+  color: var(--green);
+}
+#story {
+  display: grid;
+  grid-template-columns: 42% 55%;
+  gap: 3%;
+  align-items: center;
+  flex: 1;
+  padding: 2rem 0;
+}
+#stage {
+  height: min(61svh, 45vw, 645px);
+  position: relative;
+}
+#story:has(.route) #stage {
+  height: min(52svh, 34vw, 510px);
+}
+#story:has(.route) {
+  grid-template-columns: 31% 66%;
+}
+#location {
+  color: var(--green);
+  letter-spacing: 0.12em;
+}
+h1 {
+  font-size: clamp(2.5rem, 4.8vw, 4.65rem);
+  line-height: 1.06;
+  letter-spacing: -0.054em;
+  margin: 0.2em 0;
+  font-weight: 800;
+  text-wrap: balance;
+}
+h1 em {
+  color: var(--red);
+  font-family: Fraunces, serif;
+  font-weight: 600;
+}
+section {
+  min-width: 0;
+}
+section p {
+  margin: 0.68rem 0 1.15rem;
+  font-size: clamp(1.18rem, 1.78vw, 1.72rem);
+  line-height: 1.42;
+  max-width: 36em;
+}
+#visual,
+#actions,
+#options,
+.tag {
+  flex-wrap: wrap;
+}
+#visual:not(:empty) {
+  margin: 1rem 0 0;
+}
+#actions:not(:empty) {
+  margin: 1.3rem 0 0;
+}
+#actions button {
+  padding: 0.72em 1.24em;
+  font-size: 1.06rem;
+}
+#actions button:first-child {
+  background: var(--red);
+  border-color: var(--red);
+  color: white;
+  min-height: 3.6rem;
+  box-shadow: 0 5px 15px #bc103721;
+}
+#visual {
+  display: flex;
+  gap: 0.65rem;
+}
+.tag {
+  background: var(--mint);
+  color: #00513c;
+  border-radius: 0.85rem;
+  padding: 0.65rem 0.9rem;
+  font-weight: 800;
+}
+.detail {
+  color: var(--muted);
+  font-size: 1rem;
+}
+#story .bubble {
+  font-size: clamp(1.22rem, 2.05vw, 1.95rem);
+  background: white;
+  border: 1px solid var(--line);
+  padding: 1em;
+  border-radius: 1em 1em 1em 0.15em;
+}
+.ticket {
+  border: 1px solid #dbd5c8;
+  background: #fff;
+  box-shadow: 0 0.6em 2em #73542815;
+  padding: 1.2em 1.4em;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  width: min(100%, 34rem);
+  gap: 1em;
+  border-radius: 1rem;
+  position: relative;
+  overflow: hidden;
+}
+.ticket strong {
+  display: block;
+  font-size: 1.5em;
+}
+.ticket small {
+  color: var(--muted);
+}
+.ticket .journey {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 2px dashed var(--line);
+  padding-bottom: 0.55em;
+  font-size: 1.3em;
+  font-weight: 800;
+}
+.journey i {
+  color: var(--red);
+}
+.barcode {
+  grid-column: 1/-1;
+  height: 34px;
+  background: repeating-linear-gradient(
+    to right,
+    var(--ink) 0 2px,
+    white 2px 5px,
+    var(--ink) 5px 6px,
+    white 6px 9px,
+    var(--ink) 9px 13px,
+    white 13px 15px
+  );
+}
+.ticket:after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  box-shadow: 0 0 14px #008862;
+  background: #06986d;
+  animation: scan 2s ease-in-out alternate infinite;
+}
+@keyframes scan {
+  from {
+    top: 0;
+  }
+  to {
+    top: 99%;
+  }
+}
+.pass {
+  width: min(9rem, 30vw);
+  padding: 0.4rem;
+  background: white;
+  border-radius: 0.8rem;
+  border: 1px solid var(--line);
+}
+#visual:has(.pass) {
+  align-items: center;
+  gap: 1.2em;
+}
+.pass + strong {
+  max-width: 15em;
+  flex: 1;
+  min-width: 8em;
+}
+.fabric {
+  border-radius: 50%;
+  height: 1.5em;
+  width: 1.5em;
+  background: linear-gradient(#c3a27b 50%, #253649 50%);
+  box-shadow: 0 0 0 2px white;
+}
+#story:has(.route) h1 {
+  font-size: clamp(2rem, 3.4vw, 3.5rem);
+}
+#story:has(.route) section p {
+  font-size: clamp(1.1rem, 1.5vw, 1.4rem);
+  margin: 0.5rem 0;
+}
+.route {
+  width: 100%;
+}
+.mapViewport {
+  max-height: 42svh;
+  overflow: auto;
+  border-radius: 1rem;
+}
+.mapViewport svg {
+  width: 100%;
+  height: auto;
+  max-height: 42svh;
+  display: block;
+}
+.enlarged svg {
+  width: max(165%, 46rem);
+  max-height: none;
+}
+.mapTools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--muted);
+  margin-top: 0.3rem;
+}
+.mapTools button {
+  background: none;
+  border: none;
+  color: var(--green);
+  font-size: 0.95rem;
+}
+.routeStroke {
+  stroke-dasharray: 1;
+  animation: trace 2.45s ease both;
+}
+@keyframes trace {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+body[data-paused] .routeStroke {
+  animation: none;
+}
+body[data-paused] .ticket:after {
+  animation-play-state: paused;
+}
+footer {
+  margin-bottom: 0;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  padding: 1rem 0 0.65rem;
+}
+footer p {
+  margin: 0.6rem auto 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+#timeline {
+  justify-content: center;
+  max-width: 60rem;
+  margin: auto;
+}
+#timeline button:not(#play) {
+  width: 46px;
+  padding: 0;
+}
+#play {
+  min-width: 8em;
+}
+progress {
+  appearance: none;
+  flex: 1;
+  min-width: 3rem;
+  height: 0.5rem;
+  border: none;
+  border-radius: 1rem;
+  background: #d9e2d8;
+  overflow: hidden;
+}
+progress::-webkit-progress-bar {
+  background: #d9e2d8;
+}
+progress::-webkit-progress-value {
+  background: var(--green);
+}
+progress::-moz-progress-bar {
+  background: var(--green);
+}
+output {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+dialog {
+  padding: 1.5rem;
+  max-width: min(48rem, 95vw);
+  max-height: 93svh;
+  background: var(--paper);
+  border: none;
+  color: inherit;
+  border-radius: 1.5rem;
+}
+dialog::backdrop {
+  background: #082e29a8;
+  backdrop-filter: blur(5px);
+}
+dialog h2 {
+  margin: 0 auto 0 0;
+}
+#options button {
+  flex: auto;
+}
+#instructions {
+  font-weight: 800;
+}
+@media (max-width: 760px) {
+  header {
+    padding: 0.6rem 0;
+    gap: 0.4rem;
+  }
+  header button,
+  header a {
+    font-size: 0.88rem;
+    padding: 0.45em 0.55em;
+    gap: 0.25rem;
+  }
+  header a span,
+  header button i {
+    display: none;
+  }
+  header a {
+    width: 44px;
+  }
+  .simulation {
+    font-size: 0.66rem;
+    letter-spacing: 0.04em;
+  }
+  main {
+    padding: 0.65rem 0;
+  }
+  nav {
+    gap: 0.15em;
+    border-radius: 1.5rem;
+  }
+  nav button {
+    flex-direction: column;
+    gap: 0;
+    padding: 0.2rem;
+    line-height: 1.3;
+    font-size: 0.95rem;
+    border-radius: 1.3rem;
+  }
+  nav span {
+    font-size: 0.78rem;
+  }
+  #story,
+  #story:has(.route) {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    padding: 1.25rem 0 0.55rem;
+    text-align: center;
+    justify-content: center;
+  }
+  #stage {
+    height: min(31svh, 69vw);
+    width: 100%;
+  }
+  #story:has(.route),
+  #story:has(.pass),
+  #story:has(.ticket) {
+    gap: 0.7rem;
+    padding: 0.6rem 0 0.3rem;
+  }
+  #story:has(.ticket, .pass) #stage {
+    height: min(21svh, 47vw);
+  }
+  #story:has(.route) #stage {
+    height: min(12svh, 38vw);
+  }
+  #story:has(.route) h1 {
+    font-size: 1.6rem;
+  }
+  .mapViewport svg {
+    max-height: 29svh;
+  }
+  .enlarged svg {
+    max-height: none;
+  }
+  #location,
+  #actions,
+  #visual {
+    justify-content: center;
+  }
+  #location {
+    font-size: 0.73rem;
+  }
+  section {
+    width: 100%;
+  }
+  h1 {
+    font-size: clamp(2.1rem, 8vw, 3rem);
+    margin: 0.2em auto;
+  }
+  section p,
+  #story:has(.route) section p {
+    font-size: 1.05rem;
+    margin: 0.55rem auto;
+  }
+  #visual:not(:empty),
+  #actions:not(:empty) {
+    margin-top: 0.7rem;
+  }
+  #actions button,
+  #actions button:first-child {
+    padding: 0.6rem 0.9rem;
+    min-height: 46px;
+    font-size: 1rem;
+  }
+  #visual {
+    font-size: 0.86rem;
+  }
+  .ticket {
+    padding: 1em;
+    gap: 0.75em;
+  }
+  .ticket small {
+    font-size: 0.69rem;
+  }
+  .detail {
+    font-size: 0.93rem;
+  }
+  #timeline {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto auto;
+    gap: 0.42rem;
+  }
+  #timeline button:not(#play) {
+    width: 44px;
+  }
+  #play {
+    padding: 0.4em;
+    min-width: 0;
+    font-size: 0.93rem;
+  }
+  #timeline progress {
+    grid-column: 1/4;
+    width: 100%;
+  }
+  #timeline output {
+    grid-column: 4/6;
+    font-size: 0.8rem;
+  }
+  #sound {
+    grid-column: 5;
+    grid-row: 1;
+  }
+  footer {
+    padding: 0.6rem 0;
+  }
+  footer p {
+    font-size: 0.78rem;
+  }
+  dialog {
+    padding: 0.9rem;
+  }
+}
+@media (max-width: 380px) {
+  #timeline {
+    gap: 0.25rem;
+  }
+  header .brand {
+    font-size: 1.1rem;
+  }
+  #play {
+    font-size: 0.82rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticket:after,
+  .routeStroke {
+    animation: none;
+  }
+}

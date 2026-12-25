@@ -21,7 +21,7 @@ La borne soustrait le temps de trajet et 20 minutes de réserve à la durée ava
 - **Dakar RX103** laisse neuf minutes de marge nette. Le trajet vers B04 s’affiche directement.
 - **Paris RX102** donne une arrivée à 15 h 29 pour un embarquement à 15 h 36. NourIA signale le risque de retard. Si l’arrivée estimée atteint ou dépasse l’heure d’embarquement, elle signale le retard et recommande de prévenir un agent. Les deux alertes excluent les pauses. Un départ passé ou incertain reste soumis au refus de guidage.
 
-La voix, le clavier et les boutons passent par le même calcul de trajet. Chaque actualisation revérifie le choix, les fermetures, le vol et l’accessibilité. « Suis-je en retard ? » conserve la pause déjà choisie pendant cette vérification. La reprise à B02 recalcule le trajet depuis cette borne sans reconduire la pause.
+La voix, le clavier et les boutons passent par le même calcul de trajet. Chaque actualisation revérifie le choix, les fermetures, le vol et l’accessibilité. « Suis-je en retard ? » conserve la pause déjà choisie pendant cette vérification. La reprise à B02 ou B03 recalcule le trajet depuis cette borne sans reconduire la pause.
 
 ## Rendu et voix
 
@@ -37,7 +37,7 @@ Les réponses dynamiques utilisent la synthèse du navigateur. En profil interac
 
 ## Présence sans clic
 
-- Choisir une source de borne dans la console, ou définir `RIHLA_USB_KIOSK=B01` et `RIHLA_USB_INDEX=1` dans l’environnement du processus avant de démarrer pour ouvrir automatiquement une caméra USB dédiée à l’indice 1. Vérifier l’indice et les autorisations sur le poste. Une seule source de présence par processus, associée à B01 ou B02. Utiliser un périphérique distinct pour les billets.
+- Choisir une source de borne dans la console, ou définir `RIHLA_USB_KIOSK=B01` et `RIHLA_USB_INDEX=1` dans l’environnement du processus avant de démarrer pour ouvrir automatiquement une caméra USB dédiée à l’indice 1. Vérifier l’indice et les autorisations sur le poste. Une seule source de présence par processus, associée à B01, B02 ou B03. Utiliser un périphérique distinct pour les billets.
 - Par défaut, le détecteur compare l’image à un fond fixe. Avec `--yolo`, vérifier dans la console que le moteur actif reste YOLO. Les mesures indiquent une présence dans le champ de la caméra. Elles ne mesurent pas la distance ni l’intention. Restreindre et tester ce champ hors du flux des passants. Aucun capteur ToF n’a été validé.
 - Le serveur publie les transitions stabilisées par événements SSE sur `GET /v2/presence?kiosk=B01`. Il exige des observations positives durant 0,4 s par défaut (0,2 à 2 s dans la console) après le premier filtrage et négatives durant au moins 0,8 s pour l’absence. Le navigateur laisse 2,6 s supplémentaires pour une brève perte de suivi. Une panne seule ne vaut pas départ. Le délai normal d’inactivité reste de 90 s.
 - Le test séparé **… → Accueil caméra** utilise YuNet, préparé via `--accueil`. Il exige quatre secondes de frontalité et s’arrête après 30 s d’attente. Il n’est pas nécessaire au réveil automatique.
@@ -46,7 +46,7 @@ Les réponses dynamiques utilisent la synthèse du navigateur. En profil interac
 
 Le mode [lecteur USB](http://127.0.0.1:8765/?reader=usb) attend un lecteur 2D configuré en clavier avec terminaison Entrée. Dans la fenêtre de scan, le champ masqué reçoit une ligne. Pour simuler un lecteur, taper `RX101` et Entrée. `POST /v2/vision/code` renvoie le numéro de vol candidat ou un identifiant de match de démonstration. Le clavier doit correspondre au codage du lecteur. La webcam suit une autre voie, via `POST /v2/vision/frame?role=kiosk&scan=true` qui renvoie `model=ticket` et ne calcule pas l’occupation. Les images du billet ne chargent pas YOLO. Aucun de ces modes n’authentifie le passager ni le titre de transport. Seuls les codes simples et certains BCBP à un tronçon sont compris. La concordance de date et de trajet doit encore être vérifiée pour des billets réels.
 
-La source FIDS de test refuse les retours de version et les contenus contradictoires à version identique. Le dernier repère accepté reste en mémoire jusqu’au redémarrage ou au changement d’URL. Le graphe est fictif. Le code court de transfert de 3 minutes reste adapté uniquement à la démonstration à deux postes voisins.
+La source FIDS de test refuse les retours de version et les contenus contradictoires à version identique. Le dernier repère accepté reste en mémoire jusqu’au redémarrage ou au changement d’URL. Le graphe est fictif. Le [QR de reprise](pilote.md) et le code court associé sont valables une heure en simulation.
 
 ## Recette automatisée
 

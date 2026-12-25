@@ -43,6 +43,16 @@ const aisles = {
   gate_a01: [[69, 137]],
   gate_a03: [[202, 137]],
   gate_b04: [[682, 137]],
+  hallB_help: [[380, 137]],
+  hallB_cafe: [[197, 137]],
+  hallB_prayer: [
+    [197, 137],
+    [197, 446],
+  ],
+  hallB_wc: [
+    [592, 137],
+    [592, 300],
+  ],
   b01_wc: [
     [592, 466],
     [592, 300],
@@ -138,7 +148,8 @@ export function renderMap(container, payload, name, kiosk, degrees = 0, onInspec
   container.replaceChildren(viewport);
   const { node_ids: nodes, edge_ids: edges } = payload;
   const origin = nodes[0],
-    end = nodes.at(-1);
+    end = nodes.at(-1),
+    gallery = origin === "node.hallB";
   rect(0, 0, 760, 536, "#e0eceb", 20);
   // Passerelles côté piste, parois et îlots de sièges dans les deux galeries.
   for (const x of [69, 202, 682]) {
@@ -253,16 +264,21 @@ export function renderMap(container, payload, name, kiosk, degrees = 0, onInspec
       gate ? 23 : 20,
     );
   }
-  marker("node.checkin", 380, 227, name("node.checkin"), sideways ? 54 : 180, "#e0f3eb", green);
-  marker("zone", 380, sideways ? 96 : 112, name("mapZone"), 110, green, "white", 21);
+  if (gallery) {
+    marker("gallery", 380, 235, name("node.hallB"), 130, green, "white", 21);
+  } else {
+    marker("node.checkin", 380, 227, name("node.checkin"), sideways ? 54 : 180, "#e0f3eb", green);
+    marker("zone", 380, sideways ? 96 : 112, name("mapZone"), 110, green, "white", 21);
+    marker("node.b01", 380, 466, name("node.b01"), sideways ? 100 : 156, "#e0f3eb", green);
+  }
   marker("poi.help", 380, 170, name("poi.help"), sideways ? 52 : 108);
-  marker("node.b01", 380, 466, name("node.b01"), sideways ? 100 : 156, "#e0f3eb", green);
   for (const [id, x, y, key, label, color] of [
     ["pharmacy", 113, 300, "pharmacy", "mapPharmacy", green],
     ["poi.cafe", 113, 392, "cafe", "poi.cafe", "#824706"],
     ["poi.wc", 658, 300, "wc", "poi.wc", "#194863"],
     ["poi.train", 658, 393, "train", "poi.train", "#194863"],
   ]) {
+    if (gallery && id === "poi.train") continue;
     const group = upright(x, y);
     icon(group, key, color, -14);
     text(group, name(label), 19, color, sideways ? 78 : x === 113 ? 112 : 95, 13);

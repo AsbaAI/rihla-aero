@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#fcf9f3" />
+    <title>NourIA · Démonstration des trois bornes</title>
+    <link rel="icon" href="/emblem.svg" />
+    <link rel="stylesheet" href="/portrait.css" />
+    <link rel="stylesheet" href="/demo/presentation.css" />
+    <script type="module" src="/demo/presentation.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand"><img src="/emblem.svg" alt="" />Nour<span>IA</span></div>
+      <strong class="simulation">Simulation</strong>
+      <button id="services"><i data-icon="map"></i>Services</button>
+      <a href="/" aria-label="Quitter la démonstration"><i data-icon="close"></i><span>Quitter</span></a>
+    </header>
+    <main>
+      <nav aria-label="Aller à une borne de démonstration">
+        <button data-kiosk="0"><b>B01</b><span>Accueil</span></button>
+        <button data-kiosk="1"><b>B02</b><span>Formalités</span></button>
+        <button data-kiosk="2"><b>B03</b><span>Galerie B</span></button>
+      </nav>
+      <div id="story">
+        <div id="stage" aria-hidden="true">
+          <div class="portrait">
+            <img class="front" src="/portrait/01.webp" width="480" height="600" alt="" />
+          </div>
+        </div>
+        <section aria-live="polite" aria-atomic="true">
+          <div id="location"></div>
+          <h1 id="headline">Une demande, <em>trois bornes.</em></h1>
+          <p id="line">Suivez Driss dans l’aéroport de Casablanca, de l’accueil à sa porte d’embarquement.</p>
+          <div id="visual"></div>
+          <div id="actions"></div>
+        </section>
+      </div>
+    </main>
+    <footer>
+      <div id="timeline">
+        <button id="restart" aria-label="Recommencer la démo" title="Recommencer">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" /></svg>
+        </button>
+        <button id="previous" aria-label="Étape précédente"><i data-icon="back"></i></button>
+        <button id="play">Démarrer la démo</button>
+        <button id="next" aria-label="Étape suivante"><i data-icon="go"></i></button>
+        <progress max="60" value="0" aria-label="Avancement de la démo"></progress>
+        <output id="elapsed" aria-live="off">0:00 / 1:00</output>
+        <button
+          id="sound"
+          aria-label="Lire les répliques avec la voix locale"
+          aria-pressed="false"
+          hidden
+        ></button>
+      </div>
+      <p>Scénario fictif · Aucun accès à votre caméra ni à votre micro.</p>
+    </footer>
+    <dialog aria-labelledby="serviceTitle">
+      <form method="dialog">
+        <h2 id="serviceTitle">Services</h2>
+        <button aria-label="Fermer"><i data-icon="close"></i></button>
+      </form>
+      <p>Depuis la borne B01 · Itinéraires simulés</p>
+      <div id="options"></div>
+      <p id="instructions" role="status"></p>
+      <div id="serviceMap"></div>
+    </dialog>
+  </body>
+</html>

@@ -6,11 +6,12 @@ import os
 import time
 import weakref
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.sse import EventSourceResponse
 
+from .kiosks import Kiosk, ORIGINS, check_kiosk
 from .runtime import lab
-from .schemas import Kiosk, Source
+from .schemas import Source
 
 router = APIRouter(prefix="/v2")
 logger = logging.getLogger(__name__)
@@ -21,8 +22,8 @@ def start_usb():
     kiosk = os.getenv("RIHLA_USB_KIOSK")
     if not kiosk:
         return
-    if kiosk not in ("B01", "B02"):
-        logger.warning("RIHLA_USB_KIOSK invalide. Utiliser B01 ou B02.")
+    if kiosk not in ORIGINS:
+        logger.warning("RIHLA_USB_KIOSK invalide. Utiliser B01, B02 ou B03.")
         return
     try:
         lab.start(Source(source="usb", role="kiosk", kiosk=kiosk))
@@ -91,7 +92,7 @@ def presence_event(monitor: Presence, kiosk: Kiosk):
         return event
 
 
-@router.get("/presence", response_class=EventSourceResponse)
+@router.get("/presence", response_class=EventSourceResponse, dependencies=[Depends(check_kiosk)])
 async def presence(request: Request, kiosk: Kiosk = "B01"):
     """Diffuser uniquement l'état stabilisé de la borne, sans créer de session."""
     previous = None

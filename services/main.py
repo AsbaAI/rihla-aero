@@ -3,10 +3,11 @@
 from contextlib import asynccontextmanager, suppress
 import asyncio
 import os
+import posixpath
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -14,6 +15,7 @@ from services import web_demo
 from services.agents import dialogue, live
 from services.core.app import ROOT, app
 from services.terminal.api import router
+from services.terminal.kiosks import ORIGINS
 from services.terminal import presence
 from services.terminal.runtime import lab
 
@@ -69,6 +71,23 @@ app.state.web_demo = (
     app.state.interactive or os.getenv("RIHLA_WEB_DEMO") == "1"
     or bool(os.getenv("RENDER_EXTERNAL_HOSTNAME")) or os.getenv("RENDER") == "true"
 )
+
+
+# Le profil visuel n'accorde jamais d'autorisations supplémentaires.
+# La carte est toujours expérimentale. Aucun profil « production » implicite.
+def terminal_profile():
+    fixed = os.getenv("NOURIA_KIOSK_ID")
+    if fixed is not None and fixed not in ORIGINS:
+        raise RuntimeError("NOURIA_KIOSK_ID doit être B01, B02 ou B03")
+    default = "presentation" if app.state.protected or (app.state.web_demo and not app.state.interactive) else "lab"
+    mode = os.getenv("NOURIA_MODE", "passenger" if fixed else default)
+    if mode not in {"passenger", "presentation", "lab"}:
+        raise RuntimeError("NOURIA_MODE doit être passenger, presentation ou lab")
+    return mode
+
+
+app.state.profile = terminal_profile()
+app.state.passenger_mode = app.state.profile != "lab"
 hosts = ["127.0.0.1", "localhost", "testserver"]
 if app.state.web_demo:
     hosts = web_demo.configure(lab, app.state.interactive, protected=_render_auth is not None)
@@ -86,10 +105,27 @@ async def guard(request: Request, call_next):
         rejection = web_demo.authorize(request, _render_auth)
         if rejection is not None:
             return rejection
+    path = posixpath.normpath("/" + request.scope["path"].lstrip("/"))
+    section = path.split("/")[1]
+    if app.state.profile == "passenger" and section in {
+        "demo", "tickets", "budget", "clips", "docs", "redoc", "openapi.json",
+    }:
+        return JSONResponse({"detail": "NOT_FOUND"}, status_code=404)
     if app.state.web_demo and not web_demo.allowed(
-        request.method, request.scope["path"], app.state.interactive
+        request.method, request.scope["path"], app.state.interactive, app.state.protected
     ):
         return JSONResponse({"detail": "NOT_FOUND"}, status_code=404)
+    if path in {"/", "/index.html"} and request.method in {"GET", "HEAD"}:
+        kiosks = request.query_params.getlist("kiosk")
+        fixed = os.getenv("NOURIA_KIOSK_ID")
+        if not kiosks and fixed:
+            return RedirectResponse("/?kiosk=" + fixed, headers={"Cache-Control": "no-store"})
+        if kiosks and (len(kiosks) != 1 or kiosks[0] not in ORIGINS
+                       or (fixed and fixed != kiosks[0])):
+            return PlainTextResponse(
+                "Borne inconnue. Guidage indisponible. Adressez-vous au personnel.",
+                status_code=400, headers={"Cache-Control": "no-store"},
+            )
     if request.url.path.startswith("/v2/") and request.method != "GET":
         if (
             request.headers.get("x-rihla") != "1"
@@ -99,6 +135,8 @@ async def guard(request: Request, call_next):
         if request.url.path != "/v2/vision/frame":
             length = request.headers.get("content-length", "")
             limit = 32768 if request.url.path in {"/v2/admin/config", "/v2/realtime"} else 8192
+            if request.url.path == "/v2/resume-qr":
+                limit = 524288
             if request.url.path == "/v2/transcribe":
                 limit = 320000  # 10 secondes à 16 kHz, PCM mono 16 bits.
             if request.url.path == "/v2/vision/proximity":
@@ -115,9 +153,9 @@ async def guard(request: Request, call_next):
             "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
         }
     )
+    if section == "demo" or (app.state.web_demo and not app.state.interactive):
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if app.state.web_demo:
-        if not app.state.interactive:
-            response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
     if request.url.path not in ("/docs", "/redoc", "/docs/oauth2-redirect"):
         response.headers["Content-Security-Policy"] = (

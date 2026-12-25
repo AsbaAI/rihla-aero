@@ -334,6 +334,11 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await call("flight_route", flight_code="XX999"))["decision"], "SELECT")
                 poi = await call("service_route", poi="poi.wc", kiosk="B02")
                 self.assertEqual(poi["payload"]["node_ids"][0], "node.checkin")
+                places = await call("service_directory", kiosk="B03")
+                self.assertEqual({p["id"] for p in places["places"]},
+                                 {"poi.help", "poi.wc", "poi.prayer", "poi.cafe"})
+                dakar = await call("flight_route", flight_code="RX103", kiosk="B03")
+                self.assertEqual(dakar["payload"]["node_ids"], ["node.hallB", "gate.B04"])
                 self.assertTrue((await client.call_tool("service_route", {"poi": "private"})).isError)
 
 

@@ -68,7 +68,7 @@ def exercise(page):
     expect(page.locator("#modal")).to_be_visible()
     page.locator("#content input").fill(code)
     page.locator("#content .major").click()
-    expect(page.locator("#move")).to_be_hidden()
+    expect(page.locator("#move")).to_be_visible()  # B02 peut générer un nouveau code pour B03.
     expect(page.locator("#stats dd").first).to_have_text("22 min")
     page.locator("#end").click()
     expect(page.locator("#guide")).to_be_hidden()
@@ -150,7 +150,8 @@ def exercise_return(browser):
                 expect(b.locator("#guide")).to_be_hidden()
                 break
             expect(b.locator("#stats dd").first).to_have_text("22 min")
-            expect(b.locator("html")).to_have_class("large")
+            for setting in ["large", "contrast", "seated"]:
+                assert b.locator("html").evaluate("(el, name) => el.classList.contains(name)", setting)
             b.locator("#end" if attempt == 0 else "#forget").click()
             expect(b.locator("#guide")).to_be_hidden()
             expect(b.locator("#forget")).to_be_hidden()

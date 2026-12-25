@@ -46,6 +46,9 @@ def exercise(page, host):
         for (const lang of ['fr','en','ar','es','ma']) {
           div.dir = ['ar','ma'].includes(lang) ? 'rtl' : 'ltr';
           renderMap(div,plan,id=>id.startsWith('gate.')?id.slice(5):label(id,lang),kiosk,degrees);
+          if(kiosk==='B03' && (div.querySelector('[data-place="node.checkin"]') ||
+              div.querySelector('[data-place="node.hallB"] text').textContent!=='B03'))
+            throw Error('Invalid gallery origin');
           const line = div.querySelector('.routeStroke');
           const [a,b] = Array.from(line.points,p=>p.matrixTransform(line.getScreenCTM()));
           const dx=b.x-a.x,dy=b.y-a.y;
@@ -67,7 +70,7 @@ def exercise(page, host):
       div.remove();
       return count;
     }""", routes())
-    print(count, 'plans vérifiés sur B01 et B02')
+    print(count, 'plans vérifiés sur B01, B02 et B03')
 
 
 if __name__ == "__main__":

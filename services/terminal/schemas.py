@@ -4,9 +4,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from .kiosks import Kiosk
 from .navigation import COFFEE_MIN, EDGES, POIS, PRIORITY_MIN, SHOPPING_MIN
 
-Kiosk = Literal["B01", "B02"]
 Lang = Literal["fr", "en", "ar", "es", "ma"]
 Role = Literal["kiosk", "corridor"]
 Code = Annotated[str, Field(pattern=r"^[A-Z0-9]{2,8}$")]
@@ -73,8 +73,12 @@ class Assist(Session):
 
 class Transfer(Session):
     lang: Lang | None = None
+    journey: bool = False
     remember: bool = False
     large: bool = False
+    slow: bool = False
+    contrast: bool = False
+    seated: bool = False
     audio: bool = False
     outfit: bool = False
 
@@ -85,13 +89,17 @@ class Transfer(Session):
         return self
 
 
+QR_PATTERN = r"NOURIA1:[A-Za-z0-9_-]{32}"
+PassCode = Annotated[str, Field(pattern=rf"^([0-9]{{6}}|[0-9]{{12}}|{QR_PATTERN})$", repr=False)]
+
+
 class Resume(Strict):
     kiosk: Kiosk
-    code: str = Field(pattern=r"^([0-9]{6}|[0-9]{12})$")
+    code: PassCode
 
 
 class Forget(Strict):
-    code: str = Field(pattern=r"^[0-9]{12}$")
+    code: PassCode
 
 
 class Match(Strict):
@@ -131,11 +139,13 @@ class Orientation(Strict):
 
     B01: QuarterTurn = 0
     B02: QuarterTurn = 0
+    B03: QuarterTurn = 0
 
 
 class ZoneLabels(Strict):
     B01: Label = "Hall d’accueil"
     B02: Label = "Formalités"
+    B03: Label = "Galerie B"
     CENTRAL: Label = "Passage central"
 
 

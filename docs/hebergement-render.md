@@ -8,7 +8,7 @@ Le dépôt GitHub peut rester privé. **Pour un essai personnel avec micro et ca
 2. Dans **New → Blueprint**, sélectionner le dépôt et la branche `feat/rihla-v2`. Dans **Blueprint Path**, saisir [`render-private.yaml`](../render-private.yaml) à la racine. Si le service existe déjà, ouvrir son Blueprint et synchroniser la dernière révision au lieu de le recréer.
 3. Vérifier le récapitulatif. Il doit indiquer **rihla-prive**, une seule instance Web **Free** à Francfort, sans base, disque ou groupe de variables partagé. Si le prix est nul, choisir **Deploy Blueprint**. Render télécharge les modèles pendant la compilation et vérifie leurs empreintes.
 4. Quand le statut est **Live**, ouvrir **rihla-prive → Environment**. Copier le mot de passe généré dans `RIHLA_ACCESS_PASSWORD`. Ne le placer ni dans un lien ni dans Git. Toute personne disposant du mot de passe peut utiliser la borne. Pour révoquer les accès, remplacer la valeur par une nouvelle chaîne aléatoire de 32 caractères ou plus et redéployer.
-5. Dans Safari ou Chrome, ouvrir l’adresse HTTPS affichée par Render. Saisir **rihla** comme identifiant et le mot de passe de l’étape 4. À l’ouverture, autoriser le micro et la caméra. Si nécessaire, toucher **Touchez pour démarrer la voix**. Pour tester le déclenchement par distance, choisir **Mains libres** et suivre les indications. Pour la voix seule, choisir **Parler à NourIA**. Demander « Où est le café ? ». Ouvrir **Caméra → Flux → Accepter et activer**, vérifier la mention **OpenCV · YOLO** puis couper la caméra. Pour le scanner, afficher le QR fictif RX102 sur le deuxième appareil. [Parcours détaillé](demo-interactive.md).
+5. Dans Safari ou Chrome, ouvrir l’adresse HTTPS affichée par Render. Saisir **rihla** comme identifiant et le mot de passe de l’étape 4. À l’ouverture, autoriser le micro et la caméra. Si nécessaire, toucher **Touchez pour démarrer la voix**. Pour tester le déclenchement par distance, choisir **Autres options → Mains libres** et suivre les indications. Pour la voix seule, choisir **Parler à NourIA**. Demander « Où est le café ? ». Ouvrir **Autres options → Caméra → Flux → Accepter et activer**, vérifier le compteur puis couper la caméra. Pour le scanner, afficher le QR fictif RX102 sur le deuxième appareil. [Parcours détaillé](demo-interactive.md).
 
 ### Vérification et confidentialité
 
@@ -45,9 +45,11 @@ Le [Blueprint public](../render.yaml) relie la même branche GitHub à un servic
 2. Dans **New → Blueprint**, sélectionner le dépôt, la branche `feat/rihla-v2` et le fichier `render.yaml` à la racine. Créer un service neuf sans groupe de variables partagé.
 3. Vérifier que le récapitulatif indique un seul service **Web Service · Free** à Francfort, sans disque ni base payante. Valider avec **Deploy Blueprint** si le tarif affiché est nul.
 4. Une fois le statut **Live** obtenu, consulter `/health` sous l’adresse fournie en `.onrender.com`. Vérifier `status = ok`, `mode = simulation`, puis `web_demo = true` sur `/v2/status`.
-5. À la racine, choisir **Simuler une arrivée**. Essayer **RX102 · Paris** pour le risque de retard. Terminer puis choisir **RX101 · Séoul** pour la pause et le QR fictif. Demander ensuite « Où est la salle de prière ? » pour contrôler le guidage.
+5. À la racine, choisir **Démarrer la démo**. Pour un essai manuel, quitter la démo et ouvrir **Autres options → Départs**. Essayer **RX102 · Paris** pour le risque de retard. Terminer puis choisir **RX101 · Séoul** pour la pause et le QR fictif. Demander ensuite « Où est la salle de prière ? » pour contrôler le guidage.
 
 Les prochains envois sur cette branche déclenchent le déploiement après la réussite des contrôles GitHub. Vérifier l’onglet **Events**. Si le dépôt ou la branche change, adapter également le champ `branch` dans le Blueprint.
+
+Les deux fichiers Render utilisent le [mode présentation](pilote.md). Seul le service privé authentifié permet de tester le transfert avec un vrai QR de reprise.
 
 ### Ce que le profil public expose
 

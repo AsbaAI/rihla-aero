@@ -1,7 +1,8 @@
 "use strict";
 // Les mesures restent agrégées par minute. Un trou de capture n'est jamais
 // converti en une minute au cours de laquelle personne n'est passé.
-const flowZones = ["B01", "B02", "CENTRAL"];
+const kiosks = ["B01", "B02", "B03"];
+const flowZones = [...kiosks, "CENTRAL"];
 const moroccoTime = new Intl.DateTimeFormat("fr-FR", {
   hour: "2-digit",
   minute: "2-digit",

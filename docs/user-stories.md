@@ -64,12 +64,12 @@ Les contrôles sont regroupés dans les fichiers [agents](../tests/test_agents.p
 
 Les seuils de précision et de latence restent à convenir avec le site. Le suivi individuel par image et la traduction de la langue des signes ne font pas partie de cette recette.
 
-## 5. Accueil et reprise entre deux postes en 0.4
+## 5. Accueil et reprise entre les bornes
 
 | ID | Priorité | Besoin | Résultat observable | Contrôle |
 | --- | --- | --- | --- | --- |
 | US35 | P0 | Je veux pouvoir m’arrêter devant l’écran et être salué. | Un visage frontal reste stable 4 s. Aucune validation à 3,999 s. | `test_four_seconds_of_continuous_attention` |
 | US36 | P0 | Je veux passer sans déclencher le dialogue. | La perte de frontalité ou plusieurs visages annulent le délai. | `test_loss_of_attention_resets_timer` |
-| US37 | P0 | Je veux conserver mes choix jusqu’à douze heures. | Le code long restaure mes options, recalcule le trajet et peut être supprimé. | `exercise_return` |
+| US37 | P0 | Je veux conserver mes choix sur les trois bornes pendant une heure au plus. | Le code long restaure mes options, recalcule le trajet et peut être supprimé. | `exercise_return` |
 | US38 | P0 | Je veux éviter qu’un inconnu voie mon vol. | Une seule tenue compatible peut suggérer la reprise. Le code reste obligatoire. Deux fiches compatibles écartent la suggestion. | `test_single_hint_requires_code_and_duplicates_suppress` |
 | US39 | P1 | Je veux poursuivre après avoir dit merci. | La reprise vers un service reste possible après un remerciement. | `test_service_survives_thanks` |

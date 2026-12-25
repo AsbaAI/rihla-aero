@@ -4,7 +4,9 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 
-ZONES = ("B01", "B02", "CENTRAL")
+from .kiosks import ORIGINS
+
+ZONES = (*ORIGINS, "CENTRAL")
 
 
 def _zone(role, kiosk):

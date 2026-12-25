@@ -201,10 +201,6 @@ const words = {
     "Acepto que se analicen dos colores de mi ropa superior para sugerir retomar mi ruta. Seguiré necesitando el código.",
     "موافق على تحليل جوج ألوان من الفوق ديال حوايجي باش تقترحو عليّ نكمّل الطريق. الكود ديالي كيبقى ضروري.",
   ],
-  attach: [
-    "Asociar los dos colores a mi ruta durante 12 h",
-    "نخلي جوج الألوان مع الطريق ديالي لـ 12 ساعة",
-  ],
   faceWait: ["Cámara activa · Mira al frente", "الكاميرا خدامة · شوف فيها"],
   faceMany: ["Varias caras · Una persona cada vez", "كاين كثر من وجه · واحد بواحد عافاكم"],
   faceHold: ["Sigue mirando al frente", "بقى مقابل الكاميرا"],
@@ -217,20 +213,8 @@ const words = {
     "Escribe los 6 o 12 dígitos del quiosco anterior.",
     "كتب الكود ديال 6 ولا 12 رقم اللي خديتي من المحطة اللي قبل.",
   ],
-  remember: [
-    "Guardar mi ruta, idioma, sonido y ajustes de accesibilidad durante 12 horas como máximo.",
-    "نحتافظ بالطريق واللغة والصوت وتسهيلات الاستعمال حتى لـ 12 ساعة كثر حاجة.",
-  ],
-  longCode: [
-    "Código privado reutilizable en B02 durante 12 horas como máximo.",
-    "كود خاص تقدر تعاود تستعملو فـ B02 حتى لـ 12 ساعة.",
-  ],
   forget: ["Borrar mi ruta guardada", "نمسح الطريق المسجّلة"],
   forgotten: ["Se han borrado la ruta y las preferencias.", "تمسحات الطريق والاختيارات."],
-  code: [
-    "Código privado de un solo uso, válido 3 minutos en B02.",
-    "كود خاص تستعملو مرّة وحدة خلال 3 دقايق فـ B02.",
-  ],
   invalid: [
     "Código incorrecto o caducado. Si hace falta, inicia una nueva ruta.",
     "الكود غالط ولا سالا الوقت ديالو. عاود بدا الطريق إلا احتاجيتي.",

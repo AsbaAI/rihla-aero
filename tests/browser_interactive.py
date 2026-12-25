@@ -111,7 +111,7 @@ def exercise(page, host):
     expect(ui("#voiceStatus")).to_be_hidden()
 
 
-def exercise_noisy(page, host):
+def exercise_noisy(page, host, *, constant=False):
     """Un son persistant ne doit pas obliger à attendre dix secondes."""
     setup(page)
     page.add_init_script("window.synthetic = true")
@@ -128,24 +128,43 @@ def exercise_noisy(page, host):
         ui("#mic").click()
         ui("#content .major").click()
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
-        page.evaluate("""async () => {
+        # Laisser la mesure d'ambiance s'établir avant la première syllabe.
+        page.wait_for_timeout(350)
+        page.evaluate("""async constant => {
             await audioInput.resume();
             window.tone = audioInput.createOscillator();
             tone.frequency.value = 450;
             const volume = audioInput.createGain();
+            // Maintenir un signal modulé jusqu'au deuxième fragment. Un sinus
+            // pur peut être reconnu comme ventilation stable selon le matériel.
             volume.gain.value = .07;
+            const pulse = audioInput.createOscillator(), depth = audioInput.createGain();
+            pulse.frequency.value = 5;
+            depth.gain.value = constant ? 0 : .04;
+            pulse.connect(depth).connect(volume.gain);
+            pulse.start();
             tone.connect(volume).connect(dest);
             window.startedTone = performance.now();
             tone.start();
-        }""")
+        }""", constant)
         expect(ui("#intentTitle")).to_contain_text("prière", timeout=7000)
         elapsed = page.evaluate("tone.stop(); Math.round(performance.now() - startedTone)")
         print("Fond continu, durée avant reformulation (ms)", elapsed, samples, flush=True)
-        assert elapsed < 6800 and [part for part, _ in samples] == [True, True, False]
-        assert samples[1][1] < samples[2][1] < 5
+        if constant:
+            # Sur une tonalité plate, la détection de fond peut conclure avant
+            # le second aperçu. Le dernier résultat doit toujours avoir priorité.
+            assert elapsed < 6800 and samples and not samples[-1][0]
+            assert all(part for part, _ in samples[:-1])
+        else:
+            assert elapsed < 6800 and [part for part, _ in samples] == [True, True, False]
+            assert samples[1][1] < samples[2][1] < 5
         assert not page.evaluate("lines.some(t => t.includes('toilettes'))")
         expect(ui("#guide")).to_be_hidden()
         ui("#mic").click()
+
+
+def exercise_constant_tone(page, host):
+    exercise_noisy(page, host, constant=True)
 
 
 def exercise_interrupt(page, host):
@@ -950,7 +969,7 @@ if __name__ == "__main__":
                 errors = []
                 for test in (exercise, exercise_auto, exercise_kits, exercise_courtesy, exercise_device, exercise_interrupt,
                              exercise_direct, exercise_refusal, exercise_realtime, exercise_early, exercise_languages,
-                             exercise_key_refused, exercise_recovery, exercise_near_realtime, exercise_noisy):
+                             exercise_key_refused, exercise_recovery, exercise_near_realtime, exercise_noisy, exercise_constant_tone):
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
                     page.on("pageerror", lambda error: errors.append(str(error)))
 

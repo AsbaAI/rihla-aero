@@ -335,7 +335,9 @@ export function microphone(session, lang, progress, result, fail, device) {
           const words = out.text?.trim().toLowerCase().replace(/[.?!؟،,]+$/u, "");
           const repeated = !!words && words === previous;
           previous = words;
-          if (words) onInterim(out.text, { current: fresh, repeated });
+          // Un extrait PCM ne contient pas la fin d'une éventuelle correction.
+          // Il peut accélérer la clôture, jamais valider la destination à lui seul.
+          if (words) onInterim(out.text, { current: fresh, repeated, secondary: true });
         } catch {
           // Une saturation de la borne ne doit pas interrompre la question.
         } finally {

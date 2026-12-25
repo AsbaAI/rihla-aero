@@ -19,6 +19,8 @@ services:
         generateValue: true
       - key: RIHLA_INTERACTIVE
         value: "1"
+      - key: NOURIA_MODE
+        value: "presentation"
       - key: RIHLA_SETTINGS_PATH
         value: ":memory:"
       - key: OPENBLAS_NUM_THREADS

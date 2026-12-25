@@ -5,7 +5,8 @@ from datetime import datetime, timedelta
 
 from services.core.app import DEMO, RouteRequest, instant, plan, shortest
 
-ORIGINS = {"B01": "node.b01", "B02": "node.checkin"}
+from .kiosks import ORIGINS
+
 ZONE_ONE = dict(id="node.checkin", fr="Zone 1 · Formalités", en="Zone 1 · Check-in", ar="المنطقة 1 · التسجيل", es="Zona 1 · Facturación", ma="المنطقة 1 · التسجيل")
 POIS = [
     dict(id="poi.help", fr="Information", en="Information", ar="الاستقبال", es="Información", ma="الاستعلامات"),
@@ -23,18 +24,42 @@ SERVICES = {"poi.help": (2, "straight"), "poi.wc": (3, "right"),
 EXTRA = [
     dict(id=origin.removeprefix("node.") + "_" + dest[4:], origin=origin, destination=dest,
          minutes=m, turn=turn, step_free=True)
-    for origin in ORIGINS.values()
+    for origin in ("node.b01", "node.checkin")
     for dest, (m, turn) in SERVICES.items()
 ]
 EXTRA.append(dict(id="checkin_cafe", origin="node.checkin", destination="poi.cafe",
                   minutes=4, turn="left", step_free=True))
-EDGES = {e["id"] for e in DEMO["edges"] + EXTRA}
+# Services locaux de la galerie d'embarquement. Les mêmes identifiants de
+# service désignent les points proches de la borne, de part et d'autre des
+# formalités. Aucun passage inverse (p. ex. café → formalités) depuis B03.
+GALLERY = [
+    dict(id="hallB_" + dest.split(".")[1], origin="node.hallB", destination=dest,
+         minutes=minutes, turn=turn, step_free=True)
+    for dest, minutes, turn in (
+        ("node.hallA", 8, "left"),
+        ("poi.help", 2, "left"),
+        ("poi.wc", 2, "right"),
+        ("poi.prayer", 4, "left"),
+        ("poi.cafe", 3, "left"),
+    )
+]
+BASE_EDGES = {e["id"] for e in DEMO["edges"] + EXTRA}
+GALLERY_EDGES = {e["id"] for e in GALLERY}
+EDGES = BASE_EDGES | GALLERY_EDGES
 PRIORITY_MIN = 15
 COFFEE_MIN = 30
 SHOPPING_MIN = 45
 DISCOVERY_MIN = 120
 ATLAS = dict(shop="Atlas", discount_percent=10, family=True, simulation=True,
              stop="node.checkin", visit_min=10)
+
+
+def pois_for(kiosk):
+    if kiosk == "B01":
+        return [ZONE_ONE, *POIS]
+    if kiosk == "B03":
+        return [p for p in POIS if p["id"] != "poi.train"]
+    return POIS
 
 
 def priority(margin, priority_minutes):
@@ -105,10 +130,19 @@ def navigate(data, kiosk, flight_code, poi, busy, coffee, accessible, closed, *,
     d["graph_version"] = "terminal-demo-v2"
     d["origin"] = ORIGINS[kiosk]
     for edge in d["edges"]:
-        edge["turn"] = TURNS[edge["id"]]
+        # Depuis B03, on rejoint la galerie A dans son axe, tandis que
+        # les voyageurs des formalités y arrivent perpendiculairement.
+        if kiosk == "B03" and edge["origin"] == "node.hallA":
+            edge["turn"] = "straight"
+        else:
+            edge["turn"] = TURNS[edge["id"]]
         edge["step_free"] = edge["id"] not in {"central_in", "central_out"}
-    d["edges"] += EXTRA
+    d["edges"] += EXTRA + GALLERY
     unavailable = set(closed) | set(d.get("closed_edges", []))
+    if kiosk == "B03":
+        unavailable.update(BASE_EDGES - {"gate_a01", "gate_a03", "gate_b04"})
+    else:
+        unavailable.update(GALLERY_EDGES)
     if accessible:
         unavailable.update(e["id"] for e in d["edges"] if not e["step_free"])
     d["closed_edges"] = sorted(unavailable)

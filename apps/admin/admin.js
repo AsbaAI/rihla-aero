@@ -29,6 +29,27 @@ const captions = {
   medical: "Aide médicale",
   lost_child: "Enfant perdu",
 };
+// Les mêmes libellés servent à la fermeture des passages et à la lecture des films.
+const passages = {
+  central_in: "B01 → Escalier central",
+  central_out: "Escalier central → B02",
+  east_in: "B01 → Ascenseur",
+  east_out: "Ascenseur → B02",
+  cafe_in: "B01 → Café",
+  cafe_out: "Café → B02",
+  hall_a: "B02 → Galerie A",
+  hall_b: "B02 → Galerie B (B03)",
+  hallB_hallA: "B03 → Galerie A",
+  gate_a01: "Galerie A → Porte A01",
+  gate_a03: "Galerie A → Porte A03",
+  gate_b04: "B03 → Porte B04",
+};
+const amenities = { help: "Information", wc: "Toilettes", prayer: "Salle de prière", train: "Gare", cafe: "Café" };
+function passage(id) {
+  const [origin, service] = id.split("_");
+  const kiosk = { b01: "B01", checkin: "B02", hallB: "B03" }[origin];
+  return passages[id] || (kiosk && amenities[service] ? kiosk + " → " + amenities[service] : id);
+}
 const messages = {
   CONFIG_CHANGED:
     "Ce profil a été modifié ailleurs. Rechargez-le avant d’appliquer vos changements.",
@@ -113,7 +134,7 @@ function sources() {
       source.add(new Option(captions[key], key));
     const kiosk = make("select");
     kiosk.setAttribute("aria-label", "Borne");
-    for (const name of ["B01", "B02"]) kiosk.add(new Option(name, name));
+    for (const name of kiosks) kiosk.add(new Option(name, name));
     source.id = role + "Input";
     if (camera) kiosk.id = "assignedKiosk";
     const item = data.sources[role];
@@ -166,7 +187,7 @@ function render() {
   for (const [k, v] of [
     ["Sessions ouvertes", d.active_sessions],
     ["Accueils après 4 s", c.greetings || 0],
-    ["Trajets en mémoire · 12 h", d.saved_journeys],
+    ["Trajets réutilisables", d.saved_journeys],
     ["Trajets calculés", c.routes || 0],
     ["Billets proposés", c.ticket_candidates || 0],
     ["Demandes en attente", d.requests.length],
@@ -211,7 +232,10 @@ function render() {
   rows("agents", [
     ["Questions", c.questions || 0],
     ["Réponses de recadrage", c.agent_guardrails || 0],
-    ["Reprises B02", c.resumes || 0],
+    ["Reprises interbornes", c.resumes || 0],
+    ["Tenue · suggestions / essais consentis à B02 et B03", c.outfit_trials
+      ? (c.outfit_hints || 0) + " / " + c.outfit_trials + " (" +
+        Math.round(100 * (c.outfit_hints || 0) / c.outfit_trials) + " %)" : "—"],
     ["Trajets refusés", c.refusals || 0],
     ["Calculs avec vidéo disponible", c.routes_with_film || 0],
     ["Détours", c.advice_DETOUR || 0],
@@ -291,7 +315,8 @@ function load() {
     box.type = "checkbox";
     box.value = edge;
     box.checked = c.closed.includes(edge);
-    label.append(box, " " + edge);
+    label.title = edge;
+    label.append(box, " " + passage(edge));
     $("closed").append(label);
   }
 }
@@ -340,7 +365,7 @@ async function previewFilms() {
         (row.video
           ? " · " + row.video.duration_s + " s · " + row.video.source
           : " · repli sur le plan");
-      $("filmEdges").textContent = row.edges.join(" → ");
+      $("filmEdges").textContent = row.edges.map(passage).join(" · ");
       if (active && row.video) {
         const player = make("video");
         player.controls = player.playsInline = player.muted = true;
@@ -433,8 +458,7 @@ $("settings").oninput = (e) => {
       "vision",
       "agent_commercial",
       "comfort",
-      "orientationB01",
-      "orientationB02",
+      ...kiosks.map((k) => "orientation" + k),
       "arrow_size",
       "zellige",
     ].includes(e.target.id)

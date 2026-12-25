@@ -4,6 +4,8 @@ import { openGestures } from "./gestures.js";
 import { languages, label } from "./labels.js";
 import { icon } from "./icons.js";
 import { api } from "./network.js";
+import { closePanels, kiosk, kioskUrl, origins, renderProfile, simplified } from "./passenger.js";
+import { scanJourney } from "./journey.js";
 import { prepareDialogue, closeDialogue, refineReply, forgetDialogue } from "./live.js";
 import { createRouteFinish } from "./route-finish.js";
 import { directMedia } from "./direct.js";
@@ -21,7 +23,6 @@ import { scene, watchPresence } from "./scene.js";
 import { watchFace } from "./welcome.js";
 
 const $ = (id) => document.getElementById(id);
-const kiosk = new URLSearchParams(location.search).get("kiosk") === "B02" ? "B02" : "B01";
 const t = (key) => label(key, lang);
 const locale = (language = lang) =>
   ({ fr: "fr-FR", en: "en-US", ar: "ar-MA", ma: "ar-MA", es: "es-ES" })[language];
@@ -47,8 +48,13 @@ function boardingTime(value) {
   return (day !== date.format(new Date(state.clock)) ? day + " " : "") + time(value);
 }
 const mins = (n) => n + " " + t("min");
+function activeFlights() {
+  if (!simulatedClock || state.source !== "simulation") return state.flights;
+  return state.flights.map(f => f.state === "PLANNED" && Date.parse(f.boarding_at) <= Date.parse(simulatedClock)
+    ? { ...f, state: "UNKNOWN", gate_id: null } : f);
+}
 function byCode(code) {
-  const matches = state?.flights.filter((f) => f.code === code);
+  const matches = state && activeFlights().filter((f) => f.code === code);
   return matches?.length === 1 ? matches[0] : null;
 }
 const usable = (f) => f?.state === "PLANNED" && /^gate\.(A01|A03|B04)$/.test(f.gate_id);
@@ -90,6 +96,8 @@ let audio = false,
 let stopWelcome,
   hasOutfit = false,
   savedCode = "",
+  resumedSession = false,
+  simulatedClock = null,
   expires;
 const robot = scene($("stage"));
 // En défilant, conserver le même avatar à la place de l'emblème.
@@ -553,7 +561,8 @@ function voiceNotice() {
     if (voiceMode === "fallback") {
       const why = { VOICE_KEY: "invalidKey", VOICE_QUOTA: "quota", VOICE_BILLING: "voiceBilling",
         VOICE_RATE: "voiceRate", VOICE_ACCESS: "noAccess", VOICE_BUSY: "voiceBusy", VOICE_CONFIG: "voiceConfig" };
-      notice.textContent = t("speechBackup") + " · Whisper · " + t(why[voiceIssue] || "voiceOffline");
+      notice.textContent = simplified() ? t("voiceLocal") + " · " + t("privateVoice") :
+        t("speechBackup") + " · Whisper · " + t(why[voiceIssue] || "voiceOffline");
       if (direct.borrow()) {
         retryVoice.textContent = t("retryVoice");
         retryVoice.disabled = !canRetryVoice();
@@ -564,17 +573,17 @@ function voiceNotice() {
     if (voiceMode === "live") {
       const name = activeVoice;
       const voice = ["marin", "coral", "shimmer"].includes(name) ? " · " + t(name) : "";
-      notice.textContent = "Realtime ✓" + voice + " · " + t("liveAudio");
+      notice.textContent = simplified() ? t("liveAudio") : "Realtime ✓" + voice + " · " + t("liveAudio");
       return;
     }
     if (voiceMode === "connecting") {
-      notice.textContent = "Realtime… · " + t("liveAudio");
+      notice.textContent = (simplified() ? "" : "Realtime… · ") + t("liveAudio");
       return;
     }
   }
   notice.textContent = handsFree && !liveNear ? t("privateVoice") :
     t(state.cloud_chat ? "cloudChat" : "webNotice") +
-    (state.voice_check === "missing" ? " · " + t("missingKey") : "");
+    (!simplified() && state.voice_check === "missing" ? " · " + t("missingKey") : "");
 }
 function recognizeLanguage(answer, text) {
   if (!conversationLanguage() && languages.includes(answer.detected_language)) {
@@ -961,6 +970,7 @@ function session() {
         sessionUsed = performance.now();
         $("end").hidden = false;
         $("welcomeCam").hidden = !stopWelcome;
+        $("optInCamera").hidden = true;
         return sid;
       })
       .finally(() => {
@@ -994,11 +1004,14 @@ function clearPlan() {
   plan = null;
   $("guide").hidden = true;
   $("move").hidden = true;
+  $("resume").hidden = !state?.handoff || kiosk === "B01";
+  show("continuation");
   $("home").hidden = false;
   for (const id of ["tour", "map", "steps", "stats", "code", "destination", "advice", "firstStep"])
     $(id).replaceChildren();
 }
 function reset(keepCamera = false, keepDirect = false, sameVisitor = false) {
+  closePanels();
   const preferences = { lang, audio, soundSuppressed };
   clearTimeout(journeyTimer);
   clearTimeout(resumeTimer);
@@ -1026,6 +1039,8 @@ function reset(keepCamera = false, keepDirect = false, sameVisitor = false) {
   finishWelcome();
   clearTimeout(expires);
   savedCode = "";
+  resumedSession = false;
+  simulatedClock = null;
   hasOutfit = false;
   $("forget").hidden = true;
   $("resume").classList.remove("suggest");
@@ -1119,17 +1134,17 @@ function translate(next, spoken = false) {
   }
 }
 function renderStatus() {
+  renderProfile(state, lang, t);
   document.documentElement.style.setProperty("--zellige", (state.zellige ?? 5) / 100);
   $("gestures").hidden = !(state.vision && state.gestures);
   $("tryComfort").hidden = !state.comfort;
   $("tryComfort").disabled = !!state.alert;
   if (!state.comfort) $("comfortOffer").hidden = true;
-  // Le premier état fixe la disposition de B02 avant toute saisie de reprise.
-  $("resume").hidden = state.web_demo || kiosk !== "B02";
+  $("resume").hidden = !state.handoff || kiosk === "B01" || !!plan;
   $("stopVideo").setAttribute("aria-label", t("stopVideo"));
   $("stopVideo").title = t("stopVideo");
   $("webNotice").hidden = !state.web_demo;
-  $("simulate").hidden = !state.web_demo || canApproach();
+  $("simulate").hidden = simplified() || !state.web_demo || canApproach();
   drawZone();
   $("tryWelcome").hidden = !!state.web_demo && !canApproach();
   $("clips").hidden = !!state.web_demo;
@@ -1138,10 +1153,11 @@ function renderStatus() {
   $("simulate").className = state.interactive ? "minor" : "major";
   document.querySelector('#tools [data-t="budget"]').hidden = !!state.web_demo;
   $("source").textContent = t(state.source === "simulation" ? "source" : state.source);
-  $("time").textContent = time(state.clock);
+  $("time").textContent = time(state.source === "simulation" && simulatedClock ? simulatedClock : state.clock);
   show("flow", kiosk === "B01" && !accessible && (state.busy || detour) ? t("busy") : "");
   $("scan").disabled = !state.vision || !state.scan;
   $("welcomeCam").disabled = !state.vision;
+  $("optInCamera").hidden = !simplified() || !!state.web_demo || !state.attention || !!sid || !!stopWelcome;
   $("welcomeCam").hidden = state.web_demo || (!!sid && !stopWelcome);
   $("clips").disabled = !state.vision;
   $("sport").disabled = false;
@@ -1152,22 +1168,23 @@ function renderStatus() {
   $("tryWelcome").disabled = !!state.alert;
   $("services").disabled = !state.pois?.length;
   show("ad", !timeout && !sid && !modal.open && !state.present && !state.alert ? state.ad : "");
+  const flights = activeFlights();
   const version = JSON.stringify([
     state.source,
-    state.flights,
+    flights,
     state.source === "fids" && time(state.clock).slice(0, 2),
   ]);
   if (version === lastVersion) return;
   lastVersion = version;
   const list = $("flights");
   list.replaceChildren();
-  if (!state.flights.length || state.source === "unavailable") {
+  if (!flights.length || state.source === "unavailable") {
     list.append(element("p", t("missing"), "warning"));
     return;
   }
   const counts = new Map();
-  for (const f of state.flights) counts.set(f.code, (counts.get(f.code) || 0) + 1);
-  const ordered = [...state.flights].sort(
+  for (const f of flights) counts.set(f.code, (counts.get(f.code) || 0) + 1);
+  const ordered = [...flights].sort(
     (a, b) => Date.parse(a.boarding_at) - Date.parse(b.boarding_at) || a.code.localeCompare(b.code),
   );
   for (const f of ordered) {
@@ -1189,12 +1206,17 @@ function renderStatus() {
     list.append(btn);
   }
 }
-let mediaRequested = false, statusFailures = 0;
+let mediaRequested = false, statusFailures = 0, updateTimer;
 async function update() {
   try {
-    const next = await api("status?kiosk=" + kiosk);
+    updateTimer = null;
+    const watchedSid = resumedSession ? sid : "";
+    const next = await api("status?kiosk=" + kiosk, null, watchedSid);
+    if (watchedSid && sid === watchedSid && next.session_valid === false) reset();
     const prev = state;
+    if (next.kiosk !== kiosk) throw Error("kiosk mismatch");
     state = next;
+    renderProfile(state, lang, t);
     statusFailures = 0;
     if (next.interactive && !next.live_llm && !next.alert) prepareDialogue();
     else if (prev?.interactive && !prev.live_llm && !prev.alert) closeDialogue();
@@ -1286,7 +1308,7 @@ async function update() {
     if (state?.web_demo && document.hidden) {
       document.addEventListener("visibilitychange", update, { once: true });
     } else {
-      setTimeout(update, state?.web_demo && !statusFailures ? 30000 : 3000);
+      updateTimer = setTimeout(update, state?.web_demo && !resumedSession && !statusFailures ? 30000 : 3000);
     }
   }
 }
@@ -1511,8 +1533,10 @@ function renderGuide(preferred, announceCoupon = false, resume) {
     }),
   );
   renderOptions(p);
-  $("move").hidden =
-    state.web_demo || kiosk === "B02" || (!f && (!choice.poi || choice.poi === "node.checkin"));
+  $("resume").hidden = true;
+  $("move").hidden = !state.handoff || kiosk === "B03" || !!savedCode ||
+    (!f && (!choice.poi || choice.poi === "node.checkin"));
+  if (p.continuation) show("continuation", t(p.continuation));
   const shop = selection() === "shop" && p.offer?.stop;
   const stop = shop || (selection() === "coffee" && "poi.cafe");
   const stopLabel = shop ? t("shopStop") : t("poi.cafe");
@@ -1596,7 +1620,7 @@ function refreshGuide() {
   }
   navigate(choice, selection(), true);
 }
-async function navigate(target, activity, automatic = false, detail = "") {
+async function navigate(target, activity, automatic = false, detail = "", resumed = null) {
   const ticket = ++turn;
   navigating = ticket;
   if (!automatic || !conversation || !listening) {
@@ -1617,7 +1641,7 @@ async function navigate(target, activity, automatic = false, detail = "") {
   clearPlan();
   show("error");
   show("reply");
-  if (!automatic) dismiss();
+  if (!automatic) { closePanels(); dismiss(); }
   $("comfortOffer").hidden = true;
   suggestedShop = false;
   $("send").disabled = false;
@@ -1638,7 +1662,7 @@ async function navigate(target, activity, automatic = false, detail = "") {
     });
     if (ticket !== turn) return;
     const p = data.payload;
-    const from = kiosk === "B01" ? "node.b01" : "node.checkin";
+    const from = origins[kiosk];
     const flight = byCode(target.flight_code);
     const expected = target.poi || flight?.gate_id;
     let refreshIn = 55000;
@@ -1669,6 +1693,13 @@ async function navigate(target, activity, automatic = false, detail = "") {
     }
     orientPlan(p, state.orientation || 0);
     plan = p;
+    if (resumed) {
+      // Le réseau de circulation peut changer entre la reprise et le calcul du trajet.
+      const unchanged = resumed.on_path && resumed.remaining_nodes?.length === p.node_ids.length &&
+        resumed.remaining_nodes.every((node, i) => node === p.node_ids[i]);
+      p.continuation = resumed.gate_id && resumed.gate_id !== expected ? "gateChanged" :
+        unchanged && resumed.gate_id === expected && p.timing !== "LATE" ? "onPath" : "newPath";
+    }
     if (target.flight_code) plan.departure = flight;
     choice = target;
     // Ne reprendre le film que si le passage et les consignes sont toujours valides.
@@ -1692,7 +1723,11 @@ async function navigate(target, activity, automatic = false, detail = "") {
     if (!automatic) {
       $("destination").focus({ preventScroll: true });
       window.scrollTo(0, 0);
-      if (!p.coupon) speakGuide(detail);
+      if (resumed) {
+        const lead = p.timing === "LATE" && p.continuation !== "gateChanged" ? "" : t(p.continuation);
+        say([lead, urgent ? recommendation(p) : "", $("destination").textContent, $("firstStep").textContent]
+          .filter(Boolean).join(" · "), null, "", p.steps[0].turn);
+      } else if (!p.coupon) speakGuide(detail);
     } else if (gateChanged) {
       say(
         [
@@ -2332,6 +2367,7 @@ function finishWelcome() {
   $("hold").value = 0;
   $("welcomeCam").hidden = state?.web_demo || !!sid;
 }
+$("optInCamera").onclick = () => $("welcomeCam").click();
 $("welcomeCam").onclick = () => {
   if (stopWelcome) return reset();
   if (sid || !state?.vision) return;
@@ -2343,7 +2379,7 @@ $("welcomeCam").onclick = () => {
   content.append(element("p", t("privacyCam")));
   const speak = state.voice && option("camAudio", "voiceCam", true);
   if (jerseyKey(state)) content.append(element("p", t("compareColours")));
-  const age = state.age_demo && option("camAge", "ageOptIn");
+  const age = !simplified() && state.age_demo && option("camAge", "ageOptIn");
   const colors = option("camOutfit", "outfit");
   action(
     t("startCam"),
@@ -2407,53 +2443,69 @@ async function forget(code) {
 $("forget").onclick = () => forget(savedCode);
 $("move").onclick = () => {
   dialog("move");
-  const serviceOnly = !!choice?.poi;
-  if (!serviceOnly) content.append(element("p", t("code")));
-  const remember = option("remember", "remember");
-  const attach = hasOutfit && option("attach", "attach");
+  const usage = element("p", t("onePass"));
+  content.append(usage);
+  const remember = option("remember", "manyPass");
+  const attach = hasOutfit && option("attach", "colorsHour");
   const syncChoice = () => {
     if (attach) {
       attach.disabled = !remember.checked;
       if (attach.disabled) attach.checked = false;
     }
-    confirm.disabled = serviceOnly && !remember.checked;
+    usage.hidden = remember.checked;
   };
   const confirm = action(
-    t("yes"),
+    t("createPass"),
     async (e) => {
       const epoch = generation;
       const version = dialogVersion;
-      e.currentTarget.disabled = true;
+      e.currentTarget.disabled = remember.disabled = true;
+      if (attach) attach.disabled = true;
       try {
         const result = await request("transfer", {
-          lang,
+          journey: true, lang, slow: slowVoice,
+          contrast: document.documentElement.classList.contains("contrast"),
+          seated: document.documentElement.classList.contains("seated"),
           remember: remember.checked,
           outfit: !!attach?.checked,
           large: document.documentElement.classList.contains("large"),
           audio,
         });
-        if (epoch !== generation) return;
-        const display = version === dialogVersion;
+        if (epoch !== generation || version !== dialogVersion) {
+          // Session consommée côté serveur, mais titre jamais montré au voyageur.
+          api("forget", { code: result.code }).catch(() => {});
+          if (epoch === generation) reset();
+          return;
+        }
         const previous = lang;
         sid = "";
         reset();
-        if (!display) return;
         interact();
         translate(previous);
         dialog("move");
-        const code = element("output", result.code);
+        const qr = new Image();
+        qr.className = "journeyQR";
+        qr.alt = t("qrResume");
+        qr.src = result.image;
+        const code = element("output", "", "journeyCode");
         code.dir = "ltr";
-        const reusable = result.expires_in === 43200;
-        if (reusable) code.className = "longCode";
-        content.append(element("p", t(reusable ? "longCode" : "code")), code);
-        action(t("end"), reset, "major");
-        if (reusable) action(t("forget"), () => forget(result.code), "minor");
-        const link = element("a", t("kiosk") + " B02");
-        link.href = "/?kiosk=B02";
-        content.append(link);
+        for (const group of result.code.match(/.{3}/g)) code.append(element("span", group));
+        const reusable = result.code.length === 12;
+        content.append(element("b", t(reusable ? "passMany" : "passOnce")), qr, code,
+          element("p", t("passHelp")));
+        action(t("hidePass"), () => reset(), "major");
+        action(t("forget"), () => forget(result.code), "minor");
+        if (!state.fixed_kiosk && state.profile !== "passenger") {
+          const next = kiosk === "B01" ? "B02" : "B03";
+          const link = element("a", t("kiosk") + " " + next);
+          link.href = kioskUrl(next);
+          content.append(link);
+        }
+        scanTimeout = setTimeout(() => reset(), 45000);
       } catch (err) {
         if (version === dialogVersion) {
-          confirm.disabled = false;
+          confirm.disabled = remember.disabled = false;
+          syncChoice();
           problem(err, err.status === 429 ? "memoryFull" : "blocked");
         }
       }
@@ -2465,6 +2517,10 @@ $("move").onclick = () => {
 };
 $("resume").onclick = () => {
   dialog("resume");
+  const scan = action(t("qrResume"), startScan, "minor");
+  scan.id = "scanJourney";
+  scan.hidden = !state.vision || !state.scan;
+  if (!scan.hidden) content.append(element("small", t("qrPrivacy")));
   content.append(element("p", t("enter")));
   const form = element("form"),
     field = element("input");
@@ -2479,16 +2535,43 @@ $("resume").onclick = () => {
   };
   field.dir = "ltr";
   field.setAttribute("aria-label", t("enter"));
-  const submit = element("button", t("yes"), "major");
+  const submit = element("button", t("readCode"), "major");
   form.append(field, submit);
   content.append(form);
-  field.focus();
-  form.onsubmit = async (e) => {
-    e.preventDefault();
+  action(t("startOver"), () => { dismiss(); $("question").focus(); }, "plain");
+  if (!scan.hidden) scan.focus();
+  else field.focus();
+  field.onfocus = () => { stopCamera?.(); stopCamera = null; scan.disabled = false; };
+  function startScan() {
+    scan.disabled = true;
+    show("modalNotice");
+    const shared = suspendStandby("user") || direct.releaseVideo("user");
+    stopCamera = scanJourney({
+      holder: content,
+      shared,
+      restore: stream => {
+        if (handsFree && suspended) resumeStandby(stream);
+        else if (stream && !(state?.auto_media && state.vision && !state.alert && direct.previewVideo(stream))) {
+          stream.getTracks().forEach(track => track.stop());
+        }
+      },
+      onFailure: () => {
+        stopCamera = null;
+        scan.disabled = false;
+        notice("cameraError", true);
+        field.focus();
+      },
+      onCode: resumeJourney,
+    });
+  }
+  form.onsubmit = e => { e.preventDefault(); resumeJourney(field.value); };
+  async function resumeJourney(code) {
+    if (submit.disabled) return;
+    stopCamera?.();
+    stopCamera = null;
     const version = dialogVersion;
-    submit.disabled = true;
+    scan.disabled = field.disabled = submit.disabled = true;
     try {
-      const code = field.value;
       field.value = "";
       const start = performance.now();
       const data = await api("resume", { kiosk, code });
@@ -2499,9 +2582,18 @@ $("resume").onclick = () => {
       reset(false, false, true);
       interact();
       sid = data.session_id;
+      resumedSession = true;
+      simulatedClock = data.simulated_clock;
+      if (updateTimer && state?.web_demo) {
+        clearTimeout(updateTimer);
+        updateTimer = setTimeout(update, 3000);
+      }
       sessionUsed = performance.now();
       accessible = data.accessible;
       if (data.remember) {
+        slowVoice = !!data.slow;
+        document.documentElement.classList.toggle("contrast", !!data.contrast);
+        document.documentElement.classList.toggle("seated", !!data.seated);
         const remaining = data.remaining_ms - (performance.now() - start);
         if (remaining <= 0) return reset();
         savedCode = code;
@@ -2511,18 +2603,20 @@ $("resume").onclick = () => {
         document.documentElement.classList.toggle("large", data.large);
       }
       $("end").hidden = false;
-      if (!conversationLanguage()) detectedLanguage = data.lang;
+      selectedLanguage ||= data.lang;
       translate(conversationLanguage());
       navigate(
         data.poi ? { poi: data.poi } : { flight_code: data.flight_code, flight_id: data.flight_id },
+        undefined, false, "", data,
       );
-    } catch {
+    } catch (err) {
       if (version === dialogVersion) {
-        notice("invalid", true);
-        submit.disabled = false;
+        notice(err.status === 429 ? "retryLater" : err.status === 404 || err.status === 422 ? "invalid" : "offline", true);
+        scan.disabled = field.disabled = submit.disabled = false;
+        field.focus();
       }
     }
-  };
+  }
 };
 function scanner(key = "scanning") {
   dialog(key);
@@ -2697,6 +2791,7 @@ async function video(clip, isMatch = false) {
   }
 }
 function passLink() {
+  if (simplified()) return;
   const link = element("a", t("demoPass"));
   link.href = "/tickets/";
   link.target = "_blank";
@@ -2763,10 +2858,10 @@ document.addEventListener("visibilitychange", () => {
 // Le tactile et le clavier gardent la priorité sur un accueil en attente.
 function manual(e) {
   if (e.type === "keydown" && ["Tab","Shift","Control","Alt","Meta"].includes(e.key)) return;
-  if (!e.target.closest?.("#resumeAudio,#stopVideo,#sound,.languages")) direct.cancel();
+  if (!e.target.closest?.("#resumeAudio,#stopVideo,#sound,.languages,#languageMenu")) direct.cancel();
   resumeDirect();
   if (conversation && e.target.closest?.("button,input,a,select,textarea") &&
-      !e.target.closest?.(".languages,#mic,#end,.retryVoice,#checkRequest,#routeFinish,#voiceChoices,#turnCue,#liveCamera,#cameraPanel,#stopVideo,.cameraQuickStop,#full,#sound") &&
+      !e.target.closest?.(".languages,#languageMenu,#schedule,#moreActions,#departures,#mic,#end,.retryVoice,#checkRequest,#routeFinish,#voiceChoices,#turnCue,#liveCamera,#cameraPanel,#stopVideo,.cameraQuickStop,#full,#sound") &&
       !e.defaultPrevented) {
     const keepVoice = e.target.closest("#services,#scan,#filmTab,#tourTab,#planTab,#map .mapTools button,#repeatTurn,#tour button," +
       "#coffee,#shop,#stay,#replay,.flight,#question,#send,#help,#sport") ||

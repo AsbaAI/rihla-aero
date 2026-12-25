@@ -16,7 +16,7 @@ from services.main import app
 from services.agents import answer
 from services.core.app import DEMO
 from services.terminal import guidance
-from services.terminal.navigation import EDGES, ORIGINS, POIS, navigate
+from services.terminal.navigation import BASE_EDGES, POIS, navigate
 from services.terminal.runtime import lab
 from services.terminal.schemas import Settings
 import preparer_yolo
@@ -94,7 +94,7 @@ class Catalog(unittest.TestCase):
     def test_guidance_coverage(self):
         # Au-delà du programme normal, autoriser une longue attente pour explorer tous les détours café.
         flags = (False, True)
-        closures = [c for n in range(3) for c in combinations(sorted(EDGES), n)]
+        closures = [c for n in range(3) for c in combinations(sorted(BASE_EDGES), n)]
         choices = [(f["code"], None, pause) for f in DEMO["flights"] for pause in flags]
         places = (
             [p["id"] for p in POIS]
@@ -110,7 +110,7 @@ class Catalog(unittest.TestCase):
                     f["boarding_at"] = "2030-06-17T20:00:00Z"
             ok = blocked = 0
             for k, b, a, c, (code, poi, pause) in product(
-                ORIGINS, flags, flags, closures, choices
+                ("B01", "B02"), flags, flags, closures, choices
             ):
                 r = navigate(flights, k, code, poi, b, pause, a, c)
                 if r["decision"] != "GUIDE":

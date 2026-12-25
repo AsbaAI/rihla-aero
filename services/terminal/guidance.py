@@ -7,11 +7,11 @@ import re
 from typing import NamedTuple
 
 from services.core.app import ROOT, DEMO
-from .navigation import ORIGINS, EXTRA
+from .navigation import ORIGINS, EXTRA, GALLERY
 
 BUNDLED = ROOT / "fixtures" / "guidage"
 LOCAL = ROOT / "local" / "guidage"
-GRAPH = {e["id"]: e for e in DEMO["edges"] + EXTRA}
+GRAPH = {e["id"]: e for e in DEMO["edges"] + EXTRA + GALLERY}
 VERSION = "terminal-demo-v2"
 
 
@@ -33,7 +33,7 @@ def read_catalog(file: Path):
         key = row["kiosk"], row["destination"], tuple(row["edge_ids"])
         kiosk, dest, edges = key
         if (
-            not re.fullmatch(r"b0[12]-[a-z0-9-]+\.mp4", name)
+            not re.fullmatch(r"b0[123]-[a-z0-9-]+\.mp4", name)
             or not name.startswith(kiosk.lower() + "-")
             or name in names
             or key in index

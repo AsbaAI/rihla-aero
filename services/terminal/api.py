@@ -24,8 +24,9 @@ from services.core.app import DEMO
 from services.vision.kits import KITS
 from . import commerce, realtime, speech
 from .guidance import BY_NAME, inventory, media, select_film
-from .navigation import EDGES, POIS, ZONE_ONE, navigate
-from .runtime import lab
+from .kiosks import check_kiosk
+from .navigation import EDGES, ZONE_ONE, navigate, pois_for
+from .runtime import advance_demo, lab
 from .schemas import (
     ArbitrationTest,
     Ask,
@@ -144,8 +145,19 @@ def _age_demo(settings):
     return MODEL.is_file()
 
 
+def _session_valid(sid, kiosk):
+    try:
+        return lab.get(sid, touch=False).kiosk == kiosk
+    except HTTPException as exc:
+        if exc.status_code == 410:
+            return False
+        raise
+
+
 @router.get("/status")
 def status(request: Request, kiosk: Kiosk = "B01"):
+    check_kiosk(kiosk)
+    sid = request.headers.get("x-session-id")
     source, data = feed() if lab.settings.alert == "off" else ("simulation", DEMO)
     c = lab.settings
     # Même mesure stabilisée que le réveil diffusé par /presence.
@@ -169,6 +181,12 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "clock": data["clock"],
         "source": source,
         "web_demo": getattr(request.app.state, "web_demo", False),
+        "passenger_mode": getattr(request.app.state, "passenger_mode", False),
+        "profile": getattr(request.app.state, "profile", "lab"),
+        "fixed_kiosk": bool(os.getenv("NOURIA_KIOSK_ID")),
+        **({"session_valid": _session_valid(sid, kiosk)} if sid is not None else {}),
+        "handoff": not getattr(request.app.state, "web_demo", False)
+        or (interactive and request.app.state.protected),
         "interactive": interactive,
         "auto_media": interactive and request.app.state.protected and os.getenv("RIHLA_AUTO_MEDIA", "1") == "1",
         "live_llm": interactive and c.llm and live.enabled(),
@@ -181,7 +199,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "arrow_seconds": c.arrow_seconds,
         "arrow_size": c.arrow_size,
         "busy": lab.busy(),
-        "pois": [ZONE_ONE, *POIS] if kiosk == "B01" else POIS,
+        "pois": pois_for(kiosk),
         "alert": ALERTS[c.alert],
         "ad": c.ad if advertising and c.alert == "off" else None,
         "match": c.match if c.alert == "off" else None,
@@ -214,6 +232,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
 
 @router.post("/session")
 def create_session(req: Open, request: Request):
+    check_kiosk(req.kiosk)
     with lab.lock:
         running()
         sid = lab.new(req.kiosk, req.lang)
@@ -240,6 +259,9 @@ def route(req: Route, request: Request):
     with lab.lock:
         running()
         s = lab.get(req.session_id)
+        s.simulated_route = source == "simulation"
+        if s.simulated_route:
+            data = advance_demo(data, s.demo_minutes)
         if source == "unavailable" and req.flight_code:
             result = {"decision": "BLOCK", "payload": {"reason": "SOURCE_UNAVAILABLE"}}
         else:
@@ -385,7 +407,9 @@ def _prepare(req: Ask):
     selected = previous[0]
     result = answer(req.text, req.lang, {**DEMO, **context, "flights": []}, selected)
     if result["agent"] not in {"assistance", "welcome", "scanner"}:
-        _, data = feed()
+        source, data = feed()
+        if source == "simulation":
+            data = advance_demo(data, s.demo_minutes)
         if selected and not any(
             (f["code"], f["id"]) == previous for f in data["flights"]
         ):
@@ -465,7 +489,9 @@ def assist(req: Assist):
 
 
 @router.post("/transfer")
-def transfer(req: Transfer):
+def transfer(req: Transfer, request: Request):
+    if request.app.state.web_demo and (req.outfit or not req.journey):
+        raise HTTPException(403, "JOURNEY_ONLY")
     with lab.lock:
         running()
         return lab.issue(req)
@@ -477,10 +503,48 @@ def forget(req: Forget):
 
 
 @router.post("/resume")
-def resume(req: Resume):
+def resume(req: Resume, request: Request):
+    check_kiosk(req.kiosk)
+    running()
+    source, data = feed()
     with lab.lock:
         running()
-        return lab.resume(req)
+        return lab.resume(req, data=data if source != "unavailable" else None,
+                          simulation=source == "simulation",
+                          interactive=request.app.state.interactive)
+
+
+def _decode_handoff(raw):
+    import re
+    import zxingcpp
+    from services.vision.engine import decode_jpeg
+    from .schemas import QR_PATTERN
+
+    frame = decode_jpeg(raw)
+    codes = zxingcpp.read_barcodes(frame, formats=zxingcpp.BarcodeFormat.QRCode)
+    if len(codes) == 1 and codes[0].valid and re.fullmatch(QR_PATTERN, codes[0].text):
+        return codes[0].text
+    return None
+
+
+@router.post("/resume-qr")
+async def resume_qr(request: Request):
+    """Ne lit qu'un QR de reprise. Aucun OCR, aucune conservation d'image."""
+    running()
+    if not lab.settings.vision or not lab.settings.scan:
+        raise HTTPException(409, "DISABLED")
+    if request.headers.get("content-type", "").split(";")[0] != "image/jpeg":
+        raise HTTPException(415, "JPEG_ONLY")
+    raw = bytearray()
+    async for part in request.stream():
+        if len(raw) + len(part) > 524288:
+            raise HTTPException(413, "FRAME_SIZE")
+        raw.extend(part)
+    try:
+        code = await run_in_threadpool(_decode_handoff, bytes(raw))
+    except (ValueError, RuntimeError):
+        raise HTTPException(422, "BAD_JPEG") from None
+    return {"code": code}
 
 
 @router.post("/vision/reset")
@@ -575,8 +639,12 @@ def _attention(s, sid, epoch, raw, outfit, age_opt_in=False):
             s.engines["greeted"] = True
             if s.kiosk == "B01":
                 s.colors = colors
-            elif colors:
-                hint = lab.hint(colors)
+            elif outfit:
+                # Fréquence des invitations, sans estimation de l'identité.
+                lab.count("outfit_trials")
+                hint = bool(colors and lab.hint(colors))
+                if hint:
+                    lab.count("outfit_hints")
             lab.count("greetings")
         else:
             if jersey and lab.revision == revision:

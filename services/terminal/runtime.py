@@ -1,4 +1,4 @@
-"""État éphémère d'un unique serveur de laboratoire. Pas de fichier voyageur."""
+"""État du site. Seuls les trajets réutilisables peuvent être persistés sur option."""
 
 import os
 import secrets
@@ -6,12 +6,23 @@ import threading
 import time
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 
 from . import zone_flows
+from .handoff_store import HandoffStore
+from .kiosks import ORIGINS
+from .navigation import navigate
 from .schemas import Settings
+
+
+def advance_demo(data, minutes):
+    """Seul le jeu de données fictif a une horloge figée entre les bornes."""
+    if not minutes:
+        return data
+    clock = datetime.fromisoformat(data["clock"]) + timedelta(minutes=minutes)
+    return {**data, "clock": clock.isoformat().replace("+00:00", "Z")}
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +37,27 @@ class Handoff:
     audio: bool
     remember: bool
     colors: tuple[str, str] | None
+    origin: str
+    nodes: tuple[str, ...]
+    slow: bool
+    contrast: bool
+    seated: bool
+    qr_key: str | None = field(repr=False)
+    demo_minutes: dict[str, int] = field(default_factory=dict)
+
+    def on_path(self, kiosk, data, settings):
+        origin = ORIGINS[kiosk]
+        if not data or origin not in self.nodes:
+            return False
+        # Vérifier le tronçon restant, pas seulement la position de la borne.
+        # Un détour, une porte fermée ou une arrivée tardive excluent le message rassurant.
+        current = navigate(data, kiosk, self.flight, self.poi, False, False, self.accessible,
+                           settings.closed, priority_minutes=settings.priority_minutes)
+        p = current["payload"]
+        return (current["decision"] == "GUIDE"
+                and p.get("flight_id") == self.flight_id
+                and p.get("timing") != "LATE"
+                and tuple(p["node_ids"]) == self.nodes[self.nodes.index(origin):])
 
 
 @dataclass
@@ -38,7 +70,8 @@ class Journey:
     accessible: bool = False
     poi: str | None = None
     colors: tuple[str, str] | None = None
-    pass_code: str | None = None
+    pass_code: str | None = field(default=None, repr=False)
+    consumed: tuple[str, ...] = field(default=(), repr=False)
     engines: dict = field(default_factory=dict)
     frame_lock: threading.Lock = field(default_factory=threading.Lock)
     epoch: int = 0
@@ -49,7 +82,23 @@ class Journey:
     chat: tuple[dict[str, str], ...] = field(default=(), repr=False)
     chat_turn: int = 0
     route_memo: tuple | None = None
+    demo_minutes: int = 0
+    simulated_route: bool = False
     coupon_refs: dict = field(default_factory=dict)
+
+    def demo_arrivals(self):
+        if not self.simulated_route or not self.route_memo:
+            return {}
+        payload = self.route_memo[3]
+        elapsed = self.demo_minutes
+        arrivals = {}
+        for step in payload["steps"]:
+            if step["from"] in ("poi.cafe", payload.get("offer", {}).get("stop")):
+                elapsed += payload["pause_min"]
+            elapsed += step["minutes"]
+            if step["to"] in ORIGINS.values():
+                arrivals[step["to"]] = elapsed
+        return arrivals
 
     def reset(self, clear_outfit=False):
         if clear_outfit:
@@ -65,7 +114,9 @@ class Lab:
         self.settings = Settings()
         self.store = None
         self.sessions = {}
-        self.passes = {}
+        path = os.getenv("NOURIA_HANDOFF_DB")
+        self.handoffs = HandoffStore(path) if path else None
+        self.passes = self.handoffs.load(Handoff) if self.handoffs else {}
         self.coupons = {}
         self.errors = deque(maxlen=8)
         self.requests = {}
@@ -146,7 +197,18 @@ class Lab:
         item = self.passes.get(code)
         return bool(item and time.monotonic() < item[0] and time.time() < item[1].until)
 
-    def _remove(self, code):
+    def _index(self, code):
+        return self.handoffs.digest(code) if self.handoffs else code
+
+    def _resolve(self, code):
+        key = self._index(code)
+        if code.startswith("NOURIA1:"):
+            return next((k for k, (_, p) in self.passes.items() if p.qr_key == key), "")
+        return key
+
+    def _remove(self, code, *, persist=True):
+        if self.handoffs and persist and code in self.passes:
+            self.handoffs.replace(code)
         self.passes.pop(code, None)
         for sid, session in list(self.sessions.items()):
             if session.pass_code == code:
@@ -161,20 +223,27 @@ class Lab:
             )
 
     def issue(self, req):
+        from .commerce import png
+
         with self.lock:
             self.clean()
             s = self.get(req.session_id)
-            valid_target = (s.flight_code and s.flight_id) or (req.remember and s.poi)
-            if s.kiosk != "B01" or not valid_target:
+            valid_target = (s.flight_code and s.flight_id) or ((req.remember or req.journey) and s.poi)
+            if (s.kiosk != "B01" and not (s.kiosk == "B02" and req.journey)) or not valid_target:
                 raise HTTPException(409, "NO_TRANSFER")
             if len(self.passes) >= 128 or (
                 req.remember and sum(p.remember for _, p in self.passes.values()) >= 96
             ):
                 raise HTTPException(429, "CAPACITY")
             ttl, digits = (43200, 12) if req.remember else (180, 6)
+            if req.journey:
+                ttl = 3600
+            qr = "NOURIA1:" + secrets.token_urlsafe(24) if req.journey else None
+            image = png(qr) if qr else None
             while True:
                 code = f"{secrets.randbelow(10**digits):0{digits}d}"
-                if code not in self.passes:
+                key = self._index(code)
+                if key not in self.passes and all(key not in j.consumed for j in self.sessions.values()):
                     break
             saved = Handoff(
                 until=time.time() + ttl,
@@ -184,35 +253,57 @@ class Lab:
                 poi=s.poi,
                 accessible=s.accessible,
                 large=req.remember and req.large,
+                slow=req.remember and req.slow,
+                contrast=req.remember and req.contrast,
+                seated=req.remember and req.seated,
                 audio=req.remember and req.audio and self.settings.voice,
                 remember=req.remember,
                 colors=s.colors if req.outfit and self.settings.vision else None,
+                origin=s.kiosk,
+                nodes=tuple(s.route_memo[3]["node_ids"]) if s.route_memo else (),
+                qr_key=self._index(qr) if qr else None,
+                demo_minutes=s.demo_arrivals() if req.journey else {},
             )
-            self.passes[code] = (time.monotonic() + ttl, saved)
-            del self.sessions[req.session_id]
+            if self.handoffs and (s.pass_code or (req.journey and req.remember)):
+                self.handoffs.replace(s.pass_code, key, saved)
+            if s.pass_code:
+                self._remove(s.pass_code, persist=False)
+            self.passes[key] = (time.monotonic() + ttl, saved)
+            self.sessions.pop(req.session_id, None)
             self.count("issued")
-            return {"code": code, "expires_in": ttl, "outfit": bool(saved.colors)}
+            return {"code": code, "expires_in": ttl, "outfit": bool(saved.colors),
+                    **({"image": image} if image else {})}
 
     def forget(self, code):
         with self.lock:
-            self._remove(code)
+            self._remove(self._resolve(code))
+            # Un code à usage unique déjà consommé n'autorise plus de reprise.
+            # Son détenteur peut néanmoins fermer la session encore ouverte.
+            key = self._index(code)
+            for sid, session in list(self.sessions.items()):
+                if key in session.consumed:
+                    del self.sessions[sid]
             # Idempotent, y compris pour un code déjà supprimé ou expiré.
             return {"ok": True}
 
-    def resume(self, req):
+    def resume(self, req, *, data=None, interactive=False, simulation=False):
         with self.lock:
             self.clean()
             now = time.monotonic()
             if len(self.errors) >= 8 and now - self.errors[0] < 60:
                 raise HTTPException(429, "WAIT")
-            if req.kiosk != "B02" or not self._valid(req.code):
+            code = self._resolve(req.code)
+            if not self._valid(code) or req.kiosk <= self.passes[code][1].origin:
                 self.errors.append(now)
                 raise HTTPException(404, "INVALID_CODE")
-            expiry, saved = self.passes[req.code]
+            expiry, saved = self.passes[code]
+            minutes = saved.demo_minutes.get(ORIGINS[req.kiosk], 0) if simulation else 0
+            data = advance_demo(data, minutes)
+            on_path = saved.on_path(req.kiosk, data, self.settings)
             sid = self.new(req.kiosk, saved.lang)
             # Une création peut nettoyer les codes, ou échouer à capacité maximale.
-            if not self._valid(req.code):
-                self._remove(req.code)
+            if not self._valid(code):
+                self._remove(code)
                 del self.sessions[sid]
                 self.count("expired")
                 raise HTTPException(404, "INVALID_CODE")
@@ -220,11 +311,14 @@ class Lab:
             if saved.remember:
                 # Une seule session active, sans repousser l'échéance initiale.
                 for old, session in list(self.sessions.items()):
-                    if session.pass_code == req.code:
+                    if session.pass_code == code:
                         del self.sessions[old]
-                s.pass_code = req.code
+                s.pass_code = code
             else:
-                del self.passes[req.code]
+                del self.passes[code]
+                s.consumed = (code, saved.qr_key) if saved.qr_key else (code,)
+            s.interactive = interactive
+            s.demo_minutes = minutes
             s.flight_code = saved.flight
             s.flight_id = saved.flight_id
             s.poi = saved.poi
@@ -234,10 +328,17 @@ class Lab:
                 "session_id": sid,
                 "lang": s.lang,
                 "flight_code": s.flight_code,
+                "gate_id": saved.nodes[-1] if saved.nodes else None,
                 "flight_id": s.flight_id,
                 "poi": s.poi,
                 "accessible": s.accessible,
                 "large": saved.large,
+                "slow": saved.slow,
+                "contrast": saved.contrast,
+                "seated": saved.seated,
+                "on_path": on_path,
+                "remaining_nodes": saved.nodes[saved.nodes.index(ORIGINS[req.kiosk]):] if on_path else (),
+                "simulated_clock": data["clock"] if minutes else None,
                 "audio": saved.audio and self.settings.voice,
                 "remember": saved.remember,
                 "remaining_ms": max(
@@ -365,6 +466,8 @@ class Lab:
                         cfg.match if cfg.vision and cfg.alert == "off" else None
                     )
                 if cfg.alert != previous.alert:
+                    if self.handoffs:
+                        self.handoffs.clear()
                     self.sessions.clear()
                     self.passes.clear()
                 reset = any(

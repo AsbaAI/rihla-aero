@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="/conversation.css" />
     <link rel="stylesheet" href="/portrait.css" />
     <link rel="stylesheet" href="/route-finish.css" />
+    <link rel="stylesheet" href="/passenger.css" />
     <script type="module" src="/terminal.js"></script>
   </head>
   <body>
@@ -25,7 +26,8 @@
         <img src="/emblem.svg" alt="" />
         <strong>NourIA</strong><span lang="ar" dir="rtl">نوريا</span>
       </div>
-      <nav class="languages" aria-label="Language">
+      <button id="languageMenu" type="button" class="minor" aria-expanded="false" aria-controls="languages" hidden></button>
+      <nav id="languages" class="languages" aria-label="Language">
         <button type="button" id="autoLanguage" aria-pressed="true">Auto</button>
         <button lang="fr" data-lang="fr">Français</button>
         <button lang="en" data-lang="en">English</button>
@@ -48,6 +50,10 @@
         <strong data-t="stop"></strong><i data-i="close"></i>
       </button>
     </header>
+    <div id="locationBar" hidden>
+      <b><i data-i="pin"></i><bdi id="kioskLocation"></bdi></b>
+      <span data-t="pilotNotice"></span>
+    </div>
     <main>
       <section id="alert" hidden role="alert">
         <i data-i="alert"></i>
@@ -84,11 +90,18 @@
                 <i data-i="back"></i><span data-t="back"></span></button
               ><bdi id="code"></bdi>
             </div>
+            <p id="continuation" role="status" hidden></p>
             <h1 id="destination" tabindex="-1"></h1>
             <div id="firstTurn"><i data-i="direction"></i><strong id="firstStep"></strong></div>
             <p id="mobility" data-t="accessible" hidden></p>
+            <button id="schedule" type="button" class="plain" aria-controls="stats" aria-expanded="false" hidden>
+              <i data-i="clock"></i><span data-t="schedule"></span>
+            </button>
             <dl id="stats"></dl>
             <p id="advice" role="status"></p>
+            <button id="move" class="minor" hidden>
+              <i data-i="link"></i><span data-t="move"></span>
+            </button>
             <div id="options" class="row">
               <button id="coffee" class="minor" hidden><i data-i="cup"></i><span></span></button>
               <button id="stay" class="minor" hidden><i data-i="clock"></i><span></span></button>
@@ -122,6 +135,7 @@
         </section>
         <section class="dialogue">
           <div class="welcome">
+            <h1 id="prompt" data-t="destinationPrompt" hidden></h1>
             <h1>
               <span data-t="hello"></span><br /><span data-t="intro"></span> <em data-t="name"></em
               ><svg class="sparkle" viewBox="0 0 60 60" aria-hidden="true">
@@ -180,6 +194,15 @@
             <button id="scan" class="minor" disabled>
               <i data-i="scan"></i><span data-t="scan"></span>
             </button>
+            <button type="button" id="moreActions" class="minor" hidden aria-controls="services gestures handsFree liveCamera sport departures optInCamera" aria-expanded="false">
+              <i data-i="more"></i><span data-t="moreActions"></span>
+            </button>
+            <button type="button" id="departures" class="minor" hidden aria-controls="flightBoard" aria-expanded="false">
+              <i data-i="flight"></i><span data-t="depart"></span>
+            </button>
+            <button type="button" id="optInCamera" class="minor" hidden>
+              <i data-i="camera"></i><span data-t="welcomeCam"></span>
+            </button>
             <button id="services" class="minor" disabled>
               <i data-i="map"></i><span data-t="services"></span>
             </button>
@@ -202,9 +225,6 @@
             <button id="gestures" class="plain" hidden>
               <i data-i="scan"></i><span data-t="gestures"></span>
             </button>
-            <button id="move" class="plain" hidden>
-              <i data-i="link"></i><span data-t="move"></span>
-            </button>
             <button id="resume" class="plain" hidden>
               <i data-i="link"></i><span data-t="resume"></span>
             </button>
@@ -216,7 +236,7 @@
             </button>
           </div>
         </section>
-        <section class="board">
+        <section class="board" id="flightBoard" tabindex="-1">
           <div class="boardHead">
             <h2><i data-i="flight"></i><span data-t="depart"></span></h2>
             <p class="hint" data-t="pick"></p>
@@ -231,7 +251,12 @@
       <span id="source"></span><span id="flow" hidden></span>
       <bdi id="time"></bdi>
       <button id="full" class="plain"><i data-i="full"></i></button>
-      <button id="demo" class="plain" popovertarget="tools"><i data-i="more"></i></button>
+      <div id="showcase" hidden>
+        <a id="startDemo" href="/demo/#start"><i data-i="play"></i><span data-t="startDemo"></span></a>
+        <a id="switchView"></a>
+        <nav id="kioskLinks"></nav>
+      </div>
+      <button id="demo" hidden class="plain" popovertarget="tools"><i data-i="more"></i></button>
       <div class="tools" id="tools" popover>
         <button id="tryWelcome" class="plain">
           <i data-i="play"></i><span data-t="tryWelcome"></span>

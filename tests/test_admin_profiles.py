@@ -215,11 +215,12 @@ class AdminProfiles(IsolatedProfile):
         self.assertEqual(status("B02"), (0, 3, 100))
         session = self.lab.new("B01", "fr")
         # Un profil historique ne doit pas prolonger la flèche au-delà de trois secondes.
-        saved = self.configure(orientation={"B01": 90, "B02": 270}, arrow_seconds=12, arrow_size=125)
+        saved = self.configure(orientation={"B01": 90, "B02": 270, "B03": 180}, arrow_seconds=12, arrow_size=125)
         self.assertFalse(saved["restart_sources"])
         self.assertIn(session, self.lab.sessions)
         self.assertEqual(status("B01"), (90, 3, 125))
         self.assertEqual(status("B02"), (270, 3, 125))
+        self.assertEqual(status("B03"), (180, 3, 125))
         self.assertEqual(self.lab.store.load(), self.lab.settings)
         self.configure(orientation={"B02": 180}, arrow_seconds=0, arrow_size=60)
         self.assertEqual(status("B01"), (0, 0, 60))
@@ -229,7 +230,7 @@ class AdminProfiles(IsolatedProfile):
         revision = self.lab.revision
         for invalid in (
             *({"orientation": {"B01": v}} for v in (False, -90, 45, 360, "90")),
-            {"orientation": {"B03": 90}},
+            {"orientation": {"B04": 90}},
             {"arrow_seconds": -1}, {"arrow_seconds": 13}, {"arrow_seconds": 1.5},
             {"arrow_size": 59}, {"arrow_size": 126},
         ):

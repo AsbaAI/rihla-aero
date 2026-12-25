@@ -509,6 +509,8 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     step_free = False
 
     def reply(agent, intent, *, code=None, assist=None, tokens=0, model="rules", values=None, poi=None):
+        if kiosk == "B03" and (poi or POIS.get(intent)) in {"node.checkin", "poi.train"}:
+            agent, intent, poi = "poi", "gallery_help", POIS["information"]
         result = {"message": phrase(intent, locale, kiosk=kiosk, code=code, **(values or {})),
                   "lang": locale, "agent": agent, "intent": intent, "flight_code": code,
                   "assist": assist, "tokens": tokens, "model": model, "poi": poi or POIS.get(intent)}
@@ -691,6 +693,13 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     ):
         choices = [POIS[key] for _, key in sorted(services)]
         wording = "service_choice" if keys == {"toilet", "prayer"} else "multiple_services"
+        if kiosk == "B03" and POIS["rail"] in choices:
+            choices = list(dict.fromkeys(
+                POIS["information"] if poi == POIS["rail"] else poi for poi in choices
+            ))
+            if len(choices) == 1:
+                return reply("poi", "gallery_help", poi=POIS["information"])
+            wording = "gallery_choice"
         return {**reply("poi", wording), "intent": "service_choice", "choices": choices}
 
     # Une préférence de pause ne fixe ni le temps disponible ni une offre.

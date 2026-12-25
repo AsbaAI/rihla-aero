@@ -5,9 +5,9 @@ from itertools import combinations, product
 import unittest
 
 from services.core.app import DEMO
-from services.terminal.navigation import EDGES, EXTRA, ORIGINS, POIS, navigate
+from services.terminal.navigation import EDGES, EXTRA, GALLERY, ORIGINS, POIS, navigate
 
-GRAPH = {e["id"]: e for e in DEMO["edges"] + EXTRA}
+GRAPH = {e["id"]: e for e in DEMO["edges"] + EXTRA + GALLERY}
 CLOSURES = [edges for n in range(3) for edges in combinations(sorted(EDGES), n)]
 FLAGS = (False, True)
 
@@ -22,6 +22,8 @@ def candidates(start, end, closed, busy, accessible):
         for key, edge in GRAPH.items():
             if (
                 key in closed
+                or (key.startswith("hallB_") and start != "node.hallB")
+                or (start == "node.hallB" and node not in {"node.hallB", "node.hallA"})
                 or edge["origin"] != node
                 or edge["destination"] in visited
             ):

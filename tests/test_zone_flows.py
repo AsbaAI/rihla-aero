@@ -35,10 +35,11 @@ class ZoneFlows(unittest.TestCase):
         self.lab.get(sid)
         self.lab.new("B01", "ar")
         self.lab.new("B02", "en")
+        self.lab.new("B03", "es")
         zones = self.lab.snapshot()["zones"]
-        self.assertEqual(set(zones), {"B01", "B02", "CENTRAL"})
+        self.assertEqual(set(zones), {"B01", "B02", "B03", "CENTRAL"})
         self.assertNotIn(sid, json.dumps(zones))
-        for key, sessions in (("B01", 2), ("B02", 1), ("CENTRAL", 0)):
+        for key, sessions in (("B01", 2), ("B02", 1), ("B03", 1), ("CENTRAL", 0)):
             zone = zones[key]
             self.assertEqual(zone["status"], "off")
             for field in ("source", "kind", "model", "age_s", "count", "busy"):

@@ -7,6 +7,18 @@ COPY = {
     "rephrase": ("D’accord. Où souhaitez-vous aller ?", "Sure. Where would you like to go?",
                  "حسنًا، أين ترغب في الذهاب؟", "De acuerdo. ¿Adónde quieres ir?",
                  "واخا، فين بغيتي تمشي؟"),
+    "gallery_help": (
+        "Depuis la galerie B, vérifiez l’accès avec un agent. Voici le chemin vers le point information.",
+        "From Concourse B, please check access with staff. Here is the way to the information desk.",
+        "من الردهة ب، يرجى التأكد من إمكانية العبور مع أحد الموظفين. إليك الطريق إلى مكتب الاستعلامات.",
+        "Desde la galería B, consulta el acceso con el personal. Este es el camino al punto de información.",
+        "من الرواق ب، سول الموظف واش تقدر تدوز. ها الطريق لمكتب الاستعلامات."),
+    "gallery_choice": (
+        "Pour la gare, vérifiez l’accès au point information. Par quel service souhaitez-vous commencer ?",
+        "Please check access to the station with the information desk. Which service do you need first?",
+        "للوصول إلى المحطة، تأكد من إمكانية العبور لدى مكتب الاستعلامات. بأي خدمة تريد البدء؟",
+        "Consulta el acceso a la estación en el punto de información. ¿Qué servicio necesitas primero?",
+        "باش تمشي للمحطة، سول على الممر فمكتب الاستعلامات. بآش بغيتي تبدا؟"),
     "zone_one": ("Voici le chemin vers les formalités en zone 1.",
                  "Here is the route to the check-in area in Zone 1.",
                  "إليك الطريق إلى منطقة التسجيل رقم 1.",

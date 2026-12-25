@@ -56,7 +56,7 @@ def exercise(page, host, key):
     page.locator("#key").fill(key)
     page.locator("#access button").click()
     expect(page.locator("#emptyFlow")).to_be_visible()
-    expect(page.locator("#zoneRows tr")).to_have_count(3)
+    expect(page.locator("#zoneRows tr")).to_have_count(4)
     shot("accueil")
     tab("journey")
     expect(page.locator("#voice_style")).to_have_value("marin")
@@ -71,6 +71,8 @@ def exercise(page, host, key):
     page.locator("#voice_style").select_option("original")
     page.locator("#orientationB01").select_option("90")
     page.locator("#orientationB02").select_option("270")
+    page.locator("#orientationB03").select_option("180")
+    expect(page.locator("#previewB03")).to_contain_text("Demi-tour")
     expect(page.locator("#previewB01")).to_contain_text("À gauche")
     expect(page.locator("#previewB02")).to_contain_text("À droite")
     expect(page.locator("#journey a")).to_have_attribute("href", "/v2/merchant")
@@ -92,7 +94,7 @@ def exercise(page, host, key):
     page.locator("#voice_rate").fill("90")
     apply()
     assert lab.store.load() == lab.settings
-    for kiosk, orientation in [("B01", 90), ("B02", 270)]:
+    for kiosk, orientation in [("B01", 90), ("B02", 270), ("B03", 180)]:
         status = page.request.get(host + "/v2/status?kiosk=" + kiosk).json()
         for name, value in requested.items():
             assert status[name] == value, name
@@ -167,6 +169,8 @@ def exercise(page, host, key):
     for field, value in requested.items():
         expect(page.locator("#" + field)).to_have_value(str(value))
     tab("policy")
+    expect(page.locator("#closed")).to_contain_text("B03 → Galerie A")
+    expect(page.locator("#closed")).to_contain_text("B03 → Café")
     page.locator("#zoneB02").fill("Comptoirs")
     apply()
     tab("cameras")
@@ -180,12 +184,13 @@ def exercise(page, host, key):
     expect(page.locator("#origin")).to_have_value("clip")
     expect(page.locator("#chart")).to_be_visible(timeout=12000)
     expect(page.locator("#row-B02")).to_contain_text("Comptoirs")
+    expect(page.locator("#row-B03")).to_contain_text("Galerie B")
     expect(page.locator("#row-CENTRAL td").nth(5)).to_have_text("4", timeout=20000)
     history()
     page.reload()
     page.locator("#key").fill(key)
     page.locator("#access button").click()
-    expect(page.locator("#zoneRows tr")).to_have_count(3)
+    expect(page.locator("#zoneRows tr")).to_have_count(4)
     page.locator("#origin").select_option("clip")
     page.locator("#period").select_option("15")
     expect(page.locator("#row-B01 td").nth(3)).to_have_text("70")

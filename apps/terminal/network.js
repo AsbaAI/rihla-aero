@@ -3,6 +3,7 @@ export async function api(path, data, sessionID, signal, onFirst, voice) {
   const binary = data instanceof Blob;
   const headers = onFirst ? { Accept: "application/x-ndjson" } : {};
   const options = { cache: "no-store", headers, credentials: "same-origin", redirect: "error" };
+  if (sessionID && path.startsWith("status?")) headers["X-Session-ID"] = sessionID;
   if (data) {
     headers["X-Rihla"] = "1";
     if (path === "realtime" && voice) headers["X-Rihla-Voice"] = voice;

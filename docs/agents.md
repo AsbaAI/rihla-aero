@@ -27,7 +27,15 @@ Ouvrir la borne lancée avec `python start.py`. Essayer ces messages dans le cha
 | Quel stade pour le match ? | Affichage des informations saisies dans la console ou invitation à consulter le billet. |
 | Écris un poème sur Paris | Rappel du périmètre de l’aéroport. |
 
-Le module [router.py](../services/agents/router.py) repère la langue par caractères, mots et expressions. La langue sélectionnée sert de repli. Le catalogue couvre le français, l’anglais, l’espagnol, l’arabe et la darija. Sélectionner explicitement la darija pour conserver ce registre. Les variantes régionales restent à valider. Les textes de réponse se trouvent dans [catalog.py](../services/agents/catalog.py). Les cas médicaux et les enfants perdus sont prioritaires. Les cartes d’embarquement et les demandes de trajet passent par des circuits distincts.
+Le module [router.py](../services/agents/router.py) repère la langue par caractères, mots et expressions. Le catalogue couvre le français, l’anglais, l’espagnol, l’arabe standard et la darija. Les variantes régionales restent à valider.
+
+Le champ facultatif `language_mode` de `/v2/ask` et le paramètre homonyme de `/v2/transcribe` précisent la préférence de la borne.
+
+- En mode `auto`, le premier tour vocal utilise la transcription multilingue. Whisper choisit entre les codes audio `fr`, `en`, `es` et `ar`. Le routeur recherche notamment des expressions de darija en caractères arabes ou latins. Le champ `detected_language` n’apparaît que si le texte fournit un indice. Une préécoute abandonnée ne modifie pas la préférence de la borne.
+- En mode `fixed`, la borne envoie la langue choisie ou déjà reconnue à chaque tour. Le routage reste multilingue. Le code `ma` commande la darija pour les réponses et `ar` pour le moteur de transcription. Les consignes de la session Realtime restent en vigueur.
+- Sans ce paramètre, les anciens clients continuent de proposer une langue de repli à chaque demande.
+
+Les textes de réponse se trouvent dans [catalog.py](../services/agents/catalog.py). Les cas médicaux et les enfants perdus sont prioritaires. Les cartes d’embarquement et les demandes de trajet passent par des circuits distincts.
 
 Les [échanges de courtoisie](../services/agents/courtesy.py) sont traités localement sans interroger le programme des vols ni le modèle distant. En mode vocal, ils ne nécessitent aucune confirmation. Les règles couvrent l’accueil, les nouvelles du voyage, l’appréciation du Maroc, les encouragements, les remerciements et les adieux. Une nouvelle demande aéroportuaire reprend le parcours de confirmation habituel. Les questions sans rapport avec l’aéroport ou l’accueil restent hors périmètre.
 

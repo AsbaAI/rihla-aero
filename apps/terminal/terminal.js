@@ -59,11 +59,15 @@ const modal = $("modal"),
 let state = null,
   lang = "fr",
   selectedLanguage,
+  detectedLanguage,
+  greetedLanguage,
   sid = "",
   sessionUsed = 0,
   creating,
   generation = 0,
   turn = 0;
+const conversationLanguage = () => selectedLanguage || detectedLanguage;
+const languageMode = () => conversationLanguage() ? "fixed" : "auto";
 let choice,
   plan,
   detour = false,
@@ -133,7 +137,7 @@ $("editCaptured").onclick = () => {
 };
 const routeFinish = createRouteFinish({
   request, lang: () => lang, announce: message => announceDirection(message),
-  home: () => clearPassenger(),
+  home: finishJourney,
   ready: () => !!plan && !modal.open && !state?.alert && !document.hidden &&
     !conversation?.busy() && !$("send").disabled,
 });
@@ -393,16 +397,40 @@ function changeZone(next) {
   if (first || sid) interact();
   startConversation(first && !plan && $("reply").hidden);
 }
-function clearPassenger() {
+// Une fin de trajet ne doit ni rouvrir le micro, ni couper le dernier mot.
+// Afficher le grand avatar pendant le souhait, puis libérer la session.
+// Une nouvelle question ou un geste annule ce retour différé.
+let journeyTimer;
+function finishJourney() {
+  clearPlan();
+  displayTranscript();
+  choice = null;
+  window.scrollTo(0, 0);
+  const message = t("journeyWish");
+  show("reply", message);
+  const start = performance.now();
+  function finish(spoken = false) {
+    const audible = audio && state?.voice && !soundSuppressed;
+    if (!spoken && audible) spoken = announceDirection(message);
+    const elapsed = performance.now() - start;
+    if (elapsed < 1800 || (audible && elapsed < 8500 &&
+        (!spoken || playback || utterance || conversation?.speaking()))) {
+      journeyTimer = setTimeout(() => finish(spoken), 100);
+      return;
+    }
+    clearPassenger(true);
+  }
+  robot.act("wave", 2300);
+  finish();
+}
+function clearPassenger(sameVisitor = false) {
   if (!handsFree) {
     const keep = direct.borrow() || !$("stopVideo").hidden;
-    return reset(false, !!keep);
+    return reset(false, !!keep, sameVisitor);
   }
-  const previous = lang;
   const nearby = zone === "near" && !suspended;
   const muted = soundSuppressed;
-  reset(true);
-  translate(previous);
+  reset(true, false, nearby);
   greeted = false;
   if (!nearby) autoMuted = false;
   voiceAccepted = true;
@@ -501,6 +529,21 @@ function voiceNotice() {
     t(state.cloud_chat ? "cloudChat" : "webNotice") +
     (state.voice_check === "missing" ? " · " + t("missingKey") : "");
 }
+function recognizeLanguage(answer, text) {
+  if (!conversationLanguage() && languages.includes(answer.detected_language)) {
+    detectedLanguage = answer.detected_language;
+    if (lang !== detectedLanguage) {
+      translate(detectedLanguage, true);
+      displayTranscript(text);
+    }
+  }
+  if (!conversationLanguage() || greetedLanguage === lang || answer.assist ||
+      answer.agent === "guardrails" || ["rephrase", "goodbye"].includes(answer.intent)) return;
+  greetedLanguage = lang;
+  // Les salutations seules ont déjà leur propre réponse au catalogue.
+  if (answer.agent === "welcome" && ["welcome", "thanks"].includes(answer.intent)) return;
+  return t("warmIntro");
+}
 function newConversation(auto, initialDevice) {
   const current = createConversation({
     session, lang: () => lang, locale, slow: () => slowVoice, windowState: () => state, handsFree: auto,
@@ -513,7 +556,8 @@ function newConversation(auto, initialDevice) {
       voice: () => preferredVoice,
       slow: () => slowVoice,
       transcript: displayTranscript,
-      language: () => selectedLanguage === "ma" ? "ar" : selectedLanguage,
+      language: conversationLanguage,
+      recognized: recognizeLanguage,
       audible: () => audio && state.voice,
       animate: (active, text, level) => robot.speak(active, { text, rate: 1, level }),
       caption: text => show("reply", text),
@@ -539,7 +583,7 @@ function newConversation(auto, initialDevice) {
     preview: async (text, signal, included) => {
       const session_id = await session();
       if (signal.aborted) throw Error("cancelled");
-      return included || api("ask", { session_id, lang, text, preview: true }, null, signal);
+      return included || api("ask", { session_id, lang, text, language_mode: languageMode(), preview: true }, null, signal);
     },
     execute: (text, signal, started, expected) => ask(text, true, signal, started, expected),
     interrupt: () => {
@@ -595,9 +639,13 @@ function startConversation(greeting = false, initialDevice, resume = false) {
   parked = null;
   micLabel();
   session().catch(() => {}); // Préparer le moteur vocal pendant l’accueil.
-  if (greeting) robot.act("wave");
-  const hello = lang === "fr" && state.voice_style !== "system" ? "Bonjour, comment puis-je vous aider ?" : t("greet");
-  conversation.start(greeting ? () => say(hello, "greet") : null, hello, resume && !!(utterance || playback));
+  if (greeting) {
+    greetedLanguage = lang;
+    robot.act("wave");
+  }
+  // Avant la première phrase, inviter brièvement à parler, sans figer la langue.
+  const hello = conversationLanguage() ? t("greet") : t("warmIntro");
+  conversation.start(greeting ? () => say(hello, conversationLanguage() ? "greet" : null) : null, hello, resume && !!(utterance || playback));
 }
 $("checkYes").onclick = () => conversation?.decide(true);
 $("checkNo").onclick = () => conversation?.decide(false);
@@ -622,7 +670,6 @@ const fixedLines = {
   straight: ["fr"],
   backTurn: ["fr"],
   shopping: ["fr"],
-  goodbye: ["fr"],
   cheer: ["fr"],
   win: ["fr"],
   loss: ["fr"],
@@ -834,6 +881,7 @@ function retire(id) {
   if (id) api("end", { session_id: id }).catch(() => {});
 }
 function interact(event) {
+  clearTimeout(journeyTimer);
   if (!event?.target?.closest?.("#routeFinish")) routeFinish.cancel();
   clearTimeout(timeout);
   timeout = setTimeout(clearPassenger, 90000);
@@ -900,11 +948,13 @@ function clearPlan() {
   for (const id of ["tour", "map", "steps", "stats", "code", "destination", "advice", "firstStep"])
     $(id).replaceChildren();
 }
-function reset(keepCamera = false, keepDirect = false) {
-  const preferences = { lang, selectedLanguage, audio, soundSuppressed };
+function reset(keepCamera = false, keepDirect = false, sameVisitor = false) {
+  const preferences = { lang, audio, soundSuppressed };
+  clearTimeout(journeyTimer);
   clearTimeout(resumeTimer);
   displayTranscript();
-  selectedLanguage = undefined;
+  if (!(keepDirect || sameVisitor))
+    selectedLanguage = detectedLanguage = greetedLanguage = undefined;
   if (!keepDirect && !(keepCamera === true && zone === "near")) preferredVoice = undefined;
   if (keepCamera !== true) stopStandby();
   clearTimeout(resetDeparture);
@@ -957,10 +1007,9 @@ function reset(keepCamera = false, keepDirect = false) {
     voiceAccepted = !!direct.borrow();
     soundSuppressed = preferences.soundSuppressed;
     setAudio(preferences.audio);
-    selectedLanguage = preferences.selectedLanguage;
-    translate(preferences.lang);
     resumeDirect();
-  } else translate("fr");
+  }
+  translate(keepDirect || sameVisitor ? preferences.lang : "fr");
 }
 function problem(e, fallback = "offline") {
   if (e.status === 410) {
@@ -972,8 +1021,8 @@ function assistanceEnabled() {
   return accessible || slowVoice || document.documentElement.matches(".contrast,.large,.seated");
 }
 function translate(next, spoken = false) {
-  if (next !== lang) {
-    if (!spoken) endConversation();
+  if (!spoken && next !== lang) {
+    endConversation();
     camera.stop();
   }
   lang = languages.includes(next) ? next : "fr";
@@ -982,6 +1031,10 @@ function translate(next, spoken = false) {
   document
     .querySelectorAll("[data-lang]")
     .forEach((el) => el.setAttribute("aria-pressed", el.dataset.lang === lang));
+  const auto = $("autoLanguage");
+  auto.setAttribute("aria-pressed", !selectedLanguage);
+  auto.title = t("autoLanguage");
+  auto.setAttribute("aria-label", auto.title);
   document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = t(el.dataset.t)));
   for (const id of [
     "mic",
@@ -1805,7 +1858,7 @@ async function ask(text, spoken = false, signal, started, expected) {
     // Avec Realtime, une seule synthèse pour la réponse écrite complète.
     // Deux response.create consécutifs interrompraient la première phrase.
     const streamLead = state?.interactive && (!spoken || continuous) && voiceMode !== "live";
-    const answer = await request("ask", { text, lang }, streamLead ? begin : null, signal);
+    const answer = await request("ask", { text, lang, language_mode: languageMode() }, streamLead ? begin : null, signal);
     if (ticket !== turn || signal?.aborted) return;
     // Entre le récapitulatif et le oui, les vols et le contexte peuvent changer.
     // Ne jamais lancer un autre trajet en utilisant la confirmation précédente.
@@ -2117,9 +2170,7 @@ function suggestComfort(cameraGreeting = false) {
   say(t("comfortText"), "comfort");
 }
 $("tryComfort").onclick = () => {
-  const previous = lang;
-  reset();
-  translate(previous);
+  reset(false, false, true);
   welcome();
   clearTimeout(comfortTimer);
   comfortTimer = setTimeout(suggestComfort, 5150);
@@ -2392,7 +2443,7 @@ $("resume").onclick = () => {
         retire(data.session_id);
         return;
       }
-      reset();
+      reset(false, false, true);
       interact();
       sid = data.session_id;
       sessionUsed = performance.now();
@@ -2407,7 +2458,8 @@ $("resume").onclick = () => {
         document.documentElement.classList.toggle("large", data.large);
       }
       $("end").hidden = false;
-      translate(data.lang);
+      if (!conversationLanguage()) detectedLanguage = data.lang;
+      translate(conversationLanguage());
       navigate(
         data.poi ? { poi: data.poi } : { flight_code: data.flight_code, flight_id: data.flight_id },
       );
@@ -2619,13 +2671,7 @@ $("end").onclick = () => {
   }
 };
 $("back").onclick = () => {
-  if (handsFree) {
-    clearPassenger();
-    return;
-  }
-  const previous = lang;
-  clearPassenger();
-  translate(previous);
+  clearPassenger(true);
 };
 for (const activity of ["coffee", "shop", "stay"]) {
   $(activity).onclick = () => navigate(choice, selection() === activity ? undefined : activity);
@@ -2634,16 +2680,29 @@ $("planTab").onclick = () => view("map");
 $("tourTab").onclick = () => view("tour");
 $("filmTab").onclick = () => view("film");
 document.querySelectorAll("[data-i]").forEach((el) => icon(el, el.dataset.i));
-document.querySelectorAll("[data-lang]").forEach(
-  (el) =>
-    (el.onclick = () => {
-      stopSpeech();
-      show("reply");
-      selectedLanguage = el.dataset.lang;
-      displayTranscript();
-      translate(el.dataset.lang);
-    }),
-);
+function chooseLanguage(next) {
+  // Interrompre une éventuelle confirmation dans l'ancienne langue, en
+  // gardant la même piste et le même canal entre deux tours de parole.
+  const wasConversing = !!conversation;
+  if (conversation && !conversation.hold(true)) endConversation();
+  if ($("send").disabled && navigating !== turn) {
+    ++turn;
+    $("send").disabled = false;
+  }
+  stopSpeech();
+  show("reply");
+  show("voiceStatus");
+  selectedLanguage = next;
+  detectedLanguage = greetedLanguage = undefined;
+  displayTranscript();
+  translate(next || lang, true);
+  if (conversation) conversation.resume();
+  else if (wasConversing && !direct.borrow() && !handsFree) startConversation();
+}
+$("autoLanguage").onclick = () => chooseLanguage();
+document.querySelectorAll("[data-lang]").forEach(el => {
+  el.onclick = () => chooseLanguage(el.dataset.lang);
+});
 window.addEventListener("pagehide", reset);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) reset();
@@ -2654,7 +2713,7 @@ function manual(e) {
   if (!e.target.closest?.("#resumeAudio,#stopVideo,#sound")) direct.cancel();
   resumeDirect();
   if (conversation && e.target.closest?.("button,input,a,select,textarea") &&
-      !e.target.closest?.("#mic,#end,.retryVoice,#checkRequest,#routeFinish,#voiceChoices,#turnCue,#liveCamera,#cameraPanel,#stopVideo,.cameraQuickStop,#full,#sound") &&
+      !e.target.closest?.(".languages,#mic,#end,.retryVoice,#checkRequest,#routeFinish,#voiceChoices,#turnCue,#liveCamera,#cameraPanel,#stopVideo,.cameraQuickStop,#full,#sound") &&
       !e.defaultPrevented) {
     const keepVoice = e.target.closest("#services,#scan,#filmTab,#tourTab,#planTab,#repeatTurn,#tour button," +
       "#coffee,#shop,#stay,#replay,.flight,#question,#send,#help,#sport") ||
@@ -2733,9 +2792,7 @@ function welcome(fromCamera = false) {
   if (state.offer_comfort) proposeComfort();
 }
 $("simulate").onclick = $("tryWelcome").onclick = () => {
-  const previous = lang;
-  reset();
-  translate(previous);
+  reset(false, false, true);
   welcome();
 };
 $("tools").addEventListener("click", () => $("tools").hidePopover());

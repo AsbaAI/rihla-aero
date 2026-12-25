@@ -18,8 +18,9 @@ def exercise(page, host):
         window.lines = [];
         Object.defineProperty(window, 'speechSynthesis', {value: {
             cancel(){}, getVoices(){return []}, speak(item){
-                lines.push([item.text, performance.now()]);
-                setTimeout(() => item.onend?.(), 80);
+                lines.push([item.text, performance.now(), item.lang]);
+                item.onstart?.();
+                setTimeout(() => item.onend?.(), item.text.startsWith("¡Buen viaje") ? 2200 : 80);
             }
         }});
         window.addEventListener('DOMContentLoaded', () => {
@@ -76,8 +77,8 @@ def exercise(page, host):
     print("Délais de fin de trajet en ms", delays, flush=True)
     for actual, expected in zip(delays, (3000, 2000, 10000)):
         assert expected - 150 <= actual <= expected + 1300, delays
-    assert page.evaluate("lines.map(([text])=>text).slice(-2)") == [
-        "Merci !", "Scannez ce code pour garder votre itinéraire.",
+    assert page.evaluate("lines.map(([text])=>text).slice(-3)") == [
+        "Merci !", "Scannez ce code pour garder votre itinéraire.", "Bon voyage ! À très bientôt.",
     ]
 
     # Le film en pause n'est pas une arrivée. Après la fin réelle, prolonger
@@ -106,6 +107,22 @@ def exercise(page, host):
     expect(finish).to_have_count(0)
     expect(ui("#guide")).to_be_visible()
     ui("#end").click()
+
+    # La demande est française, le choix manuel prévaut jusqu'au dernier mot.
+    ui('[data-lang="es"]').click()
+    ui("#sound").click()
+    ui("#question").fill("Où sont les toilettes ?")
+    ui("#send").click()
+    assert "Baños" in read_qr()
+    expect(ui("#home")).to_be_visible(timeout=13000)
+    expect(ui("#home #stage.speaking")).to_be_visible()
+    expect(ui("#reply")).to_have_text("¡Buen viaje! ¡Hasta pronto!")
+    assert page.evaluate("lines.slice(-3).every(line=>line[2]==='es-ES')")
+    expect(ui("#reply")).to_be_hidden(timeout=4000)
+    expect(ui("html")).to_have_attribute("lang", "es")
+    expect(ui("#guide")).to_be_hidden()
+    assert page.evaluate("lines.filter(([text])=>text.startsWith('¡Buen viaje')).length===1")
+    ui('[data-lang="fr"]').click()
 
     # En cas d'échec du serveur, ne pas annoncer un QR inexistant et ne
     # jamais réafficher celui d'une autre destination ou d'un autre passager.

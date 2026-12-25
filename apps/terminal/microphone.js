@@ -136,7 +136,9 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
       partial(samples.subarray(0, offset));
     }
     const end = slow ? .72 : confirmation && duration < .65 ? .20 :
-      noise > .005 ? .50 : hesitant ? .56 : duration < .32 ? .46 : .32;
+      noise > .005 ? .50 : hesitant ? .56 : duration < .32 ? .46 :
+      // Une petite pause entre le salut et la demande n'est pas une fin de tour.
+      !confirmation && duration > .85 ? .40 : .32;
     if (offset === samples.length || offset - lastVoice >= Math.round(end * rate))
       return tail();
   }
@@ -216,7 +218,7 @@ export function microphone(session, lang, progress, result, fail, device) {
   }
 
   async function start({ confirmation, handsFree, slow, onSpeech, onInterim, locale, duringReply, onLevel,
-                         streamText = false, language = lang, monitor } = {}) {
+                         streamText = false, language = lang, languageMode, monitor } = {}) {
     if (closed) return;
     pause();
     let node, source, filter, lowpass, track, watchdog, sessionReady;
@@ -262,7 +264,9 @@ export function microphone(session, lang, progress, result, fail, device) {
     }
 
     try {
-      const localEngine = !monitor && onInterim && installedRecognizer(locale);
+      // Un moteur local monolingue biaiserait la première phrase.
+      const localEngine = languageMode !== "auto" && !monitor && onInterim && installedRecognizer(locale);
+      const mode = languageMode ? "&language_mode=" + languageMode : "";
       const resumed = prime();
       if (!resumed) return unavailable();
       if (!stream || stream.getAudioTracks()[0]?.readyState !== "live") {
@@ -296,7 +300,7 @@ export function microphone(session, lang, progress, result, fail, device) {
           const id = await sessionReady;
           if (!id || pending.signal.aborted) return;
           const data = pcm16(samples, rate);
-          const out = await api("transcribe?lang=" + language + "&partial=1", data, id, pending.signal);
+          const out = await api("transcribe?lang=" + language + "&partial=1" + mode, data, id, pending.signal);
           if (!pending.signal.aborted && turn === current && !sending && out.text)
             onInterim(out.text, false, () => detect.lastVoice() - end < rate * .12);
         } catch {
@@ -325,7 +329,7 @@ export function microphone(session, lang, progress, result, fail, device) {
           if (turn !== current) return;
           // Les confirmations se décident sur le terminal. Pour une demande,
           // grouper l’interprétation sans effet de bord et la transcription.
-          const path = "transcribe?lang=" + language + (confirmation ? "" : "&preview=1");
+          const path = "transcribe?lang=" + language + (confirmation ? "" : "&preview=1") + mode;
           const out = await api(path, data, id, current.controller.signal);
           finish(out.text?.trim(), "noSpeech", out.preview);
         } catch (error) {

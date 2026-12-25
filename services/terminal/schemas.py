@@ -61,6 +61,7 @@ class Route(Session):
 
 
 class Ask(Session):
+    language_mode: Literal["auto", "fixed"] | None = None
     preview: bool = False  # Analyser avant accord sans changer de destination.
     text: str = Field(min_length=1, max_length=500)
     lang: Lang = "fr"

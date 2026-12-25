@@ -93,6 +93,19 @@ class SpeechTests(unittest.TestCase):
     @patch.dict(os.environ, RIHLA_WHISPER_MODEL="/demo.bin")
     @patch.object(speech, "available", return_value=True)
     @patch.object(speech, "_model")
+    def test_auto_language_uses_supported_candidates_only(self, model, _):
+        engine = model.return_value
+        engine.auto_detect_language.return_value = (("lv", .35), {"lv": .35, "ar": .32, "en": .09})
+        engine.transcribe.return_value = [SimpleNamespace(text="فين كاينة الصيدلية", probability=.7)]
+        self.assertEqual(speech.recognize(capture(2), "auto"), "فين كاينة الصيدلية")
+        self.assertEqual(engine.transcribe.call_args.kwargs["language"], "ar")
+        speech.recognize(capture(2), "es")
+        engine.auto_detect_language.assert_called_once()
+        self.assertEqual(engine.transcribe.call_args.kwargs["language"], "es")
+
+    @patch.dict(os.environ, RIHLA_WHISPER_MODEL="/demo.bin")
+    @patch.object(speech, "available", return_value=True)
+    @patch.object(speech, "_model")
     def test_window_is_adjusted_for_each_turn(self, model, _):
         run = model.return_value.transcribe
         run.return_value = [

@@ -46,6 +46,29 @@ class DialogTests(unittest.TestCase):
         self.assertEqual(answer("Quel retard ?", "fr", DEMO, "RX101")["intent"], "status")
         self.assertEqual(answer("Bonjour", "fr", DEMO, "RX101")["flight_code"], None)
 
+    def test_language_auto_and_fixed(self):
+        auto = dict(DEMO, language_mode="auto")
+        fixed = dict(DEMO, language_mode="fixed")
+        for text, language in [
+            ("Bonjour, où sont les toilettes ?", "fr"),
+            ("Restrooms", "en"),
+            ("¿Dónde está la farmacia?", "es"),
+            ("أين دورات المياه؟", "ar"),
+            ("عافاك فين كاينة الصيدلية؟", "ma"),
+            ("Bghit nmchi l pharmacy", "ma"),
+        ]:
+            with self.subTest(text=text):
+                result = answer(text, "fr", auto)
+                self.assertEqual((result["lang"], result["detected_language"]), (language, language))
+                locked = answer(text, "es", fixed)
+                self.assertEqual(locked["lang"], "es")
+                self.assertEqual(locked["intent"], result["intent"])
+                self.assertNotIn("detected_language", locked)
+        for token in ("RX101", "OK", "A03"):
+            self.assertNotIn("detected_language", answer(token, "fr", auto))
+        emergency = answer("My child is lost", "ma", fixed)
+        self.assertEqual((emergency["lang"], emergency["assist"]), ("ma", "lost_child"))
+
     def test_never_guess_flight(self):
         for text, intent in [("RX999", "unknown"), ("RX101 ou RX102", "ambiguous"),
                              ("Quel vol ?", "flight"), ("RX101 pour Paris", "ambiguous")]:

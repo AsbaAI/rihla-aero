@@ -19,6 +19,18 @@ export function realtime(session, device, local, progress, result, ui, fail) {
   let playing = false, generating = false, output, serial = 0, caption;
   let sender, meter, monitor, replay, ending, grace, outputTimer, replaying;
   let silenceMs = 410, transcription, selected, standby = false;
+  let instructions, outputLanguage;
+  const languages = { fr: "français", en: "anglais", ar: "arabe standard", es: "espagnol", ma: "darija marocaine" };
+  // Conserver les consignes de sécurité de la session, même au premier
+  // échange libre, qui peut précéder la reprise de l'écoute.
+  function syncLanguage() {
+    const language = ui.language?.();
+    if (!instructions || language === outputLanguage) return;
+    const rule = language ? " Langue de réponse obligatoire pour toute la conversation : " +
+      languages[language] + ". Conserve-la même si la question change de langue." : "";
+    if (send({ type: "session.update", session: { type: "realtime", instructions: instructions + rule } }))
+      outputLanguage = language;
+  }
   // Pendant la négociation WebRTC le premier mot ne doit pas se perdre.
   let opening, localVoice = false, inProgress = false, remoteText = false;
   const retired = new Set();
@@ -72,14 +84,19 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     if (playing) send({ type: "output_audio_buffer.clear" });
     finish();
   }
-  function speak(script, localFallback) {
+  function speak(script, localFallback, welcome = false) {
     if (script && !connected && !stopped && !fallback && ui.audible()) {
       queued = { script, localFallback };
       return true;
     }
     if (!connected || !ui.audible() || (!script && !remoteText)) return false;
     cancelSpeech();
+    syncLanguage();
     const response = { metadata: { turn: String(++serial) }, max_output_tokens: script ? 900 : 220 };
+    if (!script && instructions && welcome && languages[outputLanguage]) {
+      response.instructions = instructions + " Réponds uniquement en " + languages[outputLanguage] +
+        ". Commence par un bref accueil chaleureux dans cette langue puis réponds à la question.";
+    }
     if (script) Object.assign(response, {
       conversation: "none", input: [],
       instructions: "Lis uniquement le texte suivant mot pour mot, dans sa langue. Garde ton timbre chaleureux, " +
@@ -165,11 +182,14 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     partial = "";
     const duration = turn.slow ? 720 : turn.confirmation ? 330 : 410;
     const language = ui.language?.();
+    syncLanguage();
     if (silenceMs !== duration || selected !== language) {
       silenceMs = duration;
       selected = language;
       send({ type: "session.update", session: { type: "realtime", audio: { input: {
-        ...(language && transcription ? { transcription: { ...transcription, language } } : {}),
+        ...(transcription ? { transcription: { ...transcription,
+          ...(language ? { language: language === "ma" ? "ar" : language } : {}),
+        } } : {}),
         turn_detection: { type: "server_vad", threshold: .45, prefix_padding_ms: 420,
           silence_duration_ms: duration, create_response: false, interrupt_response: false },
       } } } });
@@ -271,6 +291,7 @@ export function realtime(session, device, local, progress, result, ui, fail) {
         if (connected) return;
         clearTimeout(timeout);
         connected = true;
+        instructions = e.session?.instructions;
         transcription = e.session?.audio?.input?.transcription;
         ui.mode("live");
         if (queued) {
@@ -420,7 +441,7 @@ export function realtime(session, device, local, progress, result, ui, fail) {
       sender.enabled = false;
       send({ type: "input_audio_buffer.clear" });
     },
-    pause, finish: endInput, speak, farewell, cancelSpeech, speaking: () => !!(output || queued),
+    pause, finish: endInput, speak, chat: welcome => speak(null, null, welcome), farewell, cancelSpeech, speaking: () => !!(output || queued),
     abort() {
       stopped = true;
       queued = null;

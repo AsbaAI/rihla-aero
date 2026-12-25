@@ -260,6 +260,7 @@ export function createConversation({
       device().start({
         confirmation: !!pending, handsFree, duringReply, streamText: !correcting,
         onLevel: rms => { if (!stopped && id === turnID) level(rms); },
+        languageMode: voiceUI.language?.() || pending ? "fixed" : "auto",
         slow: slow() || correcting, language: lang(), locale: locale(), onSpeech: () => {
           if (id === turnID) onVoice();
         },
@@ -384,12 +385,15 @@ export function createConversation({
       const answer = await preview(text, cancel.signal, wasCorrection ? null : included);
       if (!active()) return;
       checking = false;
+      // Ne retenir la langue que sur une transcription acceptée, jamais
+      // sur un fragment de préécoute périmé ou sur un oui/non.
+      const intro = voiceUI.recognized?.(answer, text);
       if (answer.intent === "rephrase") return correct();
       if (wasCorrection && !answer.assist && (answer.intent === "blocked" ||
           (answer.intent === "chat" && (refusal || /^(?:pas|non|euh|c.est pas|je (?:ne )?veux pas|no |لا)/iu.test(text)))))
         return correct();
       if (answer.agent === "welcome" && !answer.assist && !answer.choices?.length &&
-          answer.intent !== "goodbye" && input?.speak?.()) {
+          !["goodbye", "welcome"].includes(answer.intent) && input?.chat?.(!!intro)) {
         status(t("speakingNow"));
         afterReply();
         return;
@@ -399,14 +403,15 @@ export function createConversation({
       if (!title) return accept(text, answer.agent === "welcome" && answer.intent !== "goodbye");
       onRequest?.();
       pending = { question: text, expected: answer };
-      const prompt = title + (["ar", "ma"].includes(answer.lang) ? "؟" : " ?");
+      const prompt = (answer.lang === "es" ? "¿" : "") + title +
+        (["ar", "ma"].includes(answer.lang) ? "؟" : answer.lang === "fr" ? " ?" : "?");
       if (wasCorrection && previousTitle === prompt && (refusal || /^(?:pas |je (?:ne )?veux pas)/iu.test(text)))
         return correct();
       status("");
       $("intentTitle").textContent = prompt;
       $("checkHint").textContent = t("repeatConfirm");
       card.hidden = false;
-      say(prompt, answer.lang);
+      say(intro ? intro + " " + prompt : prompt, answer.lang);
       afterReply();
     } catch (error) {
       if (!stopped) fail(error.status === 410 ? "expired" : "offline");
@@ -432,10 +437,14 @@ export function createConversation({
   }
   // Une sélection tactile suspend la transmission mais conserve la voix WebRTC.
   // Ne jamais mettre en attente une confirmation ou une phrase inachevée.
-  function hold() {
+  function hold(changingLanguage = false) {
     if (phase === "held") return true;
-    if (!["listening", "reply", "answer"].includes(phase) || pending || checking || correcting ||
-        awaiting || stopped) return false;
+    if (!["listening", "reply", "answer"].includes(phase) || checking || awaiting || stopped) return false;
+    if (changingLanguage) {
+      // Invalider l'ancienne proposition sans recréer la connexion audio.
+      hideCard();
+      correcting = false;
+    } else if (pending || correcting) return false;
     silence();
     pause();
     status("");

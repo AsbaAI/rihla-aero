@@ -74,7 +74,7 @@ def exercise(page, host):
     expect(ui("#modal #stage")).to_be_visible()
     expect(ui("#followUp")).to_be_checked()
     assert page.evaluate("tracks.length") == 0
-    with page.expect_response("**/v2/transcribe?lang=fr&preview=1", timeout=24000) as first:
+    with page.expect_response("**/v2/transcribe?lang=fr&preview=1&language_mode=auto", timeout=24000) as first:
         ui("#content .major").click()
     assert first.value.ok
     assert first.value.json()["preview"]["flight_code"] == "RX101"
@@ -304,7 +304,56 @@ def exercise_auto(page, host):
         assert page.evaluate("tracks.every(t=>t.readyState === 'ended')")
 
 
-def exercise_realtime(page, host):
+def exercise_languages(page, host):
+    """Même canal pour le choix vocal, les corrections et les changements tactiles."""
+    exercise_realtime(page, host, check_languages=True)
+
+
+def check_language_turns(page):
+    ui = page.locator
+    expect(ui("#autoLanguage")).to_have_attribute("aria-pressed", "true")
+    page.evaluate("turn('es-1', 'Hola, ¿dónde están los baños?')")
+    expect(ui("#intentTitle")).to_have_text("¿Los aseos?")
+    expect(ui("html")).to_have_attribute("lang", "es")
+    expect(ui("#capturedLabel")).to_have_text("Has dicho")
+    assert page.evaluate("""sent.some(e => e.response?.instructions?.includes('¡Hola, qué gusto recibirte! ¿Los aseos?')) &&
+        sent.some(e => e.session?.instructions?.startsWith("Conservar reglas") &&
+          e.session.instructions.includes('espagnol')) &&
+        sent.some(e => e.session?.audio?.input?.transcription?.language === "es")""")
+    page.evaluate("turn('es-2', 'No, la pharmacie')")
+    expect(ui("#intentTitle")).to_have_text("¿La farmacia?")
+    assert page.evaluate("sent.filter(e => e.response?.instructions?.includes('¡Hola')).length === 1")
+    page.evaluate("turn('es-3', 'sí')")
+    expect(ui("#guide")).to_be_visible()
+    expect(ui("html")).to_have_attribute("lang", "es")
+    page.evaluate("emit('output_audio_buffer.stopped', {response_id:'test'})")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    ui('[data-lang="en"]').click()
+    expect(ui("#autoLanguage")).to_have_attribute("aria-pressed", "false")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    page.evaluate("turn('en-1','Où sont les toilettes ?')")
+    expect(ui("#intentTitle")).to_have_text("The restrooms?")
+    expect(ui("html")).to_have_attribute("lang", "en")
+    assert page.evaluate("channel === firstChannel")
+    page.evaluate("turn('en-2', 'no')")
+    expect(ui("#checkRequest")).to_be_hidden()
+    page.evaluate("emit('output_audio_buffer.stopped', {response_id:'test'})")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    ui("#autoLanguage").click()
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    page.evaluate("turn('ma-1','عافاك فين كاينة الصيدلية؟')")
+    expect(ui("html")).to_have_attribute("lang", "ary")
+    expect(ui("html")).to_have_attribute("dir", "rtl")
+    expect(ui("#intentTitle")).to_have_text("الفرماسيان؟")
+    assert page.evaluate("""channel === firstChannel &&
+        sent.some(e => e.session?.instructions?.includes("darija marocaine")) &&
+        sent.some(e => e.session?.audio?.input?.transcription?.language === "ar")""")
+    ui("#end").click()
+    expect(ui("html")).to_have_attribute("lang", "fr")
+    expect(ui("#autoLanguage")).to_have_attribute("aria-pressed", "true")
+
+
+def exercise_realtime(page, host, check_languages=False):
     from services.main import app
     captured = page.locator("#capturedText")
     page.add_init_script("""
@@ -338,7 +387,10 @@ def exercise_realtime(page, host):
         }
         createOffer() { return {sdp:"v=0"}; }
         setLocalDescription(s) { this.localDescription = s; }
-        setRemoteDescription() { emit("session.created"); }
+        setRemoteDescription() {
+          emit("session.created", {session:{instructions:"Conservar reglas.",
+            audio:{input:{transcription:{model:"gpt-4o-transcribe",prompt:"Conservar vocabulario"}}}}});
+        }
         close() {}
       };
     """)
@@ -354,6 +406,8 @@ def exercise_realtime(page, host):
             emit("output_audio_buffer.stopped", {response_id:"test"});
         }""")
         expect(page.locator("#mic")).to_have_attribute("data-phase", "listening")
+        if check_languages:
+            return check_language_turns(page)
         page.locator("#services").click()
         expect(page.locator("#mic")).to_have_attribute("data-phase", "held")
         assert page.evaluate("!micTrack.enabled")
@@ -431,7 +485,7 @@ def exercise_realtime(page, host):
         expect(page.locator("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
         page.locator("#end").click()
         assert page.evaluate("micTrack.readyState === 'ended'")
-        assert page.evaluate("sent.at(-1).response?.instructions.includes('Bslama')")
+        assert page.evaluate("sent.at(-1).response?.instructions.includes('Bon voyage et à très bientôt au Maroc')")
         page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
         expect(page.locator("#stage.speaking")).to_have_count(0)
 
@@ -718,7 +772,7 @@ if __name__ == "__main__":
             try:
                 errors = []
                 for test in (exercise, exercise_auto, exercise_courtesy, exercise_device, exercise_interrupt,
-                             exercise_direct, exercise_refusal, exercise_realtime, exercise_key_refused, exercise_recovery,
+                             exercise_direct, exercise_refusal, exercise_realtime, exercise_languages, exercise_key_refused, exercise_recovery,
                              exercise_near_realtime):
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
                     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -727,10 +781,10 @@ if __name__ == "__main__":
                         with patch.object(speech, "recognize", return_value="R X cent un") as recognize:
                             test(page, host)
                             final = [call for call in recognize.call_args_list if not call.kwargs.get("partial")]
-                            assert len(final) == 1
+                            assert len(final) == 1, [(len(c.args[0]), c.args[1]) for c in final]
                             assert any(call.kwargs.get("partial") for call in recognize.call_args_list)
                             data, lang = final[0].args
-                            assert 9600 <= len(data) <= 320000 and any(data) and lang == "fr"
+                            assert 9600 <= len(data) <= 320000 and any(data) and lang == "auto"
                     else:
                         test(page, host)
                     print(test.__name__, "OK", flush=True)

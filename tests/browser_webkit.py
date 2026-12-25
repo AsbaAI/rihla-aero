@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 from browser_interactive import (
     demo, exercise_auto, exercise_key_refused, exercise_near_realtime,
-    exercise_realtime, speech,
+    exercise_languages, exercise_realtime, speech,
 )
 
 
@@ -40,7 +40,7 @@ if __name__ == "__main__":
     with patch.dict(os.environ, RIHLA_INTERACTIVE="1", OPENAI_API_KEY=""), demo() as host, \
             sync_playwright() as p, patch.object(speech, "available", return_value=True), \
             p.webkit.launch(executable_path=os.getenv("RIHLA_WEBKIT")) as browser:
-        for test in (exercise_auto, exercise_near_realtime, exercise_key_refused, exercise_realtime):
+        for test in (exercise_auto, exercise_near_realtime, exercise_key_refused, exercise_realtime, exercise_languages):
             page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True,
                                     has_touch=True, reduced_motion="reduce")
             errors = []

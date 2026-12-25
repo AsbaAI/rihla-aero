@@ -119,6 +119,16 @@ def _decode(raw, lang, *, partial=False):
         # Un contexte audio de 256 unités (20 ms chacune) suffit pour une
         # question de quatre secondes. Prévoir une marge pour les autres.
         seconds = len(samples) / 16_000
+        automatic = lang == "auto"
+        if automatic:
+            # Le mode auto natif peut choisir parmi une centaine de langues.
+            # Sélectionner dans le répertoire de la borne avant le décodage,
+            # sur le vrai signal, sans le silence ajouté aux commandes courtes.
+            # Whisper regroupe l'arabe standard et la darija sous le code ar.
+            _, scores = model.auto_detect_language(samples)
+            lang = max(("fr", "en", "es", "ar"), key=lambda code: scores.get(code, 0))
+            if partial and _final.locked():
+                return ""
         short_fr = lang == "fr" and 1.2 <= seconds < 1.8
         brief = short_fr or seconds < 1.6
         if brief:
@@ -127,14 +137,14 @@ def _decode(raw, lang, *, partial=False):
         # Arrondir par blocs de 32 unités, puis ajouter un bloc de silence.
         # Conserver plus de contexte pour les consonnes en fin de phrase.
         # Sous 3,6 s, 192 unités suffisent avec une marge d’au moins 320 ms.
-        minimum = 192 if seconds <= 3.6 else 256
+        minimum = 192 if seconds <= 3.6 and not automatic else 256
         context = max(minimum, (ceil(seconds / (32 * 0.020)) + 1) * 32)
         options = dict(
             # Vocabulaire de lieux uniquement. Ne jamais suggérer une décision.
             initial_prompt=_FR_CONTEXT if short_fr else "",
             audio_ctx=256 if short_fr else 512 if brief else context,
             no_timestamps=brief,
-            max_tokens=14 if short_fr else 17 if brief else 0,
+            max_tokens=14 if short_fr else 17 if brief else 64 if automatic else 0,
             # Pas de séries de réessais à température croissante sur du bruit.
             temperature_inc=0.0,
         )

@@ -15,6 +15,19 @@ Pour une démo privée, toucher **Mains libres**, lire le rappel de confidential
 
 Les enseignes Marjane, Café Atlas, Médina, Thé du Rif, Argan et Bab Fès sont des **repères fictifs de démonstration**. Aucune présence réelle, offre ou relation commerciale n’est garantie. Les repères sont calés sur les images du catalogue de simulation à 24 images par seconde. Les films fournis par un exploitant restent inchangés.
 
+## Choisir la langue
+
+**Auto** est actif à l’ouverture. La borne salue brièvement dans la langue affichée avant d’entendre le passager. La première phrase reconnaissable détermine ensuite la langue de l’échange. Le bouton plein indique la langue utilisée. Toucher un nom de langue verrouille ce choix. Retoucher **Auto** relance la détection à la prochaine phrase. Un identifiant comme « RX101 » seul ne suffit pas à reconnaître une langue.
+
+| Essai | Résultat à contrôler |
+| --- | --- |
+| Dire « Hola, ¿dónde están los baños? » | Rihla répond « ¡Hola, qué gusto recibirte! ¿Los aseos? » et affiche la confirmation en espagnol. |
+| Toucher **English**, puis écrire « Où sont les toilettes ? » | Réponse, destination, directions et mémo QR en anglais. |
+| Toucher **Auto**, puis dire « عافاك فين كاينة الصيدلية؟ » | Darija et affichage de droite à gauche. Si le son est ambigu, choisir **الدارجة**. |
+| Terminer ou quitter durablement la zone de présence en mains libres | La prochaine personne retrouve le mode Auto. |
+
+Le choix reste local à la visite. La détection dépend de la qualité de la transcription. Whisper partage le même code audio pour les deux variétés d’arabe. Une phrase courte ou prononcée dans le bruit peut demander une sélection manuelle.
+
 ## Essai de deux minutes
 
 Ouvrir la démo Render privée dans Safari au premier plan. Autoriser le micro et la caméra. Si nécessaire, toucher le bouton de démarrage audio. Faire l’essai avec des volontaires et des données fictives. Une clé OpenAI peut entraîner une facturation. En l’absence de voix, la saisie et les boutons restent utilisables.
@@ -23,7 +36,7 @@ Ouvrir la démo Render privée dans Safari au premier plan. Autoriser le micro e
 | --- | --- |
 | Dire « Mon toilette » pendant l’accueil | La voix s’interrompt. Rihla propose « Les toilettes ? ». Aucun trajet avant la confirmation. |
 | Relire **Vous avez dit**, puis toucher **Corriger** | La validation automatique disparaît. Attendre 4 s. Remplacer les toilettes par « Comment me rendre à la porte A03 ? ». Vérifier qu’une seule carte s’ouvre, vers A03. |
-| Attendre la fin du film | « Merci ! » après 3 s, QR de l’itinéraire encore 2 s plus tard. Après 10 s sans action sur le QR, l’accueil revient sans texte de la personne précédente. Poser une autre question sans redemander les capteurs. |
+| Attendre la fin du film | « Merci ! » après 3 s, QR de l’itinéraire encore 2 s plus tard. Après 10 s sans interaction, la carte disparaît et l’avatar revient en grand. Il souhaite bon voyage dans la langue retenue. Le mode muet affiche le texte seul. Poser une autre question sans redemander les capteurs en mode direct. |
 | Répondre « Non » | La première proposition est annulée. La nouvelle écoute dure au plus 10 s. Les fragments ne l’interrompent plus. |
 | Dire « Pas la pharmacie, plutôt la salle de prière » puis « Oui » | La carte, la direction annoncée et la destination correspondent à la salle de prière. |
 | Dire « Les toilettes », puis rester silencieux | Une fois la question terminée, le compte à rebours de 3 s commence. La prise de parole le suspend. Le guidage démarre une fois. |

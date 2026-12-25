@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from functools import lru_cache
 from io import BytesIO
 from shutil import which
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
@@ -374,6 +375,7 @@ def _prepare(req: Ask):
         "match": c.match.model_dump() if c.match else None,
         "selected_poi": previous_poi,
         "conversation": s.interactive,
+        "language_mode": req.language_mode,
         "offered_pois": offered,
         "scan": c.vision and c.scan,
     }
@@ -633,7 +635,8 @@ def _analyse(sid, role, scan, raw, attention=False, outfit=False, age_opt_in=Fal
 
 @router.post("/transcribe")
 async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | None = Header(None),
-                     preview: bool = False, partial: bool = False):
+                     preview: bool = False, partial: bool = False,
+                     language_mode: Literal["auto", "fixed"] | None = None):
     if not request.app.state.interactive:
         raise HTTPException(404)
     if not x_session_id:
@@ -651,12 +654,14 @@ async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | No
         raw.extend(part)
     if len(raw) < 9600 or len(raw) % 2:
         raise HTTPException(422, "INVALID_AUDIO")
+    # Au premier tour Whisper multilingue doit transcrire sans traduire.
+    source_language = "auto" if language_mode == "auto" else lang
     if partial:
         if preview:
             raise HTTPException(422, "PARTIAL_ONLY")
-        text = await run_in_threadpool(speech.recognize, raw, lang, partial=True)
+        text = await run_in_threadpool(speech.recognize, raw, source_language, partial=True)
     else:
-        text = await run_in_threadpool(speech.recognize, raw, lang)
+        text = await run_in_threadpool(speech.recognize, raw, source_language)
     lab.get(x_session_id, touch=False)
     running()
     # Regrouper la transcription et la lecture sans engagement. Les commandes
@@ -667,7 +672,7 @@ async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | No
         "fin de la conversation", "stop listening", "parar", "توقف", "حبس",
     }:
         result["preview"] = await run_in_threadpool(
-            ask, Ask(session_id=x_session_id, lang=lang, text=text, preview=True)
+            ask, Ask(session_id=x_session_id, lang=lang, text=text, preview=True, language_mode=language_mode)
         )
     return result
 

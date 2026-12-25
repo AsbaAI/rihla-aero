@@ -25,6 +25,28 @@ class InteractiveDemo(unittest.TestCase):
         self.sid = self.client.post("/v2/session", json={"kiosk": "B01"}).json()["session_id"]
         self.client.headers["X-Session-ID"] = self.sid
 
+    @patch.object(speech, "available", return_value=True)
+    def test_language_preview_and_choice(self, _):
+        def preview(language_mode):
+            return self.client.post(
+                "/v2/transcribe?lang=es&preview=1&language_mode=" + language_mode,
+                content=b"\0" * 16000, headers={"Content-Type": "application/octet-stream"},
+            )
+        with patch.object(speech, "recognize", return_value="Where is the pharmacy?") as recognize:
+            self.assertEqual(preview("auto").json()["preview"]["detected_language"], "en")
+            self.assertEqual(recognize.call_args.args[1], "auto")
+            fixed = preview("fixed").json()["preview"]
+            self.assertEqual((fixed["lang"], fixed["intent"]), ("es", "pharmacy"))
+            self.assertEqual(recognize.call_args.args[1], "es")
+            self.assertEqual(self.lab.get(self.sid).lang, "fr")
+            self.assertEqual(preview("unknown").status_code, 422)
+            self.assertEqual(recognize.call_count, 2)
+        result = self.client.post("/v2/ask", json={
+            "session_id": self.sid, "lang": "es", "language_mode": "fixed", "text": "Where is the pharmacy?"
+        }).json()
+        self.assertEqual(result["message"], fixed["message"])
+        self.assertEqual(self.lab.get(self.sid).lang, "es")
+
     def test_scope(self):
         c = self.client
         info = c.get("/v2/status")

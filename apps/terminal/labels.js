@@ -1,6 +1,20 @@
 import { extraLabel } from "./languages-extra.js";
 // FR, EN, AR. Le texte provenant des services reste distinct de ces libellés.
 const words = {
+  autoLanguage: [
+    "Auto · Détecter la langue à la première phrase",
+    "Auto · Detect the language when you speak",
+    "تلقائي · تحديد اللغة عند التحدث",
+    "Auto · Detectar el idioma al hablar",
+    "تلقائي · نعرف اللغة ملي تهضر",
+  ],
+  warmIntro: [
+    "Bonjour et bienvenue !", "Hello and welcome!", "أهلاً وسهلاً بك!", "¡Hola, qué gusto recibirte!", "مرحبا بيك!",
+  ],
+  journeyWish: [
+    "Bon voyage ! À très bientôt.", "Have a wonderful trip! See you soon.", "رحلة سعيدة! إلى اللقاء.",
+    "¡Buen viaje! ¡Hasta pronto!", "بالسلامة، نتمنّى ليك رحلة زوينة!",
+  ],
   voiceChoice: ["Voix IA", "AI voice", "صوت المساعدة", "Voz de IA", "صوت المساعدة"],
   defaultVoice: ["Choix de la borne", "Kiosk default", "الصوت الافتراضي", "Predeterminada", "الصوت العادي"],
   marin: ["Marin · chaleureuse", "Marin · warm", "Marin · دافئة", "Marin · cálida", "Marin · دافئة"],
@@ -175,7 +189,7 @@ const words = {
     "عندك الوقت تشوف الصناعة التقليدية فأطلس.",
   ],
   goodbye: [
-    "Bon voyage et à très bientôt au Maroc. Bslama !",
+    "Bon voyage et à très bientôt au Maroc !",
     "Have a great trip!",
     "رحلة موفقة!",
     "¡Buen viaje!",

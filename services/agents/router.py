@@ -24,7 +24,26 @@ def has(text: str, pattern: str) -> bool:
     return bool(re.search(r"\b(?:" + pattern + r")\b", text))
 
 
-def detect(text: str, default: str) -> str:
+def detect(text: str, default: str | None) -> str | None:
+    # En mode automatique une référence de vol ou un « OK » ne suffit pas
+    # à choisir la langue. Distinguer la darija avant le test de l'alphabet.
+    if default is None:
+        if text in {"ok", "okay", "اه", "لا", "واخا", "نعم", "تمام", "صحيح", "ايه", "ايوه"}:
+            return None
+        if has(text, "فين|كاينة?|شحال|بغيت|بغينا|عافاك|واش|كيدايرة?|بزاف|ديالي?|الطواليط|طواليط|بغيتك|لباس|"
+                     "كيفاش|عفاك|زوين|وريني|نعاونك|غادي|باغي|كندير|شنو|اشنو|بسلامة|مرحبا بيك|"
+                     "kayna?|kifach|bghit|bghina|chhal|wach|3afak|afak|salam(?: 3likom| alaykoum)?|bla drouj|bla droj"):
+            return "ma"
+        if has(text, "toilets?|restrooms?|bathrooms?|pharmacy|prayer room|luggage|boarding pass|"
+                     "airport|excuse me|welcome|looking for|i am|i want"):
+            return "en"
+        if has(text, "toilettes?|sanitaires|salle de priere|bagages?|excusez moi|s il vous plait|"
+                     "bienvenue|coucou|votre|aidez|cherche|voudrais|vos|vous|peux tu|tu peux|tu m entends"):
+            return "fr"
+        if has(text, "buenas|buen dia|disculpe|me gustaria|servicios|salida|perdon|estoy buscando|"
+                     "puedo|me puede|quisiera|ayudarme|ayudarte"):
+            return "es"
+
     if re.search("[ء-ي]", text) or has(text, "fin kayn|fin kayna|kifach|bghit|chhal|wach|3afak|salam 3likom|bla droj|bla drouj"):
         # Ne pas basculer en arabe standard quand le visiteur a choisi la darija.
         return "ma" if default == "ma" else "ar"
@@ -45,7 +64,7 @@ def detect(text: str, default: str) -> str:
     if has(text, "ca va|au revoir|a bientot|et vous|et toi|bon courage|bonne chance|maroc|j ai peur|appreciez|"
                  "bonjour|bonsoir|salut|merci|ou est|ou sont|comment|mon|ma|je|svp|quel|quelle|vols?|porte|embarquements?|mes|urgence|secours|perdus?|enfants?|aidez moi|combien|retard|escalier[s]?|sans marches?|billet|petit cafe|le cafe|la boutique|le shop|en famille|rester ici|attendre ici|aeroport|la police|pharmacie|aide|m aider|j ai besoin"):
         return "fr"
-    return default if default in LANGUAGES else "fr"
+    return default if default is None or default in LANGUAGES else "fr"
 
 
 # Les références de vol passent directement au moteur métier. Aucune comparaison de personnes.
@@ -478,7 +497,11 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     # « للصلاة » et « بالمطار » redeviennent « الصلاة » et « المطار ».
     # Préserver les noms de parents et les vœux « بالسلامة » et « بالتوفيق ».
     norm = re.sub(r"\b(?!(?:بال(?:سلامة|توفيق)|وال(?:دتي|دي|ديا|دين|دينا|يديا))\b)(?:لل|[وبف]ال)(?=[ء-ي]{3})", "ال", norm)
-    locale = detect(norm, lang)
+    mode = data.get("language_mode")
+    detected = detect(norm, None) if mode == "auto" else None
+    # La langue des réponses est indépendante du routage des intentions.
+    # Conserver le comportement des anciens clients sans préférence explicite.
+    locale = (detected or lang) if mode else detect(norm, lang)
     kiosk = data.get("kiosk", "").removeprefix("kiosk.").upper()
     if not re.fullmatch("[A-Z0-9]{1,12}", kiosk):
         kiosk = "—"
@@ -489,6 +512,8 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         result = {"message": phrase(intent, locale, kiosk=kiosk, code=code, **(values or {})),
                   "lang": locale, "agent": agent, "intent": intent, "flight_code": code,
                   "assist": assist, "tokens": tokens, "model": model, "poi": poi or POIS.get(intent)}
+        if detected:
+            result["detected_language"] = detected
         if intent == "information":
             describe_information(result, normalize(text))
         if step_free:

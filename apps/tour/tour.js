@@ -1,7 +1,120 @@
 const tourLanguages = ["fr", "en", "ar", "es", "ary-MA"];
 
+// Cadres sur une grille de 836 × 470. Ne pas réutiliser les textes et codes
+// de porte illustratifs des références pour guider (notamment E3 sur la 03).
+const cafe = ["02-galerie", 647, 112, 189, 160];
+const boutique = ["02-galerie", 80, 182, 172, 95];
+const desk = ["01-enregistrement", 0, 165, 164, 134];
+const seating = ["03-embarquement", 510, 16, 326, 315];
+const tarmac = ["03-embarquement", 630, 80, 206, 118];
+const palm = ["07-passage-est", 591, 103, 142, 176];
+const arrivals = {
+  "node.central": ["06-centre", 0, 0, 836, 316],
+  "node.east": ["07-passage-est", 0, 102, 836, 210],
+  "node.checkin": ["08-formalites", 90, 161, 656, 168],
+  "node.hallA": ["09-galerie-a", 164, 78, 410, 254],
+  "node.hallB": ["10-galerie-b", 0, 148, 836, 182],
+  "poi.cafe": cafe,
+  "poi.help": ["05-accueil", 173, 16, 429, 269],
+  "poi.prayer": ["11-services", 0, 35, 231, 295],
+  "poi.wc": ["11-services", 601, 41, 235, 259],
+  "poi.train": ["12-gare", 453, 109, 383, 212],
+};
+function materialsFor(to) {
+  const destination = arrivals[to] || arrivals[to.startsWith("gate.B") ? "node.hallB" : "node.hallA"];
+  const lounge = to === "node.east" ? palm : seating;
+  const counter = to === "node.checkin" ? desk : boutique;
+  return { destination, lounge, counter, cafe, tarmac, palm };
+}
+
+function surface(width, height) {
+  const image = document.createElement("canvas");
+  image.width = width;
+  image.height = height;
+  return image;
+}
+
+// Une requête par fichier. Ne conserver que les petits cadrages en mémoire,
+// jamais l'ensemble des panoramas décodés de 1,6 Mpx.
+const textures = new Map();
+const files = new Map();
+const sourceRegions = new Set([boutique, desk, seating, tarmac, palm, ...Object.values(arrivals)]);
+function loadMaterial([name]) {
+  if (!files.has(name)) {
+    const image = new Image();
+    image.src = "/tour/cmn/" + name + ".webp";
+    files.set(name, image.decode().then(() => {
+      const sx = image.width / 836, sy = image.height / 470;
+      for (const crop of sourceRegions) {
+        if (crop[0] !== name) continue;
+        const [, x, y, w, h] = crop;
+        const tile = surface(Math.min(1050, w * 2), Math.min(540, h * 2));
+        tile.getContext("2d").drawImage(image, x * sx, y * sy, w * sx, h * sy, 0, 0, tile.width, tile.height);
+        textures.set(crop, tile);
+      }
+    }).catch(() => files.delete(name)));
+  }
+  return files.get(name);
+}
+
+const activeScene = new WeakMap();
+const facades = new Map();
+let pillar;
+
+function gradient(ctx, width, colors) {
+  const paint = ctx.createLinearGradient(0, 0, width, 0);
+  colors.forEach((color, i) => paint.addColorStop(i / (colors.length - 1), color));
+  return paint;
+}
+
+// Rosaces en laiton ajouré des frises et des chapiteaux.
+function lattice(ctx, x, y, width, height, unit) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, width, height);
+  ctx.clip();
+  ctx.fillStyle = "#664427";
+  ctx.fillRect(x, y, width, height);
+  ctx.strokeStyle = "#ffdaa0";
+  ctx.lineWidth = unit * .052;
+  ctx.beginPath();
+  for (let u = x; u <= x + width + unit; u += unit) {
+    for (let v = y; v <= y + height + unit; v += unit) {
+      for (let i = 0; i <= 16; i++) {
+        const angle = i * Math.PI / 8;
+        const r = unit * (i % 2 ? .31 : .55);
+        const px = u + Math.cos(angle) * r, py = v + Math.sin(angle) * r;
+        if (i) ctx.lineTo(px, py);
+        else ctx.moveTo(px, py);
+      }
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function columnTexture() {
+  const image = surface(140, 860);
+  const c = image.getContext("2d");
+  const steel = gradient(c, 140, ["#675444", "#c2ad96", "#fffbeb", "#bda995", "#928273",
+    "#988879", "#c3b5a6", "#ede9e4", "#d3d5d7", "#9a9389", "#66574b"]);
+  c.fillStyle = steel;
+  c.fillRect(0, 0, 140, 859);
+  lattice(c, 0, 158, 140, 95, 35);
+  c.globalAlpha = .27;
+  c.fillRect(0, 158, 140, 95);
+  c.globalAlpha = 1;
+  for (const y of [1, 151, 254, 786, 835]) {
+    c.fillStyle = "#6e5333";
+    c.fillRect(0, y, 140, 7);
+    c.fillStyle = "#ffe6b7";
+    c.fillRect(0, y + 4, 140, 3);
+  }
+  return image;
+}
+
 // Maquette fictive. Projection perspective de surfaces 3D sur une toile 1120 × 490.
-function renderLeg(canvas, leg, locale, rtl, captions = true, signsOnly = false) {
+function renderLeg(canvas, leg, locale, rtl, captions = true) {
   const gate = leg.to.slice(5),
     departure = leg.to.startsWith("gate.");
   const left = leg.turn === "left",
@@ -30,20 +143,24 @@ function renderLeg(canvas, leg, locale, rtl, captions = true, signsOnly = false)
   const ctx = canvas.getContext("2d"),
     W = 1120,
     H = 490,
-    F = 735,
+    F = 705,
     pi = Math.PI;
-  let camX, camZ, eye, cs, sn, cy, glow;
+  let camX, camZ, eye, cs, sn, cy;
 
-  if (canvas.width !== W) canvas.width = W;
-  if (canvas.height !== H) canvas.height = H;
+  // Conserver le même cadrage en réduisant la surface à peindre sur téléphone.
+  const width = canvas.parentElement?.clientWidth;
+  const scale = width && width <= 540 ? .7 : 1;
+  if (canvas.width !== W * scale) canvas.width = W * scale;
+  if (canvas.height !== H * scale) canvas.height = H * scale;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
   const g = (a, b, stops) => {
     const v = ctx.createLinearGradient(0, a, 0, b);
     stops.forEach((s, i) => v.addColorStop(i / (stops.length - 1), s));
     return v;
   };
-  const ceiling = g(0, 310, ["#b9b4a6", "#e9dec9", "#e6d7bb"]);
+  const ceiling = g(0, 230, ["#bd9d7f", "#ebd4b8", "#96806d"]);
   const sky = g(60, 329, ["#69b6dc", "#a2d6e7", "#f5ead0", "#b49679"]);
-  const floor = g(264, 490, ["#c2bbaa", "#dad4c5", "#bfb6a4"]);
+  const floor = g(208, 490, ["#c1a58b", "#f2dfc7", "#e0cdb4", "#b09984"]);
   function plane(points, color) {
     let src = [],
       out = [],
@@ -87,10 +204,14 @@ function renderLeg(canvas, leg, locale, rtl, captions = true, signsOnly = false)
       v = x * sn + z * cs;
     return v > 0.18 ? [560 + (flip * F * (x * cs - z * sn)) / v, cy - (F * (p[1] - eye)) / v, v] : null;
   }
-  const ground = [],
+  const arrows = [],
+    ground = [],
     roof = [],
     walls = [],
-    objects = [];
+    approach = [],
+    turnSign = [],
+    afterTurn = [],
+    arrivalSign = [];
   function batch(list, x, z) {
     const draws = [];
     list.push({ x, z, draws });
@@ -110,23 +231,40 @@ function renderLeg(canvas, leg, locale, rtl, captions = true, signsOnly = false)
   const G = batch(ground, 0, 0),
     C = batch(roof, 0, 0);
   flat(G, -8, -3, 43, 40, 0, floor);
-  for (let x = -6; x <= 40; x += 1.5) flat(G, x, 0, x + 0.012, 35, 0, "#968e7e");
-  for (let z = 0; z <= 35; z += 1.5) flat(G, -6, z, 40, z + 0.012, 0, "#9d9483");
-  for (let k = 0; k < 2; k++) {
-    const tr = (x, y, z) => (k ? [z, y, 29 - x] : [x, y, z]);
-    const f = (q, x, z, X, Z, y, c) => q([tr(x, y, z), tr(X, y, z), tr(X, y, Z), tr(x, y, Z)], c);
-    const from = k ? 6 : 0,
-      to = k ? 40 : 35;
-    f(C, -6.2, from, 6.2, to, 6.3, ceiling);
-    for (let x = -6; x < 6; x += 0.6) f(C, x, from, x + 0.018, to, 6.29, "#998974");
-    for (let z = from; z < to; z += 4) {
-      f(C, -6, z, 6, z + 0.32, 6.23, "#a67249");
-      f(C, -6, z + 0.04, 6, z + 0.25, 6.21, "#d5a271");
-      for (let x = -4; x <= 4; x += 2) f(C, x, z + 0.6, x + 0.09, z + 3.68, 6.2, "#fffdf4");
-      G([tr(-6, 0.01, z), tr(1, 0.01, z - 3), tr(1, 0.01, z - 0.4), tr(-6, 0.01, z + 2.7)], "#fff7d449");
+  // Granit poli, joints et incrustations. Le couloir tourne autour de (5, 24).
+  for (let x = -6; x <= 40; x += 1.5) flat(G, x, 0, x + .012, 35, 0, "#88746289");
+  for (let z = 0; z <= 35; z += 1.5) flat(G, -6, z, 40, z + .012, 0, "#88746289");
+  for (let k = 0; k < (straight ? 1 : 2); k++) {
+    const point = (x, y, z) => (k ? [z, y, 29 - x] : [x, y, z]);
+    const f = (q, x, z, X, Z, y, c) => q([point(x, y, z), point(X, y, z), point(X, y, Z), point(x, y, Z)], c);
+    const from = k ? 6 : 0, to = k ? 40 : 35;
+    f(C, -6.1, from, 6.1, to, 5.3, ceiling);
+    for (let x = -6; x < 6; x += .16) f(C, x, from, x + .023, to, 5.29, "#6f51395a");
+    for (const x of [-4.6, -2.8, 2.8, 4.6]) {
+      f(C, x, from, x + .11, to, 5.26, "#7a5c43");
+      f(C, x, from, x + .075, to, 5.22, "#fffce1");
     }
-    for (let x of [-4.7, -4.5, 4.5, 4.7]) f(C, x, from, x + 0.08, to, 6.18, "#fffbe9");
-    for (let x of [-3.9, 3.9]) f(G, x, from, x + 0.055, k ? 40 : 23, 0.01, "#9a795a");
+    for (let z = from; z < to - 3; z += 4) {
+      f(C, -2.31, z, 2.31, z + 3.84, 5.27, "#856b55");
+      f(C, -2.2, z + .1, 2.2, z + 3.72, 5.26, "#e0f3ff");
+      for (const sign of [-1, 1]) {
+        const x = sign * 2.2;
+        for (const v of [z, z + 3.84])
+          C([point(0, 5.22, z + 1.92), point(x, 5.22, v),
+             point(x, 5.22, v + .12), point(0, 5.22, z + 2.04)], "#b3987c");
+        f(C, x, z, x + .06, z + 3.8, 5.22, "#fce6c5");
+        f(C, 3.1 * sign, z + .34, 4.26 * sign, z + .43, 5.2, "#fff9e7");
+      }
+      f(C, -.04, z, .04, z + 3.84, 5.21, "#b49b80");
+      f(C, -2.2, z + 1.88, 2.2, z + 1.96, 5.21, "#b49b80");
+      G([point(-6, 0, z), point(3.5, 0, z - 3.8), point(3.5, 0, z - 2), point(-6, 0, z + 2.3)], "#fff8da43");
+      f(G, -1.85, z, 1.85, z + 2.8, 0, "#ffffff20");
+    }
+    for (const x of [-3.65, 3.45]) {
+      const end = k ? 40 : straight ? 35 : 23;
+      f(G, x, from, x + .2, end, 0, "#53483dec");
+      f(G, x + .08, from, x + .12, end, 0, "#ddbe82");
+    }
   }
   function path(s, offset = 0) {
     if (straight) return [offset, 0.03, s];
@@ -138,20 +276,21 @@ function renderLeg(canvas, leg, locale, rtl, captions = true, signsOnly = false)
       Math.min(s, 24) + (5 - offset) * Math.sin(turn),
     ];
   }
-  for (let s = 2; s < (straight ? 34 : 66.3); s += 0.5)
-    G([path(s, -0.6), path(s, 0.6), path(s + 0.51, 0.6), path(s + 0.51, -0.6)], "#007c695a");
-  for (let s = 3; s < (straight ? 34 : 65.9); s += 2.8)
-    G(
-      [
-        path(s, -0.49),
-        path(s + 0.67),
-        path(s, 0.49),
-        path(s + 0.24, 0.49),
-        path(s + 0.91),
-        path(s + 0.24, -0.49),
-      ],
-      "#fbfff6",
-    );
+  // Les chevrons sont des surfaces au sol. Trois épaisseurs conservent leur
+  // silhouette sur les reflets, dans les virages et en vision monochrome.
+  function chevron(mark, s, width, thickness, shift, color) {
+    const base = s + shift;
+    mark([path(base, -width), path(base + width), path(base, width),
+       path(base + thickness, width), path(base + width + thickness),
+       path(base + thickness, -width)], color);
+  }
+  for (let s = 2.6; s < (straight ? 33.3 : 65.1); s += 2.45) {
+    const [x, , z] = path(s + .8);
+    const mark = batch(arrows, x, z);
+    chevron(mark, s, .94, .86, -.13, "#63151a76");
+    chevron(mark, s, .92, .79, -.055, "#fffaf1");
+    chevron(mark, s, .85, .57, .12, "#e00b24");
+  }
   // Décor fictif, sans lien avec les offres ni les destinations du moteur de guidage.
   const shops = [
     ["ARGAN", "أركان", "#813a2b"],
@@ -161,115 +300,134 @@ function renderLeg(canvas, leg, locale, rtl, captions = true, signsOnly = false)
     ["THÉ DU RIF", "شاي الريف", "#1b5044"],
     ["BAB FÈS", "باب فاس", "#853044"],
   ];
-  function facade(x, z, dx, dz, nx, nz, w, style, index) {
-    if (signsOnly && style !== "shop") return;
-    const q = batch(walls, x + (w * dx) / 2, z + (w * dz) / 2);
-    const pt = (u, y, d = 0) => [x + dx * u + nx * d, y, z + dz * u + nz * d];
-    function rect(l, b, r, t, col, d = 0) {
-      q([pt(l, b, d), pt(r, b, d), pt(r, t, d), pt(l, t, d)], col);
-    }
-    function beam(l, b, r, t, width, col) {
-      q([pt(l, b), pt(l + width, b), pt(r + width, t), pt(r, t)], col);
-    }
-    rect(-0.02, -0.1, w + 0.02, 6.43, "#e8d7ba");
-    if (style === "glass") {
-      rect(0.06, 0.28, w - 0.06, 5.96, sky);
-      for (let i = 0; i < 6; i++) {
-        const h = 0.9 + 0.35 * Math.sin(index * 6 + i * 5);
-        rect((w * i) / 6, 0.3, (w * (i + 1)) / 6, h, "#9dabb2");
-        rect((w * i) / 6 + 0.1, 0.5, (w * (i + 1)) / 6 - 0.1, h - 0.1, "#c4c2b7");
+  const crops = materialsFor(leg.to);
+  const column = (pillar ??= columnTexture());
+  const placeholders = new Map();
+  const columns = [];
+  // Les vitrines et la destination sont des plans verticaux dans le volume
+  // de la galerie. Les reflets prolongent chaque plan sous le dallage.
+  function facade(x, z, dx, dz, w, style, index) {
+    const q = batch(walls, x + w * dx / 2, z + w * dz / 2);
+    const pt = (u, y) => [x + dx * u, y, z + dz * u];
+    q({ a: pt(-.01, 5.32), b: pt(w + .01, 5.32), bottom: pt(0, 0), style, index }, null);
+    if (style === "glass" || (style === "shop" && index % 2)) columns.push([x + dz * 1.13, 0, z - dx * 1.13]);
+  }
+  for (let i = 0; i < 7; i++) facade(-6, i * 5, 0, 1, 5, "glass", i);
+  for (let i = 0; i < (straight ? 6 : 4); i++)
+    facade(6, (i + 1) * 5.75, 0, -1, 5.75, "shop", i);
+  if (straight) facade(-6, 35, 1, 0, 12, "exit", 0);
+  else {
+    for (let i = 0; i < 8; i++) facade(-6 + i * 5.75, 35, 1, 0, 5.75, "glass", i);
+    for (let i = 0; i < 6; i++) facade(40 - i * (34 / 6), 23, -1, 0, 34 / 6, "shop", i);
+    facade(40, 35, 0, -1, 12, "exit", 0);
+  }
+
+  function facadeTexture({ style, index }) {
+    const shop = style === "shop", exit = style === "exit";
+    const scenery = [crops.lounge, crops.palm, crops.tarmac][index % 3];
+    const crop = shop ? (index % 2 ? crops.cafe : crops.counter) : exit ? crops.destination : scenery;
+    const key = shop ? index + ":" + rtl + ":" + crop[0] : exit ? style : scenery;
+    // Les façades déjà chargées sont communes à plusieurs étapes. La grande
+    // vue d'arrivée et les solutions de repli restent propres à ce tronçon.
+    const loaded = textures.has(crop);
+    const panels = loaded && !exit ? facades : placeholders;
+    if (panels.has(key)) return panels.get(key);
+    const w = exit ? 1200 : 560, h = 532;
+    const size = !loaded ? .25 : exit ? .8 : .5;
+    const tile = surface(w * size, h * 2 * size), c = tile.getContext("2d");
+    c.scale(size, size);
+    const rect = (color, x, y, width, height) => {
+      c.fillStyle = color;
+      c.fillRect(x, y, width, height);
+    };
+    const photo = (crop, x, y, width, height) => {
+      const img = textures.get(crop);
+      if (img) c.drawImage(img, x, y, width, height);
+    };
+    const steel = gradient(c, w, ["#54483f", "#ddcdb7", "#594938", "#ebdfcd"]);
+    const windows = c.createLinearGradient(0, 0, 0, h);
+    windows.addColorStop(0, "#8ecde9");
+    windows.addColorStop(.7, "#eaf8ff");
+    windows.addColorStop(1, "#5a6769");
+    rect(windows, 0, 0, w, h);
+    if (shop) {
+      const [name, ar, color] = shops[index % shops.length];
+      rect("#846044", 0, 0, w, h);
+      for (let x = 0; x < w; x += 12) rect("#d6b791", x, 0, 8, 85);
+      if (loaded) lattice(c, 0, 83, w, 62, 42);
+      rect(color, 0, 145, w, 84);
+      rect("#ffe29d", 0, 224, w, 5);
+      c.direction = rtl ? "rtl" : "ltr";
+      c.fillStyle = "#fff9e4";
+      c.font = "bold 55px Arial,sans-serif";
+      c.textAlign = "center";
+      c.fillText(rtl ? ar : name, w / 2, 204, w - 76);
+      for (let i = 0; i < 5; i++) {
+        rect("#435053", i * 112, 231, 107, 294);
+        for (let j = 0; j < 4; j++) rect("#edc677", i * 112, 368 + j * 35, 107, 5);
       }
-      for (let k = 1; k < 4; k++) rect((k * w) / 4 - 0.028, 0.2, (k * w) / 4 + 0.028, 5.96, "#426367");
-      for (let y of [0.3, 1.1, 3.45, 5.84]) rect(0.04, y, w - 0.04, y + 0.055, "#506b6c");
-      for (let i = 0; i < 4; i++) {
-        let l = (w * i) / 4,
-          r = l + w / 4;
-        beam(l, 3.5, r, 5.84, 0.034, "#a2683c");
-        beam(l, 5.84, r, 3.5, 0.034, "#a2683c");
-        beam(l, 4.67, (l + r) / 2, 5.84, 0.034, "#a2683c");
-        beam(l, 4.67, (l + r) / 2, 3.5, 0.034, "#a2683c");
-        beam(r, 4.67, (l + r) / 2, 5.84, 0.034, "#a2683c");
-        beam(r, 4.67, (l + r) / 2, 3.5, 0.034, "#a2683c");
+      photo(crop, 0, 230, w, 298);
+      for (let x of [0, 164, 392, 551]) rect("#392e23", x, 230, 9, 300);
+    } else if (exit) {
+      const [, , , cw, ch] = crops.destination;
+      const width = Math.min(w, Math.round(h * cw / ch));
+      const height = Math.min(h, Math.round(w * ch / cw));
+      const margin = (w - width) / 2;
+      if (margin > 0) for (const x of [0, w - margin]) {
+        photo(crops.lounge, x, 0, margin, h);
+      }
+      for (let i = 0; i < w; i += 100) rect("#504c4a", i, 0, 6, h);
+      rect(steel, 0, 0, w, h - height);
+      if (h - height > 30) lattice(c, 0, h - height - 45, w, 45, 45);
+      photo(crops.destination, margin, h - height, width, height);
+      for (const x of [margin - 36, w - margin]) {
+        rect("#ca9451", x, 0, 36, h);
+        lattice(c, x + 3, 0, 30, h, 30);
       }
     } else {
-      const shop = shops[index % shops.length];
-      const head = style === "exit" ? label : shop[rtl ? 1 : 0];
-      rect(0.07, 0.03, w - 0.07, 4.18, "#19383a");
-      rect(0.14, 0.06, w - 0.14, 3.25, "#4a6461");
-      for (let k = 0; k < 5; k++) {
-        let l = 0.18 + (k * (w - 0.36)) / 5,
-          r = l + (w - 0.36) / 5;
-        rect(l, 0.11, r - 0.04, 3.17, k === 2 ? "#243f43" : k % 2 ? "#71918e" : "#648280");
-        if (k !== 2 && style !== "exit") {
-          rect(l + 0.09, 0.43, r - 0.12, 1.01, "#be925b");
-          for (let a = 0; a < 3; a++) {
-            rect(l + 0.07, 1.16 + 0.43 * a, r - 0.08, 1.22 + 0.43 * a, "#f4da99");
-            rect(l + 0.17, 1.22 + 0.43 * a, r - 0.17, 1.42 + 0.43 * a, a === 1 ? "#b97050" : "#d5b881");
-          }
-        }
+      photo(scenery, 0, 0, w, h);
+      if (scenery === tarmac) {
+        for (let i = 0; i < w; i += 140) rect("#3c3932", i, 0, 6, h);
+        rect(steel, 0, 348, w, 7);
+        rect("#665d51", 0, 488, w, 42);
       }
-      rect(0.08, 3.26, w - 0.08, 4.14, index === 2 ? "#006b58" : "#14383b");
-      rect(0.06, 3.23, w - 0.06, 3.28, "#ffd989");
-      for (let a = 0.15; a < w; a += 0.22) rect(a, 4.18, a + 0.07, 6.22, "#b68c60");
-      if (style === "exit" && departure) {
-        // Seuil, baies, portes vitrées et repères de la zone d'embarquement.
-        rect(0.11, 0.15, w - 0.11, 3.2, "#153d43");
-        for (let j = 0; j < 8; j++) {
-          const l = 0.18 + j * 1.46;
-          rect(l, 0.21, l + 1.39, 3.13, j === 3 || j === 4 ? "#72b7b1" : "#86bac5");
-          rect(l, 0.25, l + 1.39, 0.92, "#849b9f");
-          rect(l, 1.18, l + 1.39, 1.27, "#effbee");
-          beam(l + 0.03, 1.33, l + 0.73, 3.08, 0.32, "#ffffff29");
-        }
-        rect(5.86, 0.18, 6.03, 3.2, "#153d43");
-        for (const l of [3.24, 7.46]) {
-          rect(l, 0.13, l + 1.19, 3.16, "#123337");
-          rect(l + 0.045, 2.05, l + 1.145, 3.09, "#ffda48");
-          q(
-            { a: pt(l + 0.05, 2.89), b: pt(l + 1.14, 2.89), bottom: pt(l + 0.05, 2.27), plate: true },
-            null,
-          );
-          for (let j = 0; j < 5; j++) rect(l + 0.1, 0.4 + 0.24 * j, l + 1.09, 0.43 + 0.24 * j, "#316966");
-        }
-      }
-      q(
-        {
-          a: pt(0.12, 4.12),
-          b: pt(w - 0.12, 4.12),
-          bottom: pt(0.12, 3.27),
-          head,
-          shop: true,
-          color: shop[2],
-          exit: style === "exit",
-        },
-        null,
-      );
+      rect("#deedff26", 0, 0, w, h);
+      rect("#534939", 0, 0, 12, h);
+      rect("#cfc3b4", 12, 0, 4, h);
+      rect(steel, 0, 89, w, 8);
     }
-    for (let x of [0, w - 0.16]) rect(x, 0, x + 0.16, 6.33, "#a48055");
-    rect(0, 0, w, 0.12, "#395354");
+    rect(steel, 0, h - 6, w, 6);
+    // Le reflet est calculé une seule fois et s'estompe au loin.
+    c.translate(0, h * 2);
+    c.scale(1, -1);
+    c.globalAlpha = exit ? .14 : .18;
+    c.drawImage(tile, 0, 0, tile.width, tile.height / 2, 0, 0, w, h);
+    const fade = c.createLinearGradient(0, 0, 0, h);
+    fade.addColorStop(0, "#000");
+    fade.addColorStop(1, "#0000");
+    c.globalCompositeOperation = "destination-out";
+    c.globalAlpha = .96;
+    rect(fade, 0, 0, w, h);
+    panels.set(key, tile);
+    return tile;
   }
-  for (let i = 0; i < 7; i++) facade(-6, i * 5, 0, 1, 1, 0, 5, "glass", i);
-  for (let i = 0; i < (straight ? 6 : 4); i++) facade(6, (i + 1) * 5.75, 0, -1, -1, 0, 5.75, "shop", i);
-  if (straight) facade(-6, 35, 1, 0, 0, -1, 12, "exit", 0);
-  else for (let i = 0; i < 8; i++) facade(-6 + i * 5.75, 35, 1, 0, 0, -1, 5.75, "glass", i);
-  for (let i = 0; i < 6; i++) facade(40 - i * (34 / 6), 23, -1, 0, 0, 1, 34 / 6, "shop", i);
-  facade(40, 35, 0, -1, -1, 0, 12, "exit", 0);
-  function sign(x, z, rot, right, w) {
-    const q = batch(objects, x, z),
+  function sign(group, x, z, rot, right, w) {
+    const q = batch(group, x, z),
       pt = (a, y) => (rot ? [x, y, z - a] : [x + a, y, z]);
     for (let l of [-w * 0.37, w * 0.37])
-      q([pt(l, 5.14), pt(l + 0.055, 5.14), pt(l + 0.055, 6.33), pt(l, 6.33)], "#193535");
-    q([pt(-w / 2, 5.18), pt(w / 2, 5.18), pt(w / 2, 3.15), pt(-w / 2, 3.15)], "#102c32");
+      q([pt(l, 3.80), pt(l + 0.034, 3.80), pt(l + 0.034, 5.34), pt(l, 5.34)], "#193535");
+    q([pt(-w / 2, 3.84), pt(w / 2, 3.84), pt(w / 2, 2.49), pt(-w / 2, 2.49)], "#102c32");
     q(
-      { a: pt(-w / 2 + 0.06, 5.12), b: pt(w / 2 - 0.06, 5.12), bottom: pt(-w / 2 + 0.06, 3.23), right },
+      { a: pt(-w / 2 + 0.06, 3.78), b: pt(w / 2 - 0.06, 3.78), bottom: pt(-w / 2 + 0.06, 2.55), right },
       null,
     );
   }
-  sign(0, 21, 0, !straight, 7.4);
-  sign(19, 29, 1, false, 7.4);
-  if (!departure) sign(35, 29, 1, false, 8.1);
-  if (!straight) {
-    const way = batch(objects, 0, 34.92);
+  sign(approach, 0, 20, 0, !straight, 6.7);
+  if (straight) sign(arrivalSign, 0, 34.45, 0, false, 5.1);
+  else {
+    sign(afterTurn, 19, 29, 1, false, 6.7);
+    sign(arrivalSign, 39.45, 29, 1, false, 5.1);
+    const way = batch(turnSign, 0, 34.92);
     way(
       [
         [-1.82, 1.22, 34.9],
@@ -304,199 +462,194 @@ function renderLeg(canvas, leg, locale, rtl, captions = true, signsOnly = false)
     t.fillText(gate, -(a + space) / 2, 0);
     t.restore();
   }
+  // Projection d’un plan vertical par bandes. Couper au plan proche avant la
+  // division, sinon un pan entier de vitrine disparaît au passage de la caméra.
+  function panel(o) {
+    const a = left ? o.b : o.a, b = left ? o.a : o.b;
+    const height = a[1] - o.bottom[1];
+    const depth = p => (p[0] - camX) * sn + (p[2] - camZ) * cs;
+    const da = depth(a), db = depth(b);
+    if (da < .2 && db < .2) return;
+    const lo = da < .2 ? (.2 - da) / (db - da) : 0;
+    const hi = db < .2 ? (.2 - da) / (db - da) : 1;
+    const point = t => project([a[0] + t * (b[0] - a[0]), a[1], a[2] + t * (b[2] - a[2])]);
+    const A = point(lo), B = point(hi), width = B[0] - A[0];
+    if (width < .5 || B[0] < 0 || A[0] > W) return;
+    const im = o.style ? facadeTexture(o) : o.texture;
+    const h = height * F * (o.style ? 2 : 1);
+    if (Math.abs(A[2] - B[2]) < .01) {
+      ctx.drawImage(im, A[0], A[1], width, h / A[2]);
+      return;
+    }
+    const start = Math.max(0, A[0]), end = Math.min(W, B[0]);
+    const tex = u => im.width * (lo + (hi - lo) * u * A[2] / (B[2] + u * (A[2] - B[2])));
+    const step = o.style ? (o.style === "shop" ? 3.5 : 5) : 2;
+    const bands = Math.ceil(scale * (end - start) / step);
+    let sx = tex((start - A[0]) / width);
+    for (let j = 0; j < bands; j++) {
+      const x = start + (end - start) * j / bands;
+      const x2 = start + (end - start) * (j + 1) / bands;
+      const u = ((x + x2) / 2 - A[0]) / width;
+      const sx2 = tex((x2 - A[0]) / width);
+      ctx.drawImage(im, sx, 0, sx2 - sx, im.height, x, A[1] + (B[1] - A[1]) * u,
+                    x2 - x + .6 / scale, h * ((1 - u) / A[2] + u / B[2]));
+      sx = sx2;
+    }
+  }
+
+  // Au début du coude, le mur intérieur (x = 6, z = 23) occulte encore
+  // les chevrons et les colonnes de la seconde galerie.
+  function drawCorridor() {
+    draw(arrows);
+    const visible = columns.filter(visibleFromCorner).map(project)
+      .filter(p => p && p[0] > -100 && p[0] < W + 100);
+    for (const [x, y, depth] of visible.sort((a, b) => b[2] - a[2])) {
+      const scale = F / depth, w = scale * .86, h = scale * 5.36;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(w, w * .24);
+      const shade = ctx.createRadialGradient(0, 0, .22, 0, 0, 1.3);
+      shade.addColorStop(0, "#231e18ab");
+      shade.addColorStop(1, "#231a1100");
+      ctx.fillStyle = shade;
+      ctx.fillRect(-1.3, -1.3, 2.6, 2.6);
+      ctx.restore();
+      ctx.drawImage(column, x - w / 2, y - h, w, h);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(1, -1);
+      ctx.globalAlpha = .15;
+      ctx.drawImage(column, -w / 2, -h, w, h);
+      ctx.restore();
+    }
+  }
+  function visibleFromCorner([x, , z]) {
+    return straight || camZ >= 23 || x <= 6 || (x - camX) * (23 - camZ) <= (6 - camX) * (z - camZ);
+  }
   function paintPanel(o) {
-    const A = project(left ? o.b : o.a),
-      B = project(left ? o.a : o.b),
-      C = project(left ? [o.b[0], o.bottom[1], o.b[2]] : o.bottom);
-    if (!A || !B || !C || B[0] - A[0] < 14 || B[0] < 0 || A[0] > W) return;
+    if (o.style) return panel(o);
     if (!o.texture) {
       const el = (o.texture = document.createElement("canvas"));
       const t = el.getContext("2d");
       el.width = 1080;
-      el.height = o.plate ? 604 : o.shop ? 162 : 248;
-      const ink = "#102c32";
-      if (o.plate) {
-        t.fillStyle = ink;
-        t.textAlign = "center";
-        t.font = "bold 515px Arial,sans-serif";
-        t.fillText(gate, 540, 482, 1030);
-      } else if (o.shop) {
-        t.direction = rtl ? "rtl" : "ltr";
-        if (!o.exit) {
-          t.fillStyle = o.color;
-          t.fillRect(0, 0, 1080, 162);
-          t.fillStyle = "#f7c36e";
-          t.fillRect(0, 0, 1080, 6);
-          t.fillRect(0, 156, 1080, 6);
-          for (const x of [72, 1008]) {
-            t.save();
-            t.translate(x, 81);
-            t.strokeStyle = "#ffda8e";
-            t.lineWidth = 6;
-            t.strokeRect(-29, -29, 58, 58);
-            t.rotate(pi / 4);
-            t.strokeRect(-29, -29, 58, 58);
-            t.restore();
-          }
-        }
-        t.font = "bold 101px Arial, sans-serif";
-        t.fillStyle = "#fff9e4";
-        t.textAlign = "center";
-        t.translate(540, 116);
-        if (o.exit) t.scale(0.57, 1);
-        legend(t, o.head, 0, 0, o.exit ? 1690 : 800);
-      } else {
-        t.fillStyle = "#ffda48";
-        t.fillRect(0, 0, 1080, 248);
-        t.strokeStyle = ink;
-        t.fillStyle = ink;
-        t.lineWidth = 13;
-        t.lineJoin = "round";
-        if (departure) {
-          t.save();
-          t.translate(122, 123);
-          t.rotate(flip * 0.61);
-          t.beginPath();
-          t.moveTo(-12, -30);
-          t.bezierCurveTo(-17, -123, 17, -123, 12, -30);
-          for (const [x, y] of [
-            [92, 17],
-            [92, 37],
-            [11, 13],
-            [8, 65],
-            [35, 84],
-            [35, 95],
-            [0, 86],
-            [-35, 95],
-            [-35, 84],
-            [-8, 65],
-            [-11, 13],
-            [-92, 37],
-            [-92, 17],
-          ])
-            t.lineTo(x, y);
-          t.closePath();
-          t.fill();
-          t.restore();
-        } else {
-          t.beginPath();
-          t.arc(103, 124, 68, 0, 2 * pi);
-          t.stroke();
-          t.fillRect(90, 120, 25, 52);
-          t.fillRect(90, 78, 25, 25);
-        }
-        t.direction = rtl ? "rtl" : "ltr";
-        t.textAlign = "center";
-        t.font = "bold " + (departure ? 134 : 112) + "px Arial,sans-serif";
-        legend(t, label, 534, 166, 598);
+      el.height = 248;
+      const ink = "#ffda48";
+      t.fillStyle = "#151d25";
+      t.fillRect(0, 0, 1080, 248);
+      t.strokeStyle = ink;
+      t.fillStyle = ink;
+      t.lineWidth = 13;
+      t.lineJoin = "round";
+      if (departure) {
         t.save();
-        t.translate(958, 124);
-        t.rotate(o.right ? (left ? pi : 0) : -pi / 2);
-        t.lineWidth = 26;
+        t.translate(122, 123);
+        t.rotate(flip * 0.61);
         t.beginPath();
-        t.moveTo(-70, 0);
-        t.lineTo(66, 0);
-        t.moveTo(0, -67);
-        t.lineTo(67, 0);
-        t.lineTo(0, 67);
-        t.stroke();
+        t.moveTo(-12, -30);
+        t.bezierCurveTo(-17, -123, 17, -123, 12, -30);
+        for (const [x, y] of [
+          [92, 17],
+          [92, 37],
+          [11, 13],
+          [8, 65],
+          [35, 84],
+          [35, 95],
+          [0, 86],
+          [-35, 95],
+          [-35, 84],
+          [-8, 65],
+          [-11, 13],
+          [-92, 37],
+          [-92, 17],
+        ])
+          t.lineTo(x, y);
+        t.closePath();
+        t.fill();
         t.restore();
+      } else {
+        t.beginPath();
+        t.arc(103, 124, 68, 0, 2 * pi);
+        t.stroke();
+        t.fillRect(90, 120, 25, 52);
+        t.fillRect(90, 78, 25, 25);
       }
+      t.direction = rtl ? "rtl" : "ltr";
+      t.textAlign = "center";
+      t.font = "bold " + (departure ? 134 : 112) + "px Arial,sans-serif";
+      legend(t, label, 534, 166, 598);
+      t.save();
+      t.translate(958, 124);
+      t.rotate(o.right ? (left ? pi : 0) : -pi / 2);
+      t.lineWidth = 26;
+      t.beginPath();
+      t.moveTo(-70, 0);
+      t.lineTo(66, 0);
+      t.moveTo(0, -67);
+      t.lineTo(67, 0);
+      t.lineTo(0, 67);
+      t.stroke();
+      t.restore();
     }
-    const im = o.texture,
-      h1 = C[1] - A[1],
-      h2 = (h1 * A[2]) / B[2];
-    ctx.save();
-    if (Math.abs(A[2] - B[2]) < 0.05) {
-      ctx.drawImage(im, A[0], A[1], B[0] - A[0], h1);
-    } else {
-      const count = o.shop ? Math.min(125, Math.ceil((B[0] - A[0]) / 2)) : 40;
-      const pos = (u) => (u * B[2]) / (A[2] + u * (B[2] - A[2]));
-      for (let j = 0; j < count; j++) {
-        const u = pos(j / count),
-          r = pos((j + 1) / count),
-          x = A[0] + (B[0] - A[0]) * u,
-          x2 = A[0] + (B[0] - A[0]) * r;
-        if (x2 < 0 || x > W) continue;
-        ctx.drawImage(
-          im,
-          (im.width * j) / count,
-          0,
-          im.width / count,
-          im.height,
-          x,
-          A[1] + (B[1] - A[1]) * u,
-          x2 - x + 0.7,
-          h1 + (h2 - h1) * u,
-        );
-      }
-    }
-    // Liseré lumineux sur le panneau, dans le plan de ses quatre coins.
-    if (!o.shop || o.exit) {
-      ctx.beginPath();
-      ctx.moveTo(A[0], A[1]);
-      ctx.lineTo(B[0], B[1]);
-      ctx.lineTo(B[0], B[1] + h2);
-      ctx.lineTo(A[0], A[1] + h1);
-      ctx.closePath();
-      ctx.strokeStyle = "#d7ff89";
-      ctx.globalAlpha = 0.34 + 0.62 * glow;
-      ctx.lineWidth = Math.max(2, Math.min(5, (h1 + h2) * 0.02));
-      ctx.shadowColor = "#edff83";
-      ctx.shadowBlur = 5 + 9 * glow;
-      ctx.stroke();
-    }
-    ctx.restore();
+    panel(o);
   }
   function draw(list, sort) {
     if (sort) list.sort((a, b) => (b.x - a.x) * sn + (b.z - a.z) * cs);
     for (const part of list) {
-      if (list === objects && ((part.x > 0 && sn < 0.64) || (part.x === 0 && part.z < 30 && sn > 0.02)))
-        continue;
+      if (list === arrows && !visibleFromCorner([part.x, 0, part.z])) continue;
       for (const [p, c] of part.draws) {
         if (c) plane(p, c);
         else paintPanel(p);
       }
     }
   }
-  const signs = signsOnly ? walls.flatMap(wall => wall.draws
-    .filter(([panel, color]) => !color && panel.shop && !panel.exit).map(([panel]) => panel)) : [];
+  let lastProgress;
+  const pending = Object.values(crops).filter(crop => !textures.has(crop));
+  activeScene.set(canvas, paint);
+  paint.ready = Promise.all(pending.map(loadMaterial)).then(() => {
+    if (!pending.length) return;
+    placeholders.clear();
+    // Une arrivée tardive ne doit jamais afficher un ancien trajet, même
+    // après un aller-retour entre deux étapes ou une pause.
+    if (canvas.isConnected && activeScene.get(canvas) === paint && lastProgress !== undefined)
+      paint(lastProgress);
+  });
   function paint(progress) {
     const t = progress,
       ratio = t < 0.09 ? (t * t) / 0.18 : t > 0.91 ? 0.91 - ((1 - t) * (1 - t)) / 0.18 : t - 0.045;
     const s = 3 + (ratio / 0.91) * (straight ? 22 : 24 + (5 * pi) / 2 + 25 - 3),
       loc = path(s);
-    glow = 0.5 - 0.5 * Math.cos(progress * 4 * pi);
+    lastProgress = progress;
     camX = loc[0];
     camZ = loc[2];
-    eye = 1.68 + 0.007 * Math.sin(s * 2) * Math.sin(pi * t);
-    const h = straight ? 0 : Math.min(pi / 2, Math.max(0, (s - 24) / 5));
+    eye = 1.60 + 0.007 * Math.sin(s * 2) * Math.sin(pi * t);
+    const ahead = path(s + 3.8);
+    const h = Math.atan2(ahead[0] - camX, ahead[2] - camZ);
     sn = Math.sin(h);
     cs = Math.cos(h);
-    cy = 283 + 18 * t - 36 * Math.max(0, 1 - Math.abs(s - 28) / 7);
-    if (signsOnly) {
-      ctx.clearRect(0, 0, W, H);
-      for (const sign of signs) paintPanel(sign);
-      return;
-    }
+    cy = 217 + 8 * t - 18 * Math.max(0, 1 - Math.abs(s - 28) / 7);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
     draw(ground);
     draw(roof);
     draw(walls, true);
-    draw(objects, true);
+    drawCorridor();
+    // Un seul panneau pour l'étape, même quand deux portiques s'alignent.
+    if (camZ < 13) draw(approach);
+    else if (!straight && sn <= .68) draw(turnSign);
+    else if (!straight && camX < 12) draw(afterTurn);
+    else draw(arrivalSign);
     if (!captions) return;
-    const text = caption[progress > 0.91 ? 3 : s < 14 ? 0 : s < 31.85 ? 1 : 2];
+    const text = caption[progress > 0.91 ? 3 : s < 14 ? 0 : t <= .50 || straight ? 1 : 2];
     ctx.save();
     ctx.direction = rtl ? "rtl" : "ltr";
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(16,44,50,.91)";
-    ctx.fillRect(23, 20, 388, 52);
+    ctx.fillRect(23, 20, 320, 52);
     ctx.fillStyle = "#c1f885";
-    ctx.fillRect(23, 68, 388 * progress, 4);
+    ctx.fillRect(23, 68, 320 * progress, 4);
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 23px Arial, sans-serif";
-    legend(ctx, text, 217, 54, 344);
+    legend(ctx, text, 183, 54, 292);
     ctx.fillStyle = "#102c32";
     ctx.fillRect(894, 20, 203, 33);
     ctx.fillStyle = "#c1f885";
@@ -687,10 +840,10 @@ function reportFrame(steps, timeline, index, frame, playing, onStep) {
 // pas de repères temporels vérifiés et ne doivent jamais employer cette horloge.
 export function filmCues(steps, onStep, holder, lang = "fr") {
   const timeline = routeTimeline(steps, 24);
-  // Mêmes projection et horloge que le film. Ne repeindre que les enseignes,
-  // jamais les flèches, le bandeau du film ou les vidéos de l’exploitant.
+  // Remplacer le seul cadre central de la simulation, en conservant les
+  // bandeaux et la synchronisation de la vidéo. Aucun film opérateur ici.
   const canvas = holder && document.createElement("canvas");
-  const locale = Math.max(0, tourLanguages.indexOf(lang === "ma" ? "ary-MA" : lang));
+  const locale = Math.max(0, tourLanguages.indexOf(lang === "ma" || lang === "ary" ? "ary-MA" : lang));
   let lastIndex, lastFrame, paint;
   return (seconds, playing) => {
     let frame = Math.min(timeline.total - 1, Math.floor(seconds * 24 + .0001));
@@ -700,8 +853,8 @@ export function filmCues(steps, onStep, holder, lang = "fr") {
     if (!canvas || (lastIndex === index && lastFrame === frame)) return;
     if (lastIndex !== index) {
       if (!canvas.parentNode) holder.querySelector(".walkLayer")?.prepend(canvas);
-      canvas.className = "shopSigns";
-      paint = renderLeg(canvas, steps[index], locale, locale === 2 || locale === 4, false, true);
+      canvas.className = "tourView";
+      paint = renderLeg(canvas, steps[index], locale, locale === 2 || locale === 4, false);
       lastIndex = index;
     }
     lastFrame = frame;

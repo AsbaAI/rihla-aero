@@ -132,6 +132,7 @@ async def guard(request: Request, call_next):
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
 app.include_router(router)
 app.include_router(presence.router)
+app.mount("/tour/cmn", StaticFiles(directory=ROOT / "docs/references-3d/cmn"), name="cmn")
 for name in ("budget", "tour", "tickets", "admin"):
     app.mount("/" + name, StaticFiles(directory=ROOT / "apps" / name, html=True), name=name)
 app.mount("/clips", StaticFiles(directory=ROOT / "fixtures/videos"), name="clips")

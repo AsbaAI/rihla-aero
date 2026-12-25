@@ -65,11 +65,11 @@ with TestClient(app, base_url='https://rihla-demo.onrender.com') as c:
         self.assertIsNone(self.lab.store)
         for path in ("/tour/avatar.svg", "/tour/tour.js", "/vendor/three.js", "/voice/greet-fr.mp3",
                      "/fonts/noto-kufi-arabic.woff2", "/zellige.svg", "/terminal.js",
-                     "/walker.js", "/guide-walk.webp"):
+                     "/walker.js", "/guide-walk.webp", "/tour/cmn/02-galerie.webp", "/tour/cmn/12-gare.webp"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
         for path in ("/admin/", "/v2/admin/overview", "/v2/merchant", "/docs", "/openapi.json",
-                     "/clips/01.mp4", "/tickets/", "/budget/", "/v1/flights", "/v2/presence"):
+                     "/tour/cmn/README.md", "/clips/01.mp4", "/tickets/", "/budget/", "/v1/flights", "/v2/presence"):
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 404)
         for path in ("admin/config", "vision/code", "vision/frame", "assist", "resume", "transfer",

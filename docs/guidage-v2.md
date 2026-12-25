@@ -8,7 +8,11 @@ Sur grand écran, le guidage occupe environ les trois quarts de la largeur. Sur 
 
 Dans **Vidéo** et **Visite 3D**, Rihla marche dans le couloir, se dirige vers le côté indiqué, reprend la ligne droite puis se retourne et salue pendant les deux dernières secondes. L’arrivée à une porte s’accompagne d’un souhait de bon voyage. La salle de prière reçoit « Taqabbal Allah ». Ces messages restent visibles si le son est coupé ou si le micro est en train d’écouter.
 
-La vidéo de démonstration et la visite 3D utilisent la même chronologie. Les pas, les flèches et les consignes suivent les pauses, la reprise et les sauts dans le film. Sur les 48 parcours de simulation, l’interface superpose les poses du modèle à l’image pendant la lecture. Les fichiers MP4 sources gardent leurs panneaux d’origine. Avec la réduction des animations, le guide change de pose selon la direction sans cycle de marche. Si le chargement de l’avatar échoue, le film et ses panneaux restent utilisables.
+La vidéo de démonstration et la visite 3D utilisent la même chronologie. Les pas, les flèches et les consignes suivent les pauses, la reprise et les sauts dans le film. Sur les 48 parcours de simulation, l’interface redessine la galerie 3D et le guide dans la partie centrale de la vidéo. Les bandeaux et la chronologie viennent du MP4 d’origine. Avec la réduction des animations, le guide change de pose selon la direction sans cycle de marche. Si le chargement de l’avatar échoue, le film et ses panneaux restent utilisables.
+
+Les **chevrons rouges au sol** suivent le trajet dans les deux vues. Un contour blanc et une ombre les détachent du sol. Ils sont indépendants de la grande flèche verte de départ. Les [vues inspirées de Casablanca](references-3d/cmn/README.md) habillent les boutiques, les baies et les arrivées. Les panneaux sont composés dans la langue du passager à partir de la destination et du sens du trajet. L’image de la zone bagages reste une référence sans destination associée dans le graphe.
+
+La borne charge les images nécessaires à l’étape depuis son propre serveur. En cas d’échec, le décor est simplifié et les flèches restent visibles. Pour contrôler ce comportement, bloquer `/tour/cmn/*.webp` dans le navigateur puis recharger la page et ouvrir une visite.
 
 Le café et les panneaux décrivent la maquette. Pour un film fourni par l’exploitant, seuls ses propres repères sont fiables. Il faudra valider des horodatages et des points de repère sur site avant de synchroniser des annonces avec ce film.
 
@@ -59,7 +63,7 @@ Installer les dépendances de test du dépôt et un Chromium compatible H.264, p
 RIHLA_BROWSER=/usr/bin/chromium python tests/browser_directions.py
 ```
 
-La [recette Chromium](../tests/browser_directions.py) démarre sa propre simulation sur un port local temporaire. Elle vérifie les orientations, le déroulement plan, flèche et film, la réécoute, la disposition arabe en portrait, la réduction du mouvement, la fermeture en 3 secondes avec une synthèse bloquée ou une annonce lente, la reprise après actualisation, un détour et l’annulation en cours de trajet.
+La [recette Chromium](../tests/browser_directions.py) démarre sa propre simulation sur un port local temporaire. Elle vérifie les chevrons rouges des deux vues, les orientations, le déroulement plan, flèche et film, la réécoute, la disposition arabe en portrait, la réduction du mouvement, la fermeture en 3 secondes avec une synthèse bloquée ou une annonce lente, la reprise après actualisation, un détour et l’annulation en cours de trajet.
 
 Le [test des poses](../tests/test_walker.py) contrôle les 160 poses transparentes et le côté indiqué sur chaque image des 48 films. Pour recalculer les poses après une évolution du modèle 3D, exécuter les commandes suivantes avec Chromium et Node.js 24 disponibles.
 

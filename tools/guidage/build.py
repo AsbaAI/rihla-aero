@@ -111,6 +111,7 @@ def render(page, entry, folder, crf):
     p = folder / filename
     started = monotonic()
     count = page.evaluate("route => setRoute(route)", dict(**entry, fps=FPS, legs=legs(entry)))
+    page.evaluate("() => Promise.all(scenes.map(scene => scene.ready))")
     parts = [
         "ffmpeg",
         "-nostdin",
@@ -185,7 +186,13 @@ if __name__ == "__main__":
         browser = playwright.chromium.launch(executable_path=os.getenv("RIHLA_BROWSER"))
         try:
             page = browser.new_page()
-            page.set_content('<!DOCTYPE html><html lang="fr"><body></body></html>')
+            # Exposer les mêmes textures que la borne, sans serveur ni réseau.
+            folder = Path(__file__).resolve().parents[2] / "docs/references-3d/cmn"
+            origin = "http://rihla.invalid/"
+            page.route(origin, lambda route: route.fulfill(content_type="text/html", body="<!doctype html>"))
+            for path in folder.glob("*.webp"):
+                page.route(origin + "tour/cmn/" + path.name, lambda route, request, file=path: route.fulfill(path=file))
+            page.goto(origin)
             page.add_script_tag(content=prepare_js(args.tour))
             for r in routes:
                 r["duration_s"] = page.evaluate(

@@ -57,6 +57,21 @@ def check_autoclose(page, count):
     expect(page.locator("#stageSlot #stage")).to_have_count(1)
 
 
+def check_floor(page, selector):
+    # Échantillonner le sol, indépendamment du personnage, de la résolution
+    # du canevas et de la présence de la grande flèche temporaire à l'écran.
+    assert page.locator(selector).evaluate("""canvas => {
+        const {width, height} = canvas;
+        const start = Math.floor(height * .6);
+        const pixels = canvas.getContext("2d").getImageData(0, start, width, height - start).data;
+        let red = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i] > 185 && pixels[i+1] < 45 && pixels[i+2] < 65) red++;
+        }
+        return red > width * height * .003;
+    }""")
+
+
 def exercise(page, url):
     from services.terminal.runtime import lab
     lab.configure(lab.settings.model_copy(update={"voice_style": "male"}))
@@ -142,6 +157,7 @@ def exercise(page, url):
     prayer = page.locator("#film video")
     prayer.evaluate("v => { v.pause(); v.currentTime = 11.99; }")
     expect(walker).to_have_attribute("data-tile", "159")
+    check_floor(page, "#film canvas")
     expect(page.locator("#guidanceText")).to_contain_text("Taqabbal Allah")
     expect(page.locator("#stageSlot #stage")).to_have_count(1)
     page.locator("#repeatTurn").click()
@@ -187,6 +203,9 @@ def exercise(page, url):
     expect(walker).to_have_count(0)
     expect(page.locator("#tour .walker")).to_be_visible()
     expect(page.locator("#tour .walker")).to_have_attribute("data-turn", "right")
+    check_floor(page, "#tour canvas")
+    assert page.evaluate("""() => performance.getEntriesByType('resource')
+        .some(r => r.name.endsWith('/tour/cmn/11-services.webp') && r.decodedBodySize > 0)""")
     page.locator("#end").click()
     expect(page.locator(".walkLayer")).to_have_count(0)
 
@@ -216,8 +235,9 @@ def exercise(page, url):
     expect(movie).to_have_js_property("paused", True)
     expect(page.locator("#guideAvatar #stage .portrait")).to_be_visible()
     expect(page.locator("#guideAvatar #stage")).to_be_in_viewport()
-    expect(page.locator("#film canvas.shopSigns")).to_be_visible()
+    expect(page.locator("#film canvas.tourView")).to_be_visible()
     expect(page.locator("#stepCount")).to_have_text("3 / 4")
+    check_floor(page, "#film canvas")
     expect(page.locator("#wayfinding")).to_have_attribute("data-turn", "left")
     expect(page.locator("#guidanceText")).to_contain_text("Galerie A")
     expect(page.locator("#steps [aria-current=step]")).to_contain_text("Galerie A")

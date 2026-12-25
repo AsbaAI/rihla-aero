@@ -45,10 +45,10 @@ export function mountWalker(container, film) {
   layer.setAttribute("aria-hidden", "true");
   sprite.className = "walker";
   layer.append(sprite);
-  layer.hidden = true;
+  sprite.hidden = true;
   container.append(layer);
   // La vidéo et les consignes restent disponibles si la feuille manque.
-  atlas.decode().then(() => { layer.hidden = false; }).catch(() => {});
+  atlas.decode().then(() => { sprite.hidden = false; }).catch(() => {});
   // Le film est en object-fit:contain. Ne jamais marcher dans les bandes
   // latérales ni sur les bandeaux de texte, même après une rotation du téléphone.
   function fit() {

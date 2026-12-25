@@ -544,14 +544,20 @@
                   <div class="pair">
                     <div>
                       <label>Équipe 1<input id="team" required maxlength="70" /></label>
-                      <label>Couleur du maillot<input type="color" id="team_color" /></label>
+                      <label>Palette de maillot<select id="team_kit"></select></label>
+                      <label>Couleur principale<input type="color" id="team_color" /></label>
+                      <label class="switch"><input type="checkbox" id="team_detail" />Exiger un second motif</label>
+                      <label id="team_trim" hidden>Couleur du motif<input type="color" id="team_accent" /></label>
                       <label
                         >Score<input type="number" min="0" max="99" id="team_score" placeholder="—"
                       /></label>
                     </div>
                     <div>
                       <label>Équipe 2<input id="opponent" required maxlength="70" /></label>
-                      <label>Couleur du maillot<input type="color" id="opponent_color" /></label>
+                      <label>Palette de maillot<select id="opponent_kit"></select></label>
+                      <label>Couleur principale<input type="color" id="opponent_color" /></label>
+                      <label class="switch"><input type="checkbox" id="opponent_detail" />Exiger un second motif</label>
+                      <label id="opponent_trim" hidden>Couleur du motif<input type="color" id="opponent_accent" /></label>
                       <label
                         >Score<input
                           type="number"
@@ -566,7 +572,8 @@
                     ><input type="checkbox" id="jersey" />Saluer les couleurs des équipes à l’accueil</label
                   >
                   <p>
-                    Choisissez deux couleurs vives et distinctes. Évitez le noir, le blanc et le gris.
+                    Vérifiez les palettes indicatives sur les tenues du jour, y compris à l’extérieur.
+                    Si les couleurs principales se ressemblent, choisissez deux motifs distincts visibles sur le buste.
                     La borne compare les couleurs sur le flux local de la caméra d’accueil USB ou RTSP.
                     En cas de doute, elle reste neutre. Le passager peut corriger la suggestion dans
                     « Match du jour » ou choisir « Sans préférence ».

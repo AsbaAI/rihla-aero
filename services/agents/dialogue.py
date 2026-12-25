@@ -1,6 +1,7 @@
 """Discussion privée et éphémère. Le modèle ne peut produire qu'une réplique."""
 import asyncio
 from functools import lru_cache
+from pathlib import Path
 import json
 import logging
 import os
@@ -37,8 +38,30 @@ OPERATIONAL = re.compile(
 )
 
 
+@lru_cache(maxsize=1)
+def _render_key():
+    # Un fichier Render ne crée pas automatiquement une variable d’environnement.
+    # Ce chemin fixe est lu côté serveur uniquement, une fois au démarrage.
+    try:
+        with Path("/etc/secrets/OPENAI_API_KEY").open(encoding="ascii") as f:
+            raw = f.read(1025)
+    except (OSError, UnicodeError):
+        return ""
+    value = raw.strip()
+    if len(raw) > 1024 or not value.isprintable() or " " in value or "=" in value:
+        return ""
+    return value
+
+
+def api_key():
+    value = os.getenv("OPENAI_API_KEY", "").strip()
+    if not value and os.getenv("RIHLA_RENDER_PRIVATE") == "1":
+        value = _render_key()
+    return value
+
+
 def enabled():
-    return bool(os.getenv("OPENAI_API_KEY", "").strip() and server_limit())
+    return bool(api_key() and server_limit())
 
 
 def suitable(text):
@@ -103,7 +126,7 @@ LOGGER = logging.getLogger("uvicorn.error")
 
 
 def voice_check():
-    if not os.getenv("OPENAI_API_KEY", "").strip():
+    if not api_key():
         return "missing"
     return _check if enabled() else "disabled"
 
@@ -137,7 +160,7 @@ async def check_key():
     try:
         response = await client().get(
             "https://api.openai.com/v1/models/" + model, timeout=3,
-            headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"].strip()})
+            headers={"Authorization": "Bearer " + api_key()})
         _check = "model_visible" if response.is_success else failure_code(response.status_code, response)
     except (httpx.HTTPError, UnicodeError, ValueError):
         _check = "VOICE_NETWORK"
@@ -165,7 +188,7 @@ async def stream(text, lang, history, result):
     payload = {"model": MODEL, "store": False, "stream": True, "max_output_tokens": 130,
                "instructions": BRIEF + " Langue de réponse : " + LANG[lang] + ".",
                "input": [*history, {"role": "user", "content": text}]}
-    headers = {"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"].strip(),
+    headers = {"Authorization": "Bearer " + api_key(),
                "Accept": "text/event-stream"}
     answer = first = ""
     result["model"] = "fallback"

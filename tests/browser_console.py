@@ -107,11 +107,17 @@ def exercise(page, host, key):
     expect(page.locator("#gestures")).to_be_enabled()
     tab("campaign")
     page.locator("#sampleMatch").click()
+    page.locator("#team_kit").select_option("MA")
+    page.locator("#opponent_kit").select_option("ES")
+    expect(page.locator("#team_accent")).to_be_visible()
+    expect(page.locator("#team")).to_have_value("Maroc")
     page.locator("#phase").select_option("finished")
     page.locator("#team_score").fill("2")
     page.locator("#opponent_score").fill("1")
     apply()
     assert lab.settings.match.phase == "finished"
+    assert lab.settings.match.team_accent == "#006241"
+    assert lab.settings.match.opponent_accent == "#F8C62D"
     expect(page.locator("#ticketCode")).to_have_text("RIHLA:MATCH:MATCH01")
     expect(page.locator("#qr")).to_be_visible()
     page.reload()
@@ -120,6 +126,8 @@ def exercise(page, host, key):
     tab("campaign")
     expect(page.locator("#qr")).to_be_visible()
     page.set_viewport_size({"width": 1440, "height": 1150})
+    expect(page.locator("#team_kit")).to_have_value("MA")
+    expect(page.locator("#opponent_kit")).to_have_value("ES")
     shot("match")
     page.set_viewport_size({"width": 1440, "height": 900})
     page.locator("#sampleMatch").click()

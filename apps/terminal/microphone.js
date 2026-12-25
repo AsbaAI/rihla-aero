@@ -33,6 +33,9 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
   // Un fond qui augmente pendant la question ne doit pas prolonger la
   // capture jusqu'à la limite. Analyser les niveaux des dernières 520 ms.
   const levels = [];
+  // Une voix faible se distingue aussi par les variations entre syllabes.
+  // Ce second critère ne s’applique ni à une interruption ni au silence numérique.
+  const recent = [];
   let ambient = 0;
   let levelSamples = 0, loudest = 0;
   let peak = 0, floor = 0, consecutive = 0;
@@ -71,8 +74,26 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
     const loud = rms > threshold;
     if (!samples) {
       onset = (barge ? .14 : confirmation ? .05 : .07) * rate;
+      let modulated = false;
+      if (!barge && elapsed > .22 * rate && noise >= .002) {
+        recent.push(rms);
+        const length = Math.ceil((confirmation ? .12 : .20) / span);
+        if (recent.length > length) recent.shift();
+        if (recent.length === length) {
+          const ordered = [...recent].sort((a, b) => a - b);
+          const base = Math.max(.002, ordered[Math.floor(length * .2)]);
+          const peaks = recent.filter(value => value > base * 1.4);
+          const top = ordered[length - 1];
+          // Plusieurs crêtes distinctes et un creux. Un seul choc ou un
+          // saut vers un fond stable ne doit pas suffire.
+          modulated = peaks.length >= (confirmation ? 3 : 4) &&
+            top >= base * 1.68 && top > Math.min(...peaks) * 1.09 && rms > base * 1.22;
+          if (modulated) noise = Math.min(noise, base);
+        }
+      } else recent.length = 0;
       if (!loud || (elapsed <= .14 * rate && (rms < .019 || floor))) {
-        const alpha = elapsed <= .14 * rate ? .5 : rms < noise ? .09 : .16;
+        const alpha = elapsed <= .14 * rate ? .5 : rms < noise ? .09 :
+          rms > noise * 1.18 && noise >= .002 ? .035 : .16;
         noise = Math.max(.0004, noise + alpha * (rms - noise));
         if (rms > .002 && rms < .019) floor = noise;
       }
@@ -94,7 +115,7 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
           return;
         }
       } else levels.length = 0;
-      if (voiced < onset) return;
+      if (voiced < onset && !modulated) return;
       peak = rms;
       samples = new Float32Array(10 * rate);
       const head = offset % before.length;

@@ -57,6 +57,26 @@ class FirstExchange(unittest.TestCase):
         self.assertTrue(self.client.get("/v2/status").json()["live_llm"])
         self.session()
 
+    def test_private_render_secret_file(self):
+        from unittest.mock import mock_open
+        self.addCleanup(dialogue._render_key.cache_clear)
+        dialogue._render_key.cache_clear()
+        with patch("pathlib.Path.open", mock_open(read_data="test-only-key\n")) as opened:
+            self.assertEqual(dialogue.api_key(), "")
+            opened.assert_not_called()
+            with patch.dict(os.environ, RIHLA_RENDER_PRIVATE="1"):
+                self.assertTrue(dialogue.enabled())
+                self.assertEqual(dialogue.api_key(), "test-only-key")
+                opened.assert_called_once()
+                with patch.dict(os.environ, OPENAI_API_KEY="explicit"):
+                    self.assertEqual(dialogue.api_key(), "explicit")
+        with patch.dict(os.environ, RIHLA_RENDER_PRIVATE="1"):
+            self.assertNotIn("test-only-key", self.client.get("/v2/status").text)
+        for invalid in ("OPENAI_API_KEY=hidden", "key\nother", "x" * 1025):
+            dialogue._render_key.cache_clear()
+            with patch("pathlib.Path.open", mock_open(read_data=invalid)):
+                self.assertFalse(dialogue._render_key())
+
     def test_realtime_voice_choice(self):
         self.session()
         os.environ["OPENAI_API_KEY"] = "private-test-only"
@@ -101,6 +121,12 @@ class FirstExchange(unittest.TestCase):
                 self.assertEqual(source["turn_detection"]["threshold"], .45)
                 self.assertFalse(source["turn_detection"]["interrupt_response"])
                 self.assertEqual(source["noise_reduction"]["type"], "near_field")
+            with patch.dict(os.environ, RIHLA_MIC_PROFILE="far_field"), patch.object(
+                    httpx.AsyncClient, "post", return_value=httpx.Response(201, text="v=0")) as post:
+                self.assertEqual(call().status_code, 200)
+                source = json.loads(post.call_args.kwargs["files"]["session"][1])["audio"]["input"]
+                self.assertEqual(source["noise_reduction"]["type"], "far_field")
+                self.assertEqual(source["turn_detection"]["threshold"], .52)
             self.assertEqual(self.ask("mon toilette", True)["intent"], "toilet")
 
     def test_key_check_is_private_and_errors_are_sanitized(self):

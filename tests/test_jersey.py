@@ -44,6 +44,71 @@ class ShirtColour(unittest.TestCase):
         for colour in ((255, 255, 255), (0, 0, 0), (25, 25, 25), (95, 103, 96), (0, 180, 0)):
             self.assertIsNone(jersey_side(shirt(colour), BOX, MATCH))
 
+    def test_bicolour_match_is_not_a_nationality_or_team_classifier(self):
+        from services.vision.kits import KITS, colours
+
+        def stripe(base, accent):
+            frame = shirt(base)
+            frame[245:330, 295:314] = accent
+            return frame
+
+        match = colours("MA,ES")
+        green, yellow = (65, 98, 0), (45, 198, 248)
+        self.assertIsNone(jersey_side(shirt(RED), BOX, match))
+        self.assertEqual(jersey_side(stripe(RED, green), BOX, match), "team")
+        self.assertEqual(jersey_side(stripe(RED, yellow), BOX, match), "opponent")
+        both = stripe(RED, yellow)
+        both[245:330, 325:342] = green
+        self.assertIsNone(jersey_side(both, BOX, match))
+        self.assertIsNone(jersey_side(stripe(RED, green), BOX, colours("MA,PT")))
+        self.assertIsNone(jersey_side(stripe(BLUE, (233, 233, 233)), BOX, colours("FR,JP")))
+        self.assertEqual(jersey_side(stripe((232, 188, 117), (225, 220, 215)), BOX,
+                                     colours("AR,BR")), "team")
+        noise = shirt(RED)
+        noise[245:330:3, 245:392:3] = green
+        self.assertIsNone(jersey_side(noise, BOX, match))
+        for code, (_, base, accent) in KITS.items():
+            self.assertRegex(base, r"^#[0-9A-F]{6}$", code)
+            self.assertRegex(accent, r"^#[0-9A-F]{6}$", code)
+
+    def test_calibrated_white_and_pale_non_motif(self):
+        from services.vision.kits import colours
+        beige = shirt(RED)
+        beige[245:330, 295:314] = (142, 179, 217)
+        self.assertIsNone(jersey_side(beige, BOX, colours("MA,ES")))
+        light = (.75, .89, 1.04)
+        frame = shirt((255, 255, 255))
+        frame[245:330, 295:314] = (80, 123, 0)
+        warm = np.clip(frame.astype(float) * light, 0, 255).astype(np.uint8)
+        match = colours("DZ,ES")
+        for white in ("", "777,777,777", "140,140,250", "erreur"):
+            with patch.dict(os.environ, RIHLA_KIT_WHITE_RGB=white):
+                self.assertIsNone(jersey_side(warm, BOX, match))
+        with patch.dict(os.environ, RIHLA_KIT_WHITE_RGB="239,205,172"):
+            self.assertEqual(jersey_side(warm, BOX, match), "team")
+
+    @patch.dict(os.environ, RIHLA_KIT_WHITE_RGB="")
+    def test_catalogue_pairs_with_synthetic_jpeg_stripes(self):
+        """Contrôle des références entre elles, sans prétendre mesurer des maillots réels."""
+        import cv2 as cv
+        from services.vision.kits import KITS, colours
+
+        accepted = 0
+        for code, (_, main, detail) in KITS.items():
+            frame = shirt(list(bytes.fromhex(main[1:])[::-1]))
+            frame[245:330, 295:314] = list(bytes.fromhex(detail[1:])[::-1])
+            ok, data = cv.imencode(".jpg", frame, [cv.IMWRITE_JPEG_QUALITY, 76])
+            self.assertTrue(ok)
+            image = cv.imdecode(data, cv.IMREAD_COLOR)
+            for opponent in KITS:
+                if code == opponent:
+                    continue
+                pair = f"{code},{opponent}"
+                result = jersey_side(image, BOX, colours(pair))
+                self.assertIn(result, (None, "team"), pair)
+                accepted += result == "team"
+        self.assertGreater(accepted, .90 * len(KITS) * (len(KITS) - 1))
+
     def test_both_bands_must_match_no_face_pixels(self):
         frame = shirt(RED)
         frame[:200] = BLUE
@@ -223,8 +288,13 @@ class JerseyEvents(unittest.TestCase):
         self.lab.configure(Settings(match=MATCH.model_copy(update={"phase": "live"})))
         self.assertIn("jersey_hint", self.event())
         for change in ({"team_color": "#118B46"}, {"event_id": "NEW"},
+                       {"team_accent": "#008855", "opponent_accent": "#FFFFFF"},
                        {"opponent": "Another"}, {"jersey": False}):
             result = self.lab.configure(Settings(match=MATCH.model_copy(update=change)))
+            if "team_accent" in change:
+                command = json.loads(self.sensor._command)
+                for key, colour in change.items():
+                    self.assertEqual(command[key], colour)
             self.assertFalse(result["restart_sources"])
             self.assertNotIn("jersey_hint", self.event())
             self.assertNotIn("jersey_hint", self.send(version=old))

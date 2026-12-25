@@ -17,7 +17,9 @@ TRANSCRIPTION_PROMPT = (
     "Garde les négations, corrections, réponses brèves, lettres et chiffres. "
     "Ne complète pas les mots inaudibles. Aéroport au Maroc. "
     "Vocabulaire possible : Rihla, toilettes, WC, salle de prière, pharmacie, "
-    "bagages, porte, vol, billet, café, ascenseur, escaliers."
+    "bagages, porte, vol, billet, café, ascenseur, escaliers, correspondance, "
+    "restrooms, prayer room, boarding pass, equipaje, baños, puerta, "
+    "فين، عافاك، الطواليط، الصيدلية، المصلى. Ne récite pas la liste."
 )
 
 
@@ -35,6 +37,9 @@ async def connect(offer, style="marin"):
         raise HTTPException(400, "SDP")
     if not router.reserve_call():
         raise HTTPException(429, "VOICE_BUSY")
+    # Distance physique du micro. Un téléphone tenu à la main et un micro
+    # d’ambiance de borne ne demandent pas le même traitement de bruit.
+    distant = os.getenv("RIHLA_MIC_PROFILE") == "far_field"
     config = {
         "type": "realtime", "model": "gpt-realtime", "output_modalities": ["audio"],
         "instructions": (
@@ -49,9 +54,9 @@ async def connect(offer, style="marin"):
         ),
         "audio": {
             "input": {
-                "noise_reduction": {"type": "near_field"},
+                "noise_reduction": {"type": "far_field" if distant else "near_field"},
                 "transcription": {"model": "gpt-4o-transcribe", "prompt": TRANSCRIPTION_PROMPT},
-                "turn_detection": {"type": "server_vad", "threshold": 0.45, "prefix_padding_ms": 420,
+                "turn_detection": {"type": "server_vad", "threshold": 0.52 if distant else 0.45, "prefix_padding_ms": 420,
                                    "silence_duration_ms": 410, "create_response": False,
                                    "interrupt_response": False},
             },
@@ -63,7 +68,7 @@ async def connect(offer, style="marin"):
         async with httpx.AsyncClient(timeout=8, trust_env=False, follow_redirects=False) as client:
             reply = await client.post(
                 "https://api.openai.com/v1/realtime/calls",
-                headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"].strip()},
+                headers={"Authorization": "Bearer " + dialogue.api_key()},
                 files={"sdp": (None, offer), "session": (None, json.dumps(config))},
             )
             if reply.is_success and reply.text.startswith("v=0"):

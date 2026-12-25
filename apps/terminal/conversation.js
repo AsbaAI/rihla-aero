@@ -61,9 +61,10 @@ export function completeRequest(text, answer) {
     !!(answer.poi || answer.flight_code);
 }
 
-function isNoise(text) {
+export function isNoise(text) {
   const clean = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  return !clean || /^(?:bruits?(?: ambiants?)?|brouhaha|musique|applaudissements|silence|inaudible|music|noise|background noise|murmures?|sous titres?)$/u.test(clean) ||
+  return !clean || /^(?:ruido(?: de fondo)?|música|silencio|inaudible|aplausos|موسيقى|ضوضاء|ضجيج|صمت|غير مسموع|crowd noise|airport noise|unintelligible|bruit de fond|bruit de foule|annonce sonore)$/u.test(clean) ||
+    /^(?:bruits?(?: ambiants?)?|brouhaha|musique|applaudissements|silence|inaudible|music|noise|background noise|murmures?|sous titres?)$/u.test(clean) ||
     clean.split(" ").every(word => /^(?:euh+|hum+|hmm+|heu+|uh+|mhm|bruits?|ambiants?|noise|music|musique|background|applaudissements|silence)$/u.test(word)) ||
     /^(?:merci d['’]avoir (?:regardé|visionné) (?:cette|la) vidéo|thanks for watching|sous-titres (?:réalisés|par)|amara\.org)/iu.test(text);
 }
@@ -82,8 +83,10 @@ export function createConversation({
   let checking = false, response, awaiting = false, correcting = false;
   let limit, partialTimer, candidate, partialVersion = 0, turnID = 0;
   let failure, quiet = 0, silentInput = false;
+  let lastPacket = 0;
   // Un bloc de zéros délivré par iOS n'est pas une phrase incomprise.
   function level(rms) {
+    lastPacket = performance.now();
     const mic = $("mic");
     const gain = Math.max(0, Math.min(1, (Math.log10(Math.max(.0001, rms)) + 4) / 2.8));
     mic.style.setProperty("--mic-level", gain.toFixed(2));
@@ -109,6 +112,7 @@ export function createConversation({
     clearTimeout(limit);
     limit = null;
     quiet = 0;
+    lastPacket = 0;
     silentInput = false;
     $("mic").style.removeProperty("--mic-level");
   }
@@ -223,7 +227,18 @@ export function createConversation({
       if (pending) {
         $("checkHint").textContent = t("checkSilence");
         $("voiceClock").hidden = false;
-        clock = setTimeout(() => decide(true), WAIT + DRAIN);
+        const activeTurn = turnID;
+        clock = setTimeout(() => {
+          if (activeTurn !== turnID || !pending || phase !== "listening" || stopped) return;
+          // Un navigateur suspendu ou une piste gelée ne prouvent pas le silence.
+          // Une confirmation tactile reste possible sans exécuter le mauvais trajet.
+          if (document.hidden || !lastPacket || performance.now() - lastPacket > 550) {
+            disarm();
+            $("checkHint").textContent = t("repeatConfirm");
+            return;
+          }
+          decide(true);
+        }, WAIT + DRAIN);
       }
     } else if (key === "transcribing") {
       clearTimeout(limit);

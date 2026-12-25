@@ -1,7 +1,7 @@
 // Simule les événements et les niveaux des paquets audio, sans jouer de son.
 import assert from "node:assert/strict";
 import { microphone, utterance } from "../apps/terminal/microphone.js";
-import { spokenDecision } from "../apps/terminal/conversation.js";
+import { spokenDecision, isNoise } from "../apps/terminal/conversation.js";
 
 for (const yes of ["Oui, c’est bien !", "oui c'est bon", "Oui, c’est bien ça", "¡Sí!", "أجل", "واخا", "Yes, please"]) {
   assert.equal(spokenDecision(yes), "yes", yes);
@@ -33,6 +33,28 @@ for (const background of [false, true]) {
   assert.ok(result?.length, "fin de parole sans attendre dix secondes");
   assert.equal(starts, 1);
 }
+
+// Fond stable à 0,008 RMS. Les deux phrases modulées sont sous le seuil
+// historique sur une partie des syllabes. Le souffle et le choc restent muets.
+for (const [expected, confirmation, signal] of [
+  [true, false, [.009,.011,.015,.012,.014,.010,.016,.016,.014,.010,.016,.011,.010,.013,.011,.016,.015,.014,.010]],
+  [true, true, [.012,.016,.017,.012,.014,.010,.011]],
+  [false, false, Array(55).fill(.01)],
+  [false, false, [.02,.019,.008,.008]],
+]) {
+  let starts = 0, end;
+  const vad = utterance(48000, confirmation, false, () => starts++);
+  for (const amplitude of [...Array(35).fill(.008), ...signal, ...Array(52).fill(.008)]) {
+    end = vad(new Float32Array(960).fill(amplitude));
+    if (end) break;
+  }
+  assert.equal(starts, Number(expected));
+  assert.equal(!!end, expected);
+}
+for (const text of ["[bruit de fond]", "ضجيج", "(ruido de fondo)", "airport noise"])
+  assert.ok(isNoise(text));
+for (const text of ["Où sont les toilettes ?", "non", "no, la farmacia", "ضجيج عند البوابة"])
+  assert.ok(!isNoise(text));
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const packets = [];

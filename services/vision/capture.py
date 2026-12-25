@@ -108,7 +108,8 @@ class Capture:
     def _match_key(match):
         if match and match.jersey:
             return (match.event_id, match.team, match.opponent,
-                    match.team_color.upper(), match.opponent_color.upper())
+                    match.team_color.upper(), match.opponent_color.upper(),
+                    match.team_accent, match.opponent_accent)
         return None
 
     def configure_jersey(self, match):
@@ -126,6 +127,8 @@ class Capture:
             if key:
                 command = dict(jersey=True, generation=self._jersey_generation,
                                team_color=key[3], opponent_color=key[4])
+                if key[5] or key[6]:
+                    command.update(team_accent=key[5], opponent_accent=key[6])
             self._command = (json.dumps(command) + "\n").encode("ascii")
 
     def jersey_hint(self, match):
@@ -199,10 +202,12 @@ class Capture:
                self.engine.role, self.engine.model, str(self.engine.threshold),
                str(self.idle), str(self.active)]
         env = {k: v for k, v in os.environ.items()
-               if not k.startswith("RIHLA_") or k in
+               if (k != "OPENAI_API_KEY" and not k.startswith("RIHLA_")) or k in
                {"RIHLA_USB_INDEX", "RIHLA_RTSP_URL", "RIHLA_YOLO_ONNX"}}
         if self.engine.role == "kiosk" and os.getenv("RIHLA_MOBILITY_ONNX"):
             env["RIHLA_MOBILITY_ONNX"] = os.environ["RIHLA_MOBILITY_ONNX"]
+        if self.engine.role == "kiosk" and os.getenv("RIHLA_KIT_WHITE_RGB"):
+            env["RIHLA_KIT_WHITE_RGB"] = os.environ["RIHLA_KIT_WHITE_RGB"]
         if env.get("PYTHONPATH"):
             # Les chemins relatifs pointent vers le répertoire du processus appelant.
             env["PYTHONPATH"] = os.pathsep.join(

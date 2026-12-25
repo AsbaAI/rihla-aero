@@ -106,6 +106,8 @@ class Match(Strict):
     opponent_score: int | None = Field(default=None, ge=0, le=99)
     team_color: str = Field(default="#C1272D", pattern=r"^#[0-9A-Fa-f]{6}$")
     opponent_color: str = Field(default="#1559B7", pattern=r"^#[0-9A-Fa-f]{6}$")
+    team_accent: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    opponent_accent: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     jersey: bool = False
 
     @model_validator(mode="after")

@@ -196,6 +196,41 @@ def exercise_device(page, host):
     assert page.evaluate("calls.length === 2 && destroyed === 2")
 
 
+def exercise_kits(page, host):
+    """Le mode couleur est volontaire. Une scène de groupe ferme l’écoute."""
+    setup(page)
+    page.add_init_script("window.synthetic = true")
+    ui = page.locator
+    zone = "group"
+
+    def observe(raw, pair):
+        assert pair == "MA,ES"
+        return {"zone": zone, "side": "team" if zone == "near" else None}
+
+    with patch.object(api, "face_available", return_value=True), patch.object(
+            proximity, "detect_zone", side_effect=observe) as sensor:
+        page.goto(host)
+        ui("#handsFree").click()
+        expect(ui("#compareKits")).not_to_be_checked()
+        ui("#compareKits").check()
+        expect(ui("#kit0")).to_have_value("MA")
+        expect(ui("#kit1")).to_have_value("ES")
+        expect(ui("#kit0 option[value=ES]")).to_have_js_property("disabled", True)
+        ui("#content .major").click()
+        expect(ui("#zone")).to_contain_text("Plusieurs personnes")
+        assert page.evaluate("tracks.length === 1 && tracks[0].kind === 'video'")
+        zone = "near"
+        expect(ui("#fanWelcome")).to_contain_text("Maroc", timeout=8500)
+        assert sensor.call_count >= 4
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=11000)
+        assert page.evaluate("tracks.length === 2 && lines.some(s => s.includes('Maroc'))")
+        zone = "group"
+        page.wait_for_function("() => tracks[1].readyState === 'ended'")
+        expect(ui("#fanWelcome")).to_be_hidden()
+        ui("#standby").click()
+        assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
+
+
 def exercise_auto(page, host):
     setup(page)
     page.add_init_script("window.synthetic = true")
@@ -320,6 +355,8 @@ def check_language_turns(page):
         sent.some(e => e.session?.instructions?.startsWith("Conservar reglas") &&
           e.session.instructions.includes('espagnol')) &&
         sent.some(e => e.session?.audio?.input?.transcription?.language === "es")""")
+    assert page.evaluate("""sent.some(e => e.session?.audio?.input?.turn_detection?.threshold === .52 &&
+        e.session.audio.input.transcription?.prompt?.includes("négations"))""")
     page.evaluate("turn('es-2', 'No, la pharmacie')")
     expect(ui("#intentTitle")).to_have_text("¿La farmacia?")
     assert page.evaluate("sent.filter(e => e.response?.instructions?.includes('¡Hola')).length === 1")
@@ -389,7 +426,7 @@ def exercise_realtime(page, host, check_languages=False):
         setLocalDescription(s) { this.localDescription = s; }
         setRemoteDescription() {
           emit("session.created", {session:{instructions:"Conservar reglas.",
-            audio:{input:{transcription:{model:"gpt-4o-transcribe",prompt:"Conservar vocabulario"}}}}});
+            audio:{input:{turn_detection:{threshold:.52},transcription:{model:"gpt-4o-transcribe",prompt:"Conservar vocabulario"}}}}});
         }
         close() {}
       };
@@ -771,7 +808,7 @@ if __name__ == "__main__":
             ])
             try:
                 errors = []
-                for test in (exercise, exercise_auto, exercise_courtesy, exercise_device, exercise_interrupt,
+                for test in (exercise, exercise_auto, exercise_kits, exercise_courtesy, exercise_device, exercise_interrupt,
                              exercise_direct, exercise_refusal, exercise_realtime, exercise_languages, exercise_key_refused, exercise_recovery,
                              exercise_near_realtime):
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")

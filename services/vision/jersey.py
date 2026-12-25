@@ -29,17 +29,83 @@ def _chroma(bgr):
     return ratios, valid
 
 
+def _balance(samples):
+    """Référence blanche mesurée sur une caméra fixe, jamais estimée sur un visiteur."""
+    white = os.getenv("RIHLA_KIT_WHITE_RGB", "").strip()
+    if not white:
+        return samples
+    if not re.fullmatch(r"[0-9]{3},[0-9]{3},[0-9]{3}", white):
+        return None
+    bgr = np.array([int(n) for n in white.split(",")][::-1], dtype=np.float32)
+    if bgr.min() < 140 or bgr.max() > 250 or bgr.max() > 1.5 * bgr.min():
+        return None
+    return np.clip(samples * (230 / bgr), 0, 255).astype(np.uint8)
+
+
+def _mask(pixels, ref):
+    # Distinguer les blancs et les noirs sans les confondre avec les ombres colorées.
+    rgb, saturated = _chroma(pixels)
+    target, chromatic = _chroma(ref)
+    top = pixels.max(axis=-1)
+    span = top - pixels.min(axis=-1)
+    if chromatic:
+        # Une bande beige ou pastel n’est pas un motif jaune vif.
+        contrast = (max(ref) - min(ref)) / max(ref)
+        return saturated & (span >= top * contrast * .57) & (np.linalg.norm(rgb - target, axis=-1) < .29)
+    if max(ref) > 190 and max(ref) - min(ref) < 42:
+        return (top >= 168) & (span < 38)
+    if max(ref) < 59:
+        return (top < 59) & (top > 10) & (span < 22)
+    return np.zeros(top.shape, dtype=bool)
+
+
+def _compare_kits(samples, colours, accents):
+    """Deux bandes cohérentes et un détail de tissu, sans jamais départager une égalité."""
+    primary = [_mask(samples, ref) for ref in colours]
+    candidates = []
+    for i, side in enumerate(("team", "opponent")):
+        main = primary[i]
+        if not accents[i]:
+            # Une tenue unie ne départage pas deux dominantes semblables.
+            if main.mean(axis=(1, 2)).min() >= .72 and primary[1-i].mean() < .25:
+                candidates.append(side)
+            continue
+        ref = _colour(accents[i])
+        if ref is None:
+            return None
+        detail = _mask(samples, ref) & ~main
+        if (main.mean(axis=(1, 2)).min() < .32 or main.mean() < .47
+                or (main | detail).mean(axis=(1, 2)).min() < .78 or detail.mean() < .035):
+            continue
+        # Ignorer les pixels isolés produits par le bruit JPEG.
+        if not any(cv.connectedComponentsWithStats(mask.astype("uint8"))[2][1:, cv.CC_STAT_AREA].max(
+                initial=0) >= 18 for mask in detail):
+            continue
+        candidates.append(side)
+    return candidates[0] if len(candidates) == 1 else None
+
+
 def jersey_side(frame_bgr, face_box, match):
     """Après validation par Attention, renvoyer team, opponent ou None."""
     if not isinstance(match, dict):
         if match is None:
             return None
-        match = {key: getattr(match, key, None) for key in ("jersey", "team_color", "opponent_color")}
+        match = {key: getattr(match, key, None) for key in (
+            "jersey", "team_color", "opponent_color", "team_accent", "opponent_accent"
+        )}
     if match.get("jersey") is not True:
         return None
     colours = [_colour(match.get(k)) for k in ("team_color", "opponent_color")]
     if None in colours:
         return None
+    accents = [match.get(k) for k in ("team_accent", "opponent_accent")]
+    if any(accents):
+        bands = fabric_bands(frame_bgr, face_box)
+        if bands is None:
+            return None
+        samples = np.stack([cv.resize(b, (40, 12), interpolation=cv.INTER_AREA) for b in bands])
+        balanced = _balance(samples)
+        return _compare_kits(balanced, colours, accents) if balanced is not None else None
     refs, usable = _chroma(colours)
     if not usable.any() or np.linalg.norm(refs[0] - refs[1]) < .50:
         return None

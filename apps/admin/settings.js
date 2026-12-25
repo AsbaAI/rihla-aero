@@ -101,6 +101,16 @@ function paintScoreboard() {
       (item === activeFixture ? "● " : "") + eventLabel(item) + " · " + item.event_id;
   }
 }
+function setPaletteFields(key, item) {
+  const accent = item[key + "_accent"];
+  $(key + "_detail").checked = !!accent;
+  $(key + "_trim").hidden = !accent;
+  $(key + "_accent").value = accent || "#ffffff";
+  const kit = Object.entries(data.kits || {}).find(([, [name, main, detail]]) =>
+    item[key] === name && item[key + "_color"]?.toLowerCase() === main.toLowerCase() &&
+    accent?.toLowerCase() === detail.toLowerCase());
+  $(key + "_kit").value = kit?.[0] || "";
+}
 function editFixture(item) {
   editingFixture = item;
   $("matchEditor").hidden = $("matchEditor").disabled = $("scorecard").hidden = !item;
@@ -118,6 +128,7 @@ function editFixture(item) {
     if (id === "jersey") $(id).checked = item.jersey;
     else $(id).value = item[id] ?? "";
   }
+  for (const key of ["team", "opponent"]) setPaletteFields(key, item);
   $("event").checked = item === activeFixture;
   paintScoreboard();
 }
@@ -188,8 +199,24 @@ function initSettings() {
   $("matchEditor").oninput = (e) => {
     const el = e.target,
       id = el.id;
-    if (id === "event") activeFixture = el.checked ? editingFixture : null;
+    const kitField = /^(team|opponent)_(kit|detail|accent)$/.exec(id);
+    if (kitField) {
+      const [, key, field] = kitField;
+      if (field === "kit" && el.value) {
+        const [name, main, accent] = data.kits[el.value];
+        editingFixture[key] = $(key).value = name;
+        editingFixture[key + "_color"] = $(key + "_color").value = main;
+        editingFixture[key + "_accent"] = accent;
+        setPaletteFields(key, editingFixture);
+      } else if (field !== "kit") {
+        const enabled = $(key + "_detail").checked;
+        $(key + "_trim").hidden = !enabled;
+        editingFixture[key + "_accent"] = enabled ? $(key + "_accent").value : null;
+        $(key + "_kit").value = "";
+      }
+    } else if (id === "event") activeFixture = el.checked ? editingFixture : null;
     else if (matchFields.includes(id)) {
+      if (/^(team|opponent)(_color)?$/.test(id)) $(id.split("_")[0] + "_kit").value = "";
       if (id === "event_id") el.value = el.value.toUpperCase();
       editingFixture[id] =
         el.type === "number"
@@ -269,6 +296,9 @@ function previewJourney() {
 function loadSettings() {
   const c = data.settings,
     policy = data.llm;
+  for (const key of ["team", "opponent"])
+    $(key + "_kit").replaceChildren(new Option("Personnalisée", ""),
+      ...Object.entries(data.kits || {}).map(([code, [name]]) => new Option(name, code)));
   fixtures = structuredClone(c.events);
   activeFixture = c.match ? structuredClone(c.match) : null;
   if (activeFixture) fixtures.unshift(activeFixture);

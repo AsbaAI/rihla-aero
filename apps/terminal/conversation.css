@@ -313,7 +313,7 @@ body:has(#routeFinish[data-phase]) #captured { display: none; }
 }
 
 #content .voiceChoice { display: grid; gap: .4rem; margin-block: .75rem; }
-#voiceChoice {
+#content .voiceChoice select {
   color: inherit; font: inherit; background: var(--paper); padding: .7rem .9rem;
   border: 1px solid currentColor; border-radius: 1rem; width: 100%; min-height: 48px;
 }

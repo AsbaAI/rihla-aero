@@ -60,6 +60,14 @@ class SpeechTests(unittest.TestCase):
             self.assertEqual(speech.recognize(flat, "fr"), "")
             model.assert_not_called()
 
+    def test_isolated_noise_is_not_speech(self):
+        samples = np.full((64, 320), .008, dtype=np.float32)
+        self.assertTrue(speech._steady_background(samples.ravel()))
+        samples[18] *= 4
+        self.assertTrue(speech._steady_background(samples.ravel()))
+        samples[18:38:2] *= 2.8
+        self.assertFalse(speech._steady_background(samples.ravel()))
+
     def test_short_repetitions_preserve_corrections(self):
         for text in ("Non. Pas les toilettes.", "Les toilettes ? Les toilettes accessibles.",
                      "Oui. Non, pardon.", "Non, non", "Porte B04. Porte B01."):
@@ -69,9 +77,11 @@ class SpeechTests(unittest.TestCase):
 
     def test_noise_annotations_and_decoder_loops(self):
         for text in ["(musique) (musique)", "[bruit de foule]", "(étalier) (étalier) (étal",
-                     "bla " * 20, "abc" * 40]:
+                     "bla " * 20, "abc" * 40, "Je vous remercie, je vous remercie, je vous remercie, je vous remercie"]:
             self.assertEqual(speech._clean(text), "")
         self.assertEqual(speech._clean("Non, pas les toilettes"), "Non, pas les toilettes")
+        emergency = "Je ne respire plus, je ne respire plus, je ne respire plus"
+        self.assertEqual(speech._clean(emergency), emergency)
 
     @patch.dict(os.environ, RIHLA_WHISPER_MODEL="/demo.bin")
     @patch.object(speech, "available", return_value=True)

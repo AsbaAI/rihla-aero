@@ -1,5 +1,15 @@
 # RIHLA sur iPhone et borne en aéroport
 
+## Vérifier la prise de parole et les mots compris
+
+La détection locale tient compte des variations de niveau sur plusieurs syllabes faibles et dispose d’une fenêtre plus courte pour une réponse brève. Le moteur Whisper local filtre le bruit stable et les chocs isolés. Pour Realtime, `gpt-4o-transcribe` reçoit du vocabulaire aéroportuaire multilingue. Au moment de confirmer, la consigne privilégie les mots courts, les négations et les corrections. Si le navigateur suspend le flux, vérifier que le silence seul ne valide pas le trajet.
+
+1. Tester sur téléphone avec le profil Realtime par défaut (`near_field`). Si le micro est intégré à une borne et éloigné du voyageur, comparer `RIHLA_MIC_PROFILE=far_field` sur les mêmes phrases et aux mêmes distances. Les seuils de détection Realtime sont respectivement 0,45 et 0,52.
+2. Avec des volontaires informés, faire varier les langues, les accents et les distances. Répéter au calme, pendant une annonce et devant des voix concurrentes. Inclure « toilettes », « non, la pharmacie », « oui », des numéros de vol et une demande d’aide. Rejouer chaque fond seul pour vérifier les faux départs.
+3. Relever séparément le taux de paroles détectées, les faux départs par minute, le taux d’erreur sur les mots, les destinations correctes, les corrections ignorées et le délai entre fin de parole et reformulation (médiane et 95e centile). Vérifier aussi les refus et les coupures réseau. Ne pas conserver de voix de voyageurs dans les journaux.
+
+Le test `node tests/microphone.test.mjs` porte sur des signaux synthétiques. Il ne mesure pas la précision des mots en aérogare. Le filtrage logiciel ne garantit pas l’isolement d’une voix parmi plusieurs. Prévoir un micro directionnel et un mode tactile dans le hall.
+
 ## Continuité en mains libres
 
 Pour une démo privée, toucher **Mains libres**, lire le rappel de confidentialité puis activer **Utiliser Realtime à proximité** et choisir une voix. L’ouverture de la caméra et le partage du son avec OpenAI sont deux décisions distinctes. Sans partage, la synthèse dépend du téléphone. Après une perte de connexion, vérifier le message de secours avant de comparer les timbres.

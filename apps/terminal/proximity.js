@@ -31,7 +31,7 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
     release();
     onStop();
   }
-  async function start(shared) {
+  async function start(shared, kits = "") {
     if (current || document.hidden) return false;
     const video = document.createElement("video");
     // Chrome peut attendre une période d’inactivité avant d’encoder un canvas
@@ -67,17 +67,24 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
       const key = error?.name === "NotAllowedError" ? "denied" : "failed";
       onError(errors[key][{ fr: 0, en: 1, es: 2, ar: 3, ma: 4 }[lang()] ?? 0]);
     }
-    function report(next) {
+    let lastSide, streak = 0;
+    function report(next, side) {
       if (!live()) return;
       // Une seule détection ne doit jamais ouvrir le micro.
       // Un visage toujours visible peut osciller d'une seule image autour
       // du seuil. En cas d'absence, de coupure ou d'éloignement, arrêt immédiat.
+      const vote = kits && next === "near" && ["team", "opponent"].includes(side) ? side : null;
+      streak = vote ? (lastSide === vote ? streak + 1 : 1) : 0;
+      lastSide = vote;
       const stable = (next !== "near" || previous === "near") &&
         (zone !== "near" || next !== "middle" || previous === "middle");
       previous = next;
+      // Si les deux premiers indices concordent, attendre une seule image de plus.
+      // Ne jamais retarder l’ouverture lorsque les couleurs sont absentes ou ambiguës.
+      if (zone !== "near" && streak === 2) return;
       if (stable && next !== zone) {
         zone = next;
-        onZone(zone);
+        onZone(zone, streak >= 3 ? vote : null);
       }
     }
     async function sample() {
@@ -104,16 +111,17 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
           if (epoch !== interrupted || track.muted) throw Error("INTERRUPTED");
           if (!jpeg?.size || jpeg.size > 131072) throw Error("JPEG");
           sentAt = performance.now();
-          const { zone: next } = await api("vision/proximity", jpeg, "", request.signal);
+          const path = "vision/proximity" + (kits ? "?kits=" + encodeURIComponent(kits) : "");
+          const { zone: next, side } = await api(path, jpeg, "", request.signal);
           if (!live()) return;
-          if (!["away", "far", "middle", "near"].includes(next)) throw Error("ZONE");
+          if (!["away", "far", "middle", "near", "group"].includes(next)) throw Error("ZONE");
           failures = 0;
           // Une réponse retardée, une image figée ou un réseau coupé doivent
           // refermer le micro, y compris si fetch n'a pas encore échoué.
           const validFor = FRESH - (performance.now() - begin);
           clearTimeout(expire);
           if (validFor > 0) expire = setTimeout(() => report("away"), validFor);
-          report(validFor > 0 && epoch === interrupted && !track.muted ? next : "away");
+          report(validFor > 0 && epoch === interrupted && !track.muted ? next : "away", side);
         }
       } catch (error) {
         if (!live()) return;

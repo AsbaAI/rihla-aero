@@ -78,6 +78,11 @@ def _clean(text):
     """Écarter les boucles du décodeur et les annotations de fond sonore."""
     if not text or "�" in text or len(text) > 500 or re.search(r"(.{2,22}?)\1{5,}", text, re.IGNORECASE):
         return ""
+    # Ne filtrer que les formules parasites connues. Une demande d’aide
+    # répétée trois fois doit toujours pouvoir être traitée.
+    if re.fullmatch(r"(je vous remercie|merci beaucoup|thank you|muchas gracias|شكرا جزيلا)"
+                    r"(?:[,!.?،؟]+ +\1){2,}[,!.?،؟]*", text.strip(), re.I):
+        return ""
     # Whisper peut produire « (musique) » en boucle dans un hall vide.
     if not re.search(r"\w", re.sub(r"\([^)]*(?:\)|$)|\[[^\]]*(?:\]|$)", " ", text)):
         return ""
@@ -93,7 +98,9 @@ def _steady_background(samples):
     frames = samples[:len(samples) // 320 * 320].reshape(-1, 320)
     power = np.mean(frames * frames, axis=1)
     low, middle, high = np.quantile(power, [.1, .5, .9])
-    return high < 2.5 ** 2 * low and power.max() < 2.6 ** 2 * middle
+    # Un choc isolé ne doit pas faire passer un fond continu pour une
+    # syllabe. Garder le filtre prudent du décodeur local en milieu bruyant.
+    return high < 2.5 ** 2 * low and np.count_nonzero(power >= middle * 2.6 ** 2) < 3
 
 
 def _short_text(text):

@@ -18,7 +18,8 @@ export function realtime(session, device, local, progress, result, ui, fail) {
   let started = false, connected = false, poll, timeout, speechTimer, item, partial;
   let playing = false, generating = false, output, serial = 0, caption;
   let sender, meter, monitor, replay, ending, grace, outputTimer, replaying;
-  let silenceMs = 410, transcription, selected, standby = false;
+  let silenceMs = 410, transcription, selected, standby = false, confirming = false;
+  let threshold = .45;
   let instructions, outputLanguage;
   const languages = { fr: "français", en: "anglais", ar: "arabe standard", es: "espagnol", ma: "darija marocaine" };
   // Conserver les consignes de sécurité de la session, même au premier
@@ -183,14 +184,19 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     const duration = turn.slow ? 720 : turn.confirmation ? 330 : 410;
     const language = ui.language?.();
     syncLanguage();
-    if (silenceMs !== duration || selected !== language) {
+    if (silenceMs !== duration || selected !== language || confirming !== turn.confirmation) {
+      confirming = turn.confirmation;
       silenceMs = duration;
       selected = language;
       send({ type: "session.update", session: { type: "realtime", audio: { input: {
         ...(transcription ? { transcription: { ...transcription,
+          // Sur une confirmation, préserver les mots courts et les corrections
+          // sans réinjecter toute la liste des destinations dans la dictée.
+          ...(confirming ? { prompt: "Transcris exactement la réponse, même très brève, dans sa langue. " +
+            "Conserve les négations et la nouvelle destination. Ne devine pas les paroles inaudibles." } : {}),
           ...(language ? { language: language === "ma" ? "ar" : language } : {}),
         } } : {}),
-        turn_detection: { type: "server_vad", threshold: .45, prefix_padding_ms: 420,
+        turn_detection: { type: "server_vad", threshold, prefix_padding_ms: 420,
           silence_duration_ms: duration, create_response: false, interrupt_response: false },
       } } } });
     }
@@ -293,6 +299,7 @@ export function realtime(session, device, local, progress, result, ui, fail) {
         connected = true;
         instructions = e.session?.instructions;
         transcription = e.session?.audio?.input?.transcription;
+        threshold = e.session?.audio?.input?.turn_detection?.threshold ?? .45;
         ui.mode("live");
         if (queued) {
           const waiting = queued;

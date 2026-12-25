@@ -209,7 +209,7 @@ let jerseyHint = null,
 function jerseyKey(snapshot) {
   const m = snapshot?.match;
   return snapshot?.vision && m?.jersey
-    ? JSON.stringify([m.event_id, m.team, m.team_color, m.opponent, m.opponent_color])
+    ? JSON.stringify([m.event_id, m.team, m.team_color, m.team_accent, m.opponent, m.opponent_color, m.opponent_accent])
     : null;
 }
 function hideFan() {
@@ -282,7 +282,7 @@ let handsFree = false, liveNear = false, zone = "away", parked, resetDeparture, 
 let greeted = false, rearm, autoMuted = false, continuous = true;
 // Le salut ne se réarme qu'après une vraie absence. Un changement de
 // distance, un retour de carte ou une rotation de tête ne crée pas d’arrivée.
-let welcomed = false, absentTimer;
+let welcomed = false, absentTimer, kitPair = "";
 const proximity = createProximity({
   api, lang: () => lang, onZone: changeZone,
   onError: (message) => show("error", message, true),
@@ -307,7 +307,7 @@ function drawZone() {
   $("handsFree").hidden = handsFree || !canApproach();
   if (state) voiceNotice();
   $("zone").textContent = t(suspended ? "zonePaused" :
-    ({ far: "zoneFar", middle: "zoneMiddle", near: "zoneNear", away: "zoneAway" })[zone] || "zoneWait");
+    ({ far: "zoneFar", middle: "zoneMiddle", near: "zoneNear", group: "zoneGroup", away: "zoneAway" })[zone] || "zoneWait");
   $("mic").disabled = handsFree && (zone !== "near" || suspended);
 }
 function stopStandby() {
@@ -317,6 +317,8 @@ function stopStandby() {
   else {
     // La piste de caméra peut avoir été libérée par le lecteur de billets.
     handsFree = liveNear = welcomed = false;
+    if (kitPair) hideFan();
+    kitPair = "";
     clearTimeout(absentTimer);
     clearTimeout(resetDeparture);
     resetDeparture = null;
@@ -349,9 +351,9 @@ function resumeStandby() {
   zone = "away";
   robot.approach(zone);
   drawZone();
-  proximity.start();
+  proximity.start(undefined, kitPair);
 }
-function changeZone(next) {
+function changeZone(next, side) {
   if (!handsFree || suspended || document.hidden) return;
   zone = next;
   clearTimeout(absentTimer);
@@ -362,6 +364,7 @@ function changeZone(next) {
   }, 3000);
   drawZone();
   if (next !== "near") {
+    if (kitPair) hideFan();
     // Une perte d’image arrête IMMEDIATEMENT le son. Le délai ne concerne que
     // la carte, afin de survivre à une brève rotation de la tête.
     if (conversation) endConversation();
@@ -381,7 +384,7 @@ function changeZone(next) {
       }, 850);
     } else {
       clearTimeout(rearm);
-      robot.approach(next);
+      robot.approach(next === "group" ? "middle" : next);
     }
     return;
   }
@@ -395,7 +398,8 @@ function changeZone(next) {
   welcomed = greeted = voiceAccepted = true;
   if (!soundSuppressed) setAudio(true);
   if (first || sid) interact();
-  startConversation(first && !plan && $("reply").hidden);
+  const kit = side && kitPair ? kitPair.split(",")[side === "team" ? 0 : 1] : null;
+  startConversation(first && !plan && $("reply").hidden, undefined, false, kit);
 }
 // Une fin de trajet ne doit ni rouvrir le micro, ni couper le dernier mot.
 // Afficher le grand avatar pendant le souhait, puis libérer la session.
@@ -443,11 +447,45 @@ $("standby").onclick = () => {
   camera.stop();
   stopStandby();
 };
+function teamName(code) {
+  if (code === "ENG") return ({fr:"Angleterre", en:"England", ar:"إنجلترا", ma:"إنجلترا", es:"Inglaterra"})[lang];
+  try { return new Intl.DisplayNames([locale()], { type: "region" }).of(code); }
+  catch { return code; }
+}
+function kitSelector() {
+  const codes = state.kit_codes;
+  if (!codes?.includes("MA") || !codes.includes("ES")) return () => "";
+  const active = option("compareKits", "compareKits");
+  const fields = element("div");
+  fields.hidden = true;
+  const choices = ["MA", "ES"].map((initial, index) => {
+    const wrap = element("label", t("kitSide") + " " + (index + 1), "voiceChoice");
+    const list = element("select");
+    list.id = "kit" + index;
+    const names = codes.map(code => [teamName(code), code]);
+    for (const [name, code] of names.sort(([a], [b]) => a.localeCompare(b, locale())))
+      list.add(new Option(name, code));
+    list.value = initial;
+    wrap.append(list);
+    fields.append(wrap);
+    return list;
+  });
+  const update = () => {
+    fields.hidden = !active.checked;
+    for (const [index, list] of choices.entries())
+      for (const option of list.options) option.disabled = option.value === choices[1-index].value;
+  };
+  active.onchange = choices[0].onchange = choices[1].onchange = update;
+  update();
+  content.append(fields);
+  return () => active.checked ? choices.map(list => list.value).join(",") : "";
+}
 $("handsFree").onclick = () => {
   if (!canApproach() || handsFree) return;
   dialog("handsFree");
   content.append(element("p", t("autoPrivacy")), element("p", t("privateVoice")), element("p", t("checkNotice")),
     element("p", t("autoData"), "privacyDetail"));
+  const chosenKits = kitSelector();
   const enableLive = state.realtime && window.RTCPeerConnection && option("liveNear", "shareNearVoice");
   const voiceChoice = voiceSelector();
   if (voiceChoice) {
@@ -456,6 +494,7 @@ $("handsFree").onclick = () => {
   }
   action(t("enableAuto"), async () => {
     if (!canApproach() || document.hidden) return dismiss();
+    kitPair = chosenKits();
     dismiss();
     show("error");
     direct.stopAudio();
@@ -469,7 +508,7 @@ $("handsFree").onclick = () => {
     parked.prime();
     robot.approach("away");
     drawZone();
-    if (await proximity.start(direct.releaseVideo("user")) && zone === "starting") changeZone("away");
+    if (await proximity.start(direct.releaseVideo("user"), kitPair) && zone === "starting") changeZone("away");
   }, "major");
 };
 function endConversation(keepVoice = false) {
@@ -629,7 +668,7 @@ function resumeDirect() {
 }
 $("question").addEventListener("blur", resumeDirect);
 modal.addEventListener("close", resumeDirect);
-function startConversation(greeting = false, initialDevice, resume = false) {
+function startConversation(greeting = false, initialDevice, resume = false, kit = null) {
   if (conversation || (handsFree && (zone !== "near" || suspended))) return;
   if (!resume) {
     show("error");
@@ -644,8 +683,11 @@ function startConversation(greeting = false, initialDevice, resume = false) {
     robot.act("wave");
   }
   // Avant la première phrase, inviter brièvement à parler, sans figer la langue.
-  const hello = conversationLanguage() ? t("greet") : t("warmIntro");
-  conversation.start(greeting ? () => say(hello, conversationLanguage() ? "greet" : null) : null, hello, resume && !!(utterance || playback));
+  const hello = kit ? t("warmIntro") + " " + t("kitHello").replace("{team}", teamName(kit))
+    : conversationLanguage() ? t("greet") : t("warmIntro");
+  if (greeting && kit) show("fanWelcome", hello);
+  conversation.start(greeting ? () => say(hello, !kit && conversationLanguage() ? "greet" : null) : null,
+    hello, resume && !!(utterance || playback));
 }
 $("checkYes").onclick = () => conversation?.decide(true);
 $("checkNo").onclick = () => conversation?.decide(false);

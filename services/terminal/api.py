@@ -21,6 +21,7 @@ from services.agents.llm import policy
 from services.agents.router import normalize, probe_llm
 from services.core.app import DEMO
 
+from services.vision.kits import KITS
 from . import commerce, realtime, speech
 from .guidance import BY_NAME, inventory, media, select_film
 from .navigation import EDGES, POIS, ZONE_ONE, navigate
@@ -190,6 +191,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "proximity": interactive and c.vision and c.alert == "off" and face_available(),
         "attention": c.vision and not interactive and face_available(),
         "jersey_camera": jersey_camera,
+        **({"kit_codes": list(KITS)} if interactive and c.vision and c.alert == "off" else {}),
         "age_demo": _age_demo(c) and face_available(),
         "voice": c.voice,
         "voice_style": c.voice_style,
@@ -678,7 +680,7 @@ async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | No
 
 
 @router.post("/vision/proximity")
-async def proximity(request: Request):
+async def proximity(request: Request, kits: str | None = None):
     """Veille distincte du comptage et indépendante des sessions voyageurs."""
     if not request.app.state.interactive:
         raise HTTPException(404)
@@ -695,7 +697,12 @@ async def proximity(request: Request):
     from services.vision.proximity import detect_zone
 
     try:
-        zone = await run_in_threadpool(detect_zone, bytes(raw))
+        if kits is not None:
+            if not kits or len(kits) > 7:
+                raise ValueError
+            result = await run_in_threadpool(detect_zone, bytes(raw), kits)
+        else:
+            result = {"zone": await run_in_threadpool(detect_zone, bytes(raw))}
     except BlockingIOError:
         raise HTTPException(429, "FRAME_PENDING") from None
     except ValueError:
@@ -705,7 +712,7 @@ async def proximity(request: Request):
     running()
     if not lab.settings.vision:
         raise HTTPException(409, "DISABLED")
-    return {"zone": zone}
+    return result
 
 
 @router.post("/vision/frame")
@@ -804,6 +811,7 @@ def overview():
         **snapshot,
         "llm": policy(snapshot["settings"]),
         "edges": sorted(EDGES),
+        "kits": KITS,
         "feed": feed()[0],
         "available": {
             k: bool(os.environ.get("RIHLA_" + k))

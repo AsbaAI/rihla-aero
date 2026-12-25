@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>NOURIA · Intégration</title>
+  <link rel="icon" href="/emblem.svg">
+  <link rel="stylesheet" href="/portrait.css">
+  <link rel="stylesheet" href="/integration.css">
+  <script type="module" src="/integration.js"></script>
+</head>
+<body>
+  <header>
+    <strong class="logo" dir="ltr">NOUR<span>IA</span></strong>
+    <nav id="langs" aria-label="Langues">
+      <button data-lang="fr" lang="fr">Français</button>
+      <button data-lang="en" lang="en">English</button>
+      <button data-lang="ar" lang="ar">العربية</button>
+      <button data-lang="es" lang="es">Español</button>
+      <button data-lang="ma" lang="ary">الدارجة</button>
+    </nav>
+    <button id="help"><i data-icon="headset"></i><span data-copy="help"></span></button>
+  </header>
+  <div class="bar">
+    <b><i data-icon="pin"></i><bdi id="location"></bdi></b>
+    <span data-copy="test"></span>
+  </div>
+  <main>
+    <aside>
+      <div id="stage" data-pose="wave" aria-hidden="true">
+        <div class="portrait" data-pose="01"><img class="front" src="/portrait/01.webp" alt=""></div>
+      </div>
+    </aside>
+    <section>
+      <p id="notice" role="status" hidden></p>
+      <div id="welcome">
+        <h1 data-copy="welcome"></h1>
+        <form id="search" autocomplete="off">
+          <input id="question" dir="auto" type="text" maxlength="180" required spellcheck="false">
+          <button id="send" class="primary"><i data-icon="go"></i></button>
+        </form>
+        <label><input type="checkbox" id="accessible"><span data-copy="accessible"></span></label>
+        <div id="services"></div>
+        <details id="board" hidden>
+          <summary><i data-icon="flight"></i><span data-copy="flights"></span></summary>
+          <div id="flights"></div>
+        </details>
+        <p id="source" role="status"></p>
+      </div>
+      <div id="guide" hidden>
+        <button id="back"><i data-icon="back"></i><span data-copy="back"></span></button>
+        <h1 id="title" tabindex="-1"></h1>
+        <p id="duration"></p>
+        <p id="priority" data-copy="tight" hidden></p>
+        <div id="directions">
+          <div id="map" aria-hidden="true"></div>
+          <ol id="steps"></ol>
+        </div>
+        <button id="finish" class="primary" data-copy="finish"></button>
+      </div>
+    </section>
+  </main>
+  <dialog id="staff" aria-labelledby="staffTitle">
+    <h2 id="staffTitle" data-copy="help"></h2>
+    <bdi id="station"></bdi>
+    <p data-copy="manual"></p>
+    <button id="desk" class="primary"></button>
+    <button id="close" data-copy="close"></button>
+  </dialog>
+</body>
+</html>

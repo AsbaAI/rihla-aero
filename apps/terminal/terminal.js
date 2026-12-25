@@ -80,6 +80,7 @@ let choice,
   accessible = false;
 let timeout,
   refresh,
+  flightExpiry,
   stopCamera,
   supporter,
   stopTour,
@@ -998,6 +999,7 @@ function clearPlan() {
   commerce.clear();
   releaseFilm();
   clearTimeout(refresh);
+  clearTimeout(flightExpiry);
   tourVersion++;
   stopTour?.();
   stopTour = null;
@@ -1665,11 +1667,13 @@ async function navigate(target, activity, automatic = false, detail = "", resume
     const from = origins[kiosk];
     const flight = byCode(target.flight_code);
     const expected = target.poi || flight?.gate_id;
-    let refreshIn = 55000;
+    let refreshIn = 55000, validityRemaining;
     if (target.flight_code && data.source === "fids") {
       const validity = Date.parse(data.valid_until) - Date.parse(data.as_of);
-      refreshIn = Math.min(refreshIn, validity - (performance.now() - started));
-      if (!Number.isFinite(refreshIn) || refreshIn <= 0) throw Error("expired");
+      validityRemaining = validity - (performance.now() - started);
+      if (!Number.isFinite(validityRemaining) || validityRemaining <= 0) throw Error("expired");
+      refreshIn = Math.min(refreshIn, Math.max(0, validityRemaining - 1500));
+      if (refreshIn < 500) throw Error("expired");
     }
     if (
       data.decision !== "GUIDE" ||
@@ -1701,6 +1705,16 @@ async function navigate(target, activity, automatic = false, detail = "", resume
         unchanged && resumed.gate_id === expected && p.timing !== "LATE" ? "onPath" : "newPath";
     }
     if (target.flight_code) plan.departure = flight;
+    if (target.flight_code && data.source === "fids") {
+      // Une fenêtre modale ou le QR peuvent différer le rafraîchissement,
+      // jamais prolonger la validité d’une porte.
+      flightExpiry = setTimeout(() => {
+        if (plan !== p) return;
+        clearPlan();
+        choice = null;
+        show("error", t("boardChanged"), true);
+      }, validityRemaining);
+    }
     choice = target;
     // Ne reprendre le film que si le passage et les consignes sont toujours valides.
     const samePath = prior && priorGate === p.gate_id &&
@@ -1819,7 +1833,7 @@ function assist(kind, message, intent) {
   show("reply");
   $("comfortOffer").hidden = true;
   dialog(intent === "police" ? "police" : kind || "help");
-  if (state?.web_demo) {
+  if (!state || state.web_demo || state.profile === "passenger") {
     content.append(element("strong", t("kiosk") + " " + kiosk, "helpKiosk"));
     if (message) content.append(element("p", message));
     content.append(element("p", t("webHelp"), "warning"));
@@ -2037,12 +2051,24 @@ async function ask(text, spoken = false, signal, started, expected) {
       assist(answer.assist, answer.message, answer.intent);
       return;
     }
+    const pharmacyFallback = answer.intent === "pharmacy" && answer.poi === "poi.help";
+    if (pharmacyFallback && !expected) {
+      clearPlan();
+      choice = null;
+      show("reply");
+      dialog("voicePharmacy");
+      content.append(element("p", answer.message));
+      action(t("toDesk"), () => navigate({ poi: "poi.help" }), "major");
+      action(t("no"), dismiss, "minor");
+      say(answer.message);
+      return;
+    }
     if (answer.flight_code || answer.poi) {
       const activity = ["coffee", "shop", "stay"].find((option) => answer[option]);
       if (answer.stay && /non merci|no thanks|no gracias|لا شكرا/iu.test(text)) commerce.decline();
       const keepStop = ["timing", "repeat_route", "status", "identified"].includes(answer.intent)
         && answer.flight_code && choice?.flight_code === answer.flight_code;
-      const detail = answer.service_label || ["pharmacy", "status"].includes(answer.intent) ? answer.message : "";
+      const detail = answer.service_label || answer.intent === "status" ? answer.message : "";
       const pending = navigate(
         answer.poi ? { poi: answer.poi } : { flight_code: answer.flight_code },
         keepStop ? selection() : activity, false, detail,
@@ -2050,7 +2076,7 @@ async function ask(text, spoken = false, signal, started, expected) {
       const current = turn;
       await pending;
       if (turn !== current || !plan) return;
-      if (!activity && !["identified", "timing"].includes(answer.intent))
+      if (!activity && !pharmacyFallback && !["identified", "timing"].includes(answer.intent))
         show("reply", answer.message);
       if (detail && !conversation) say(detail + " " + $("firstStep").textContent);
     } else {

@@ -139,3 +139,14 @@ body[data-ui="passenger"] #normal #guide[hidden] ~ .dialogue:has(#resume:not([hi
 body[data-ui="passenger"] #languageMenu[aria-expanded="true"]::after,
 body[data-ui="passenger"] #schedule[aria-expanded="true"]::after { transform: rotate(225deg); }
 [dir="rtl"] body[data-ui="passenger"] :is(#languageMenu, #schedule)[aria-expanded="true"]::after { transform: rotate(135deg); }
+
+#feedNotice:not([hidden]) {
+  margin: .5rem auto;
+  padding: .75rem 1rem;
+  background: #fff0d2;
+  color: #613805;
+  text-align: center;
+  border-radius: .75rem;
+  max-width: 65rem;
+  font-weight: 700;
+}

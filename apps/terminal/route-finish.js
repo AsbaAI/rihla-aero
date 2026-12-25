@@ -128,6 +128,7 @@ export function createRouteFinish({ request, lang, announce, home, ready }) {
       panel.append(controls);
       if (!$("move").hidden) {
         const transfer = node("button", label("move", lang()));
+        transfer.id = "transferAtFinish";
         transfer.className = "plain";
         transfer.onclick = () => $("move").click();
         panel.append(transfer);

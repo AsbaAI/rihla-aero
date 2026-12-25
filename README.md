@@ -10,6 +10,10 @@ Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa
 
 [Déployer depuis GitHub sur Render Free](docs/hebergement-render.md) · Choisir `render-private.yaml` pour l’essai personnel avec micro et caméra. Le fichier `render.yaml` ouvre la simulation publique sans capteurs.
 
+## Préproduction sur une borne de recette
+
+[Installer et tester le profil d’intégration](docs/integration.md). Ce serveur local séparé accepte un plan versionné par site et un flux de départs facultatif. Il n’expose ni le laboratoire ni ses vols. Le kit de recette se prépare depuis la racine du dépôt avec `python tools/package_integration.py`. L’archive contrôlée se trouve dans `dist/NOURIA-integration.zip`. La mise en service publique reste à valider avec l’exploitant.
+
 ## Trois bornes, un trajet
 
 [Guide du pilote et des modes](docs/pilote.md) · [Accueil simplifié local](http://127.0.0.1:8765/?view=passenger) · [Lancer la démo de 60 secondes](http://127.0.0.1:8765/demo/#start)

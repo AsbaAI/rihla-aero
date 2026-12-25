@@ -107,6 +107,13 @@ def exercise_feed(page):
                 expect(page.locator("#guide")).to_be_hidden()
                 page.locator('[data-lang="ar"]').click()
                 expect(row).to_contain_text("متأخرة")
+                with _feed_lock:
+                    flights.append(dict(flights[0]))
+                    _cache.clear()
+                expect(page.locator("#feedNotice")).to_be_visible(timeout=10000)
+                page.locator('[data-lang="fr"]').click()
+                expect(page.locator("#feedNotice")).to_contain_text("Vols indisponibles")
+                expect(page.locator("#services")).to_be_enabled()
                 page.goto("about:blank")
             finally:
                 server.should_exit = True

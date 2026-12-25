@@ -414,7 +414,13 @@ def check_language_turns(page):
     assert page.evaluate("""sent.some(e => e.session?.audio?.input?.turn_detection?.threshold === .52 &&
         e.session.audio.input.transcription?.prompt?.includes("négations"))""")
     page.evaluate("turn('es-2', 'No, la pharmacie')")
-    expect(ui("#intentTitle")).to_have_text("¿La farmacia?")
+    expect(ui("#intentTitle")).to_contain_text("farmacia. ¿Quiere ir al mostrador de información?")
+    page.evaluate("emit('output_audio_buffer.stopped', {response_id:'test'})")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    expect(ui("#voiceClock")).to_be_hidden()
+    page.wait_for_timeout(3500)
+    expect(ui("#guide")).to_be_hidden()
+    expect(ui("#checkRequest")).to_be_visible()
     assert page.evaluate("sent.filter(e => e.response?.instructions?.includes('¡Hola')).length === 1")
     page.evaluate("turn('es-3', 'sí')")
     expect(ui("#guide")).to_be_visible()
@@ -437,7 +443,8 @@ def check_language_turns(page):
     page.evaluate("turn('ma-1','عافاك فين كاينة الصيدلية؟')")
     expect(ui("html")).to_have_attribute("lang", "ary")
     expect(ui("html")).to_have_attribute("dir", "rtl")
-    expect(ui("#intentTitle")).to_have_text("الفرماسيان؟")
+    expect(ui("#intentTitle")).to_contain_text("الفرماسيان")
+    expect(ui("#intentTitle")).to_contain_text("لمكتب المعلومات")
     assert page.evaluate("""channel === firstChannel &&
         sent.some(e => e.session?.instructions?.includes("darija marocaine")) &&
         sent.some(e => e.session?.audio?.input?.transcription?.language === "ar")""")

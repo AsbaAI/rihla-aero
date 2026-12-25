@@ -1,6 +1,14 @@
 import { extraLabel } from "./languages-extra.js";
 // FR, EN, AR. Le texte provenant des services reste distinct de ces libellés.
 const words = {
+  flightsOffline: [
+    "Vols indisponibles. Consultez les écrans de départ. Le guidage vers les services reste disponible.",
+    "Flight data unavailable. Check the departure screens. You can still find airport services.",
+    "بيانات الرحلات غير متاحة. راجع شاشات المغادرة. لا يزال إرشادك إلى الخدمات متاحاً.",
+    "Vuelos no disponibles. Consulte las pantallas de salidas. Las rutas a los servicios siguen disponibles.",
+    "معلومات الرحلات ما متوفراش. شوف شاشات المغادرة. نقدر نوريك الطريق للخدمات.",
+  ],
+  toDesk: ["Aller au comptoir d’information", "Go to the information desk", "الذهاب إلى مكتب الاستعلامات", "Ir al mostrador de información", "نمشي لمكتب المعلومات"],
   pilotNotice: ["Simulation · Données fictives", "Simulation · Test data", "محاكاة · بيانات تجريبية", "Simulación · Datos ficticios", "تجربة · معطيات افتراضية"],
   destinationPrompt: ["Où souhaitez‑vous aller ?", "Where would you like to go?", "إلى أين تريد الذهاب؟", "¿Adónde quieres ir?", "فين بغيتي تمشي؟"],
   moreActions: ["Autres options", "More options", "خيارات أخرى", "Más opciones", "اختيارات أخرى"],

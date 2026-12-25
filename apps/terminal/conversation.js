@@ -243,7 +243,8 @@ export function createConversation({
       disarm();
       setPhase("listening");
       armLimit();
-      if (pending) {
+      if (pending?.alternative) $("checkHint").textContent = t("repeatConfirm");
+      if (pending && !pending.alternative) {
         $("checkHint").textContent = t("checkSilence");
         $("voiceClock").hidden = false;
         const activeTurn = turnID;
@@ -464,8 +465,10 @@ export function createConversation({
       // Aide immédiate, questions imprécises, refus et salutations n'attendent pas un oui.
       if (!title) return accept(text, answer.agent === "welcome" && answer.intent !== "goodbye");
       onRequest?.();
-      pending = { question: text, expected: answer };
-      const prompt = (answer.lang === "es" ? "¿" : "") + title +
+      // Un autre lieu ne peut pas être accepté par le seul silence.
+      const alternative = answer.intent === "pharmacy" && answer.poi === "poi.help";
+      pending = { question: text, expected: answer, alternative };
+      const prompt = alternative ? answer.message : (answer.lang === "es" ? "¿" : "") + title +
         (["ar", "ma"].includes(answer.lang) ? "؟" : answer.lang === "fr" ? " ?" : "?");
       if (wasCorrection && previousTitle === prompt && (refusal || /^(?:pas |je (?:ne )?veux pas)/iu.test(text)))
         return correct();

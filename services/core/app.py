@@ -1,13 +1,14 @@
 """Moteur déterministe et API v1 de simulation sans session persistante."""
 from collections import defaultdict
 from datetime import datetime, timedelta
-from heapq import heappop, heappush
 import json
 from pathlib import Path
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Response
 from pydantic import BaseModel, ConfigDict, Field
+
+from services.core.routing import shortest
 
 ROOT = Path(__file__).resolve().parents[2]
 DEMO = json.loads((ROOT / "fixtures/aero-demo-v1.json").read_text(encoding="utf-8"))
@@ -28,24 +29,6 @@ class RouteRequest(BaseModel):
 async def dataset() -> dict:
     """Instantané du banc chargé au démarrage, substituable pour les tests."""
     return DEMO
-
-
-def shortest(graph, start, end):
-    """Dijkstra orienté. Chaque élément contient la durée, les nœuds et les arcs."""
-    queue = [(0, [start], [])]
-    visited = set()
-    while queue:
-        cost, nodes, edges = heappop(queue)
-        current = nodes[-1]
-        if current in visited:
-            continue
-        if current == end:
-            return cost, nodes, edges
-        visited.add(current)
-        for dest, minutes, edge_id in graph[current]:
-            if dest not in visited:
-                heappush(queue, (cost + minutes, nodes + [dest], edges + [edge_id]))
-    return None
 
 
 def instant(t):

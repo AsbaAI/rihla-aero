@@ -145,5 +145,18 @@ if __name__ == "__main__":
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         exercise(page, url)
+        page.unroute("**/v2/route-qr")
+        page.set_viewport_size({"width":1440, "height":900})
+        page.goto(url + "/?view=passenger")
+        page.locator("#question").fill("Toilettes")
+        page.locator("#send").click()
+        expect(page.locator("#routeFinish img")).to_be_visible(timeout=9000)
+        panel = page.locator("#routeFinish").bounding_box()
+        plan = page.locator("#map").bounding_box()
+        assert plan["x"] + plan["width"] <= panel["x"], (plan, panel)
+        expect(page.locator("#move")).to_be_hidden()
+        if page.locator("#transferAtFinish").count():
+            page.locator("#transferAtFinish").click()
+            expect(page.locator("#modal")).to_be_visible()
         assert not errors, errors
         print("NourIA • Fin du trajet, chronométrage, QR décodé, interruption et reprise vérifiés.")

@@ -1,0 +1,38 @@
+{
+  "version": "1",
+  "airport": "XXX",
+  "timezone": "Africa/Casablanca",
+  "revision": "exemple-fictif-01",
+  "flights": false,
+  "reserve_min": 15,
+  "kiosks": {
+    "B01": {"origin":"node.entry", "facing":"north"},
+    "B02": {"origin":"node.atrium", "facing":"east"}
+  },
+  "points": {
+    "node.entry": {"x":45,"y":90,"names":{"fr":"Entrée","en":"Entrance","ar":"المدخل","es":"Entrada","ma":"المدخل"}},
+    "node.atrium": {"x":45,"y":55,"names":{"fr":"Atrium","en":"Atrium","ar":"البهو","es":"Atrio","ma":"البهو"}},
+    "node.gallery": {"x":45,"y":15,"names":{"fr":"Galerie","en":"Gallery","ar":"الرواق","es":"Galería","ma":"الرواق"}},
+    "node.ramp": {"x":85,"y":55,"names":{"fr":"Rampe","en":"Ramp","ar":"المنحدر","es":"Rampa","ma":"المنحدر"}},
+    "poi.help": {"x":15,"y":55,"names":{"fr":"Information","en":"Information","ar":"الاستعلامات","es":"Información","ma":"المعلومات"}},
+    "poi.wc": {"x":85,"y":90,"names":{"fr":"Toilettes","en":"Restrooms","ar":"المراحيض","es":"Aseos","ma":"الطواليط"}},
+    "poi.pharmacy": {"x":15,"y":15,"names":{"fr":"Pharmacie","en":"Pharmacy","ar":"الصيدلية","es":"Farmacia","ma":"الفرماسيان"}},
+    "poi.cafe": {"x":15,"y":90,"names":{"fr":"Café","en":"Café","ar":"المقهى","es":"Cafetería","ma":"القهوة"}},
+    "poi.prayer": {"x":65,"y":55,"names":{"fr":"Salle de prière","en":"Prayer room","ar":"المصلى","es":"Sala de oración","ma":"المصلى"}},
+    "gate.C12": {"x":85,"y":15,"names":{"fr":"Porte C12","en":"Gate C12","ar":"البوابة C12","es":"Puerta C12","ma":"الباب C12"}}
+  },
+  "links": [
+    {"origin":"node.entry","destination":"node.atrium","minutes":1,"step_free":true,"open":true},
+    {"origin":"node.atrium","destination":"node.entry","minutes":1,"step_free":true,"open":true},
+    {"origin":"node.entry","destination":"poi.wc","minutes":2,"step_free":true,"open":true},
+    {"origin":"node.entry","destination":"poi.cafe","minutes":1,"step_free":true,"open":true},
+    {"origin":"node.atrium","destination":"poi.help","minutes":1,"step_free":true,"open":true},
+    {"origin":"node.atrium","destination":"poi.prayer","minutes":1,"step_free":true,"open":true},
+    {"origin":"poi.prayer","destination":"node.ramp","minutes":1,"step_free":true,"open":true},
+    {"origin":"node.atrium","destination":"node.gallery","minutes":1,"step_free":false,"open":true},
+    {"origin":"node.gallery","destination":"poi.pharmacy","minutes":1,"step_free":true,"open":true},
+    {"origin":"node.gallery","destination":"gate.C12","minutes":1,"step_free":true,"open":true},
+    {"origin":"node.ramp","destination":"gate.C12","minutes":2,"step_free":true,"open":true},
+    {"origin":"poi.help","destination":"poi.pharmacy","minutes":3,"step_free":true,"open":true}
+  ]
+}

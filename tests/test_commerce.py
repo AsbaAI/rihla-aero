@@ -1,6 +1,7 @@
 """Recette en mémoire du mémo de trajet et du bon famille de démonstration."""
 
 from base64 import b64decode
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 import os
@@ -147,6 +148,20 @@ class CommerceTest(unittest.TestCase):
         self.assertIn("Formalités", decode(self.post("route-qr")["image"]))
         self.lab.configure(Settings(alert="paused"))
         self.post("route-qr", expected=409)
+
+    def test_fids_change_revokes_the_qr_before_expiration(self):
+        data = deepcopy(api.DEMO)
+        with patch.object(api, "feed", return_value=("fids", data)):
+            for change in ({"gate_id": "gate.B04"}, {"state": "CANCELLED"}, {"id": "later"}):
+                flight = next(f for f in data["flights"] if f["code"] == "RX101")
+                self.post("route", flight_code="RX101")
+                self.post("route-qr")
+                with patch.dict(flight, change):
+                    self.post("route-qr", expected=409)
+                self.post("route-qr", expected=409)
+            self.post("route", flight_code="RX101")
+            with patch.object(api, "feed", return_value=("unavailable", {**data, "flights": []})):
+                self.post("route-qr", expected=409)
 
     def test_compass_matches_the_physical_kiosk(self):
         self.assertEqual([commerce.first_turn("straight", turn) for turn in (0, 90, 180, 270)],

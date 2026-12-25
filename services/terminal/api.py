@@ -3,9 +3,8 @@
 import json
 import os
 import secrets
-import threading
 import time
-from datetime import UTC, datetime
+from datetime import datetime
 from functools import lru_cache
 from io import BytesIO
 from shutil import which
@@ -16,7 +15,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, HTMLResponse, StreamingResponse
 
 from preparer_visage import verify as verify_face
-from services.agents import FeedError, answer, dialogue, display_flights, live, load_dataset
+from services.agents.feed import FeedCache
+from services.agents import answer, dialogue, display_flights, live, load_dataset
 from services.agents.llm import policy
 from services.agents.router import normalize, probe_llm
 from services.core.app import DEMO
@@ -51,69 +51,14 @@ ALERTS = {
     "staff": "EXERCICE · Suivez les consignes du personnel sur place. / DRILL · Follow staff instructions. / تمرين · اتبع تعليمات الموظفين",
     "paused": "EXERCICE · Guidage suspendu. / DRILL · Guidance paused. / تمرين · التوجيه متوقف",
 }
-_feed_lock = threading.Lock()
-_cache = {}
-
-
-def _unavailable():
-    # L'horloge des services du plan continue même quand le FIDS ne répond plus.
-    return "unavailable", {
-        **DEMO,
-        "flights": [],
-        "clock": datetime.now(UTC).isoformat(),
-    }
+_departures = FeedCache()
+_feed_lock, _cache = _departures.lock, _departures.cache
 
 
 def feed():
-    url = os.environ.get("RIHLA_FIDS_URL")
-    if not url:
+    if not os.environ.get("RIHLA_FIDS_URL"):
         return "simulation", DEMO
-    with _feed_lock:
-        if _cache.get("url", url) != url:
-            _cache.clear()
-        now = datetime.now(UTC)
-        if _cache.get("until", 0) > time.monotonic():
-            data = _cache.get("data")
-            if not data:
-                return _unavailable()
-            if (
-                -5
-                <= (now - datetime.fromisoformat(data["feed_as_of"])).total_seconds()
-                <= 60
-            ):
-                return "fids", {**data, "clock": now.isoformat()}
-        try:
-            data = load_dataset(DEMO)
-            previous = _cache.get("accepted")
-            if previous and _older_or_conflicting(data, previous):
-                raise FeedError
-        except FeedError:
-            # Conserver le dernier repère valide, même après une panne.
-            _cache.update(url=url, until=time.monotonic() + 3, data=None)
-            return _unavailable()
-        _cache.update(url=url, until=time.monotonic() + 5, data=data, accepted=data)
-        return "fids", data
-
-
-def _older_or_conflicting(data, previous):
-    stamp = datetime.fromisoformat(data["feed_as_of"])
-    last_stamp = datetime.fromisoformat(previous["feed_as_of"])
-    if stamp < last_stamp:
-        return True
-    # Une révision explicite et une révision déduite de l'heure ne se
-    # comparent pas. Un flux versionné doit continuer à fournir sa révision.
-    revision = data["feed_revision"]
-    last_revision = previous["feed_revision"]
-    if last_revision is not None:
-        if revision is None or revision < last_revision:
-            return True
-        same_version = revision == last_revision
-    else:
-        same_version = stamp == last_stamp
-    if not same_version or data["flights"] == previous["flights"]:
-        return False
-    # Le tri du tableau n'affecte pas le contenu des départs.
-    return {f["id"]: f for f in data["flights"]} != {f["id"]: f for f in previous["flights"]}
+    return _departures.read(DEMO, load_dataset)
 
 
 def admin(authorization: str | None = Header(None)):
@@ -835,6 +780,24 @@ ops = APIRouter(prefix="/admin", dependencies=[Depends(admin)])
 def route_qr(req: commerce.Memo):
     with lab.lock:
         running()
+        session = lab.get(req.session_id)
+        route = commerce.current(lab, session)
+        verify_flight = session.flight_id and not session.simulated_route
+    # Ne pas bloquer l'assistance pendant une requête FIDS.
+    if verify_flight:
+        source, data = feed()
+    with lab.lock:
+        running()
+        session = lab.get(req.session_id)
+        if commerce.current(lab, session) is not route:
+            raise HTTPException(409, "ROUTE_CHANGED")
+        if verify_flight:
+            matches = [f for f in display_flights(data) if f["code"] == session.flight_code]
+            if (source != "fids" or len(matches) != 1 or matches[0]["state"] != "PLANNED"
+                    or matches[0]["id"] != route["flight_id"] or matches[0]["gate_id"] != route["gate_id"]
+                    or datetime.fromisoformat(matches[0]["boarding_at"]) != datetime.fromisoformat(route["boarding_at"])):
+                session.route_memo = None
+                raise HTTPException(409, "ROUTE_CHANGED")
         text = commerce.itinerary(lab, req)
     return {"image": commerce.png(text)}
 

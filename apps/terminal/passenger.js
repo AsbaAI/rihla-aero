@@ -45,6 +45,9 @@ export function renderProfile(state, lang, t) {
     $("languageMenu").hidden = $("schedule").hidden = $("departures").hidden = !clean;
   $("languageMenu").textContent = document.querySelector('[data-lang="' + lang + '"]').textContent;
   $("kioskLocation").textContent = kiosk + " · " + t(origins[kiosk]);
+  $("pilotNotice").textContent = t(state.source === "fids" ? "fids" : "pilotNotice");
+  $("feedNotice").hidden = state.source !== "unavailable" || !!state.alert;
+  $("feedNotice").textContent = $("feedNotice").hidden ? "" : t("flightsOffline");
   $("demo").hidden = clean;
   $("showcase").hidden = !showDemo || !!state.alert;
   $("switchView").hidden = !lab;

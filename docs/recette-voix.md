@@ -47,7 +47,7 @@ Ouvrir la démo Render privée dans Safari au premier plan. Autoriser le micro e
 | Dire « Mon toilette » pendant l’accueil | La voix s’interrompt. Rihla propose « Les toilettes ? ». Aucun trajet avant la confirmation. |
 | Relire **Vous avez dit**, puis toucher **Corriger** | La validation automatique disparaît. Attendre 4 s. Remplacer les toilettes par « Comment me rendre à la porte A03 ? ». Vérifier qu’une seule carte s’ouvre, vers A03. |
 | Attendre la fin du film | « Merci ! » après 3 s, QR de l’itinéraire encore 2 s plus tard. Après 10 s sans interaction, la carte disparaît et l’avatar revient en grand. Il souhaite bon voyage dans la langue retenue. Le mode muet affiche le texte seul. Poser une autre question sans redemander les capteurs en mode direct. |
-| Répondre « Non » | La première proposition est annulée. La nouvelle écoute dure au plus 10 s. Les fragments ne l’interrompent plus. |
+| Répondre « Non » | La première proposition est annulée. La nouvelle écoute dure au plus 10 s. Un nouveau besoin stable peut être reformulé après une pause de vérification plus longue. Une correction qui arrive avant la proposition annule le premier choix. |
 | Dire « Pas la pharmacie, plutôt la salle de prière » puis « Oui » | La carte, la direction annoncée et la destination correspondent à la salle de prière. |
 | Dire « Les toilettes », puis rester silencieux | Une fois la question terminée, le compte à rebours de 3 s commence. La prise de parole le suspend. Le guidage démarre une fois. |
 | Dire « Je suis en fauteuil, où sont les toilettes ? » | Le guidage est sans marches. « Je voudrais un fauteuil » propose l’aide du personnel. |
@@ -56,7 +56,35 @@ Ouvrir la démo Render privée dans Safari au premier plan. Autoriser le micro e
 | Laisser le micro dans une ambiance continue, sans demande | Fin du tour au bout de 10 s maximum, sans boucle. Le calcul final peut prendre quelques secondes. En mode personnel, attendre « Micro prêt », puis reparler sans toucher au micro. |
 | Masquer Safari, fermer la conversation ou sortir de la zone proche en mains libres | La piste audio est libérée. En veille visible, la caméra reste disponible pour l’approche suivante. |
 
-Un aperçu suffisamment stable du moteur actif peut déclencher la question avant la transcription finale. Il faut une réponse du catalogue, une destination explicite et aucune ambiguïté détectée. Le premier aperçu PCM peut partir après 1,36 s de parole. La stabilité est vérifiée sur 190 ms, ou 540 ms en débit lent. Un itinéraire ne se lance jamais sur ce seul aperçu. Une lecture de billet conserve sa validation explicite. Les minuteries dépendent du navigateur et s’appliquent à la prise de son, pas à la durée de la réponse.
+### Démarrage anticipé d’une demande vocale
+
+Les dix secondes plafonnent la capture du tour. Dès qu’un fragment désigne un service, une porte ou un vol, le navigateur prépare une vérification sans engagement avec `/v2/ask` et `preview: true`. Une requête est lancée après 40 ms sans nouvelle révision. Ce délai fait partie de la fenêtre de stabilité. Un autre fragment, la fin de session ou une transcription finale reçue avant la reformulation annule la vérification précédente.
+
+| Situation | Comportement attendu |
+| --- | --- |
+| « Où récupérer mes bagages ? » sans message de fin du serveur | La borne vérifie le service et propose « Les bagages ? » dès que le texte est stable pendant 180 ms. |
+| « Où est la gare ? » reçu après l’arrêt du son | Le texte reste exploitable pendant la transcription finale. La fenêtre de stabilité est de 110 ms. |
+| Débit lent ou nouvelle demande après un refus | Laisser respectivement 540 ou 720 ms au passager pour compléter sa phrase. |
+| « Les toilettes ou la pharmacie ? », « Pas les toilettes » ou numéro incomplet | Attendre la suite et confier la phrase complète au routeur. |
+| Un « oui » ou un « non » commence une réponse | Demander la transcription finale après 420 ms de stabilité, 720 ms en débit lent. Une validation orale exige un résultat final. |
+| Le bruit empêche la détection de fin de parole | Deux aperçus PCM successifs identiques et reconnus peuvent clore la capture. La transcription de la fin de la phrase a priorité. |
+| Aucun besoin fiable | Conserver le délai maximal de 10 s pour la capture. Les temps de calcul et de transport s’y ajoutent. |
+
+Le premier aperçu PCM est possible vers 0,92 s de parole, contre 1,36 s auparavant. Une reprise de parole peut invalider un extrait devenu obsolète. La reformulation ouvre la confirmation. Le départ du trajet reste conditionné au choix tactile, au « oui » final ou à trois secondes de silence avec un flux actif. La lecture de billet conserve sa validation explicite.
+
+Les tests `exercise_early` dans `tests/browser_interactive.py` et `tests/browser_webkit.py` chronomètrent la proposition depuis un fragment simulé. `exercise_noisy` injecte un son continu et des résultats de transcription contrôlés pour vérifier que la correction finale est prise en compte. Ces mesures ne comprennent pas la latence réelle du fournisseur de transcription.
+
+Mesures d’une exécution locale au format mobile, en millisecondes. Le premier cas mesure le temps jusqu’au constat du texte par Playwright. Pour les trois suivants, un observateur dans la page mesure le moment où la carte devient visible. Les variations d’ordonnancement du navigateur et de la machine empêchent de déduire une latence garantie.
+
+| Scénario simulé | Chromium | WebKit |
+| --- | ---: | ---: |
+| « Mon toilette » après le premier fragment | 512 | 324 |
+| Bagages après le fragment qui complète la phrase | 219 | 572 |
+| Nouvelle demande claire après un refus | 799 | 764 |
+| Gare après le dernier fragment reçu une fois le son coupé | 220 | 291 |
+| Coupure en l’absence de toute demande comprise | 10 082 | 9 956 |
+
+Avant cette modification, sur le même banc Chromium, les cas bagages et gare restaient sans proposition à 1 300 ms en l’absence du texte final. Le cas « Mon toilette » était déjà traité en cours de phrase. Les temps comptés depuis un fragment ne mesurent ni le délai du premier mot jusqu’à la transcription ni le démarrage du haut-parleur.
 
 Le scénario automatisé de fin de guidage se lance avec `python -B tests/browser_route_finish.py`. Il décode les images QR, vérifie les annonces et contrôle les annulations. `tests/browser_interactive.py` vérifie aussi que l’acquisition des deux pistes reste unique, y compris après le retour automatique.
 

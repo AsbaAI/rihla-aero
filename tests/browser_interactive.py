@@ -111,6 +111,43 @@ def exercise(page, host):
     expect(ui("#voiceStatus")).to_be_hidden()
 
 
+def exercise_noisy(page, host):
+    """Un son persistant ne doit pas obliger à attendre dix secondes."""
+    setup(page)
+    page.add_init_script("window.synthetic = true")
+    ui = page.locator
+    samples = []
+
+    def decode(raw, lang, *, partial=False):
+        samples.append((partial, len(raw) / 32000))
+        # La fin d'une correction doit primer sur les deux aperçus.
+        return "les toilettes" if partial else "la salle de prière"
+
+    with patch.object(speech, "recognize", side_effect=decode):
+        page.goto(host)
+        ui("#mic").click()
+        ui("#content .major").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        page.evaluate("""async () => {
+            await audioInput.resume();
+            window.tone = audioInput.createOscillator();
+            tone.frequency.value = 450;
+            const volume = audioInput.createGain();
+            volume.gain.value = .07;
+            tone.connect(volume).connect(dest);
+            window.startedTone = performance.now();
+            tone.start();
+        }""")
+        expect(ui("#intentTitle")).to_contain_text("prière", timeout=7000)
+        elapsed = page.evaluate("tone.stop(); Math.round(performance.now() - startedTone)")
+        print("Fond continu, durée avant reformulation (ms)", elapsed, samples, flush=True)
+        assert elapsed < 6800 and [part for part, _ in samples] == [True, True, False]
+        assert samples[1][1] < samples[2][1] < 5
+        assert not page.evaluate("lines.some(t => t.includes('toilettes'))")
+        expect(ui("#guide")).to_be_hidden()
+        ui("#mic").click()
+
+
 def exercise_interrupt(page, host):
     setup(page)
     page.add_init_script("""
@@ -390,7 +427,108 @@ def check_language_turns(page):
     expect(ui("#autoLanguage")).to_have_attribute("aria-pressed", "true")
 
 
-def exercise_realtime(page, host, check_languages=False):
+def exercise_early(page, host):
+    """Le routeur doit démarrer malgré l'absence de transcription finale."""
+    exercise_realtime(page, host, check_early=True)
+
+
+def check_early_turns(page):
+    ui = page.locator
+    requests = []
+    page.on("request", lambda req: requests.append(req.post_data_json) if req.url.endswith("/v2/ask") else None)
+    page.evaluate("""() => {
+        window.fragment = (item_id, delta) =>
+          emit('conversation.item.input_audio_transcription.delta', {item_id, delta});
+        window.observe = () => {
+          window.early = null;
+          const card = document.getElementById('checkRequest');
+          const watch = new MutationObserver(() => {
+            if (card.hidden) return;
+            early = Math.round(performance.now() - start);
+            watch.disconnect();
+          });
+          watch.observe(card, {attributes: true});
+          const start = performance.now();
+        };
+        emit('input_audio_buffer.speech_started', {item_id:'change'});
+        fragment('change', 'Les toilettes');
+        fragment('change', ' ou la pharmacie ?');
+    }""")
+    page.wait_for_timeout(360)
+    expect(ui("#checkRequest")).to_be_hidden()
+    assert not requests
+    # Un nouveau tour invalide l'ancien, même si le texte final précédent arrive.
+    page.evaluate("""() => {
+        emit('input_audio_buffer.speech_started', {item_id:'bag'});
+        emit('conversation.item.input_audio_transcription.completed',
+             {item_id:'change', transcript:'Les toilettes'});
+        fragment('bag','Où récupérer mes ');
+        observe();
+        fragment('bag','bagages ?');
+    }""")
+    expect(ui("#intentTitle")).to_contain_text("bagages", timeout=2500)
+    elapsed = page.evaluate("early")
+    print("Bagages avant la fin du flux (ms)", elapsed, flush=True)
+    assert 0 < elapsed < 2000 and len(requests) == 1 and requests[0].get("preview")
+    expect(ui("#guide")).to_be_hidden()
+    page.evaluate("turn('reject', 'non')")
+    expect(ui("#checkRequest")).to_be_hidden()
+    page.evaluate("""() => {
+        emit('output_audio_buffer.stopped', {response_id:'test'});
+        emit('input_audio_buffer.speech_started', {item_id:'train'});
+        observe();
+        fragment('train','Où est la gare ?');
+    }""")
+    page.wait_for_timeout(300)
+    expect(ui("#checkRequest")).to_be_hidden()
+    expect(ui("#intentTitle")).to_contain_text("gare", timeout=2500)
+    elapsed = page.evaluate("early")
+    print("Correction sans résultat final (ms)", elapsed, flush=True)
+    assert 670 < elapsed < 2400
+    page.evaluate("turn('reject2', 'non, la pharmacie')")
+    expect(ui("#intentTitle")).to_contain_text("pharmacie")
+    page.evaluate("turn('replace', 'les toilettes')")
+    expect(ui("#intentTitle")).to_contain_text("toilettes")
+    # Un « oui » partiel pourrait être suivi de « enfin non ».
+    page.evaluate("""() => {
+        emit('input_audio_buffer.speech_started', {item_id:'maybe'});
+        fragment('maybe','oui');
+    }""")
+    page.wait_for_function("() => sent.some(e => e.type === 'input_audio_buffer.commit')", timeout=1600)
+    expect(ui("#guide")).to_be_hidden()
+    assert all(r.get("preview") for r in requests)
+    page.evaluate("""() => {
+        emit('conversation.item.input_audio_transcription.completed',
+             {item_id:'maybe',transcript:'oui'});
+        emit('conversation.item.input_audio_transcription.completed',
+             {item_id:'maybe',transcript:'oui'});
+    }""")
+    expect(ui("#destination")).to_contain_text("toilettes", ignore_case=True)
+    assert [r['text'] for r in requests if not r.get("preview")] == ["les toilettes"]
+    page.evaluate("""() => {
+        emit('input_audio_buffer.speech_started', {item_id:'late'});
+        emit('input_audio_buffer.speech_stopped', {item_id:'late'});
+        observe();
+        fragment('late','Où est la gare ?');
+    }""")
+    expect(ui("#intentTitle")).to_contain_text("gare", timeout=1900)
+    elapsed = page.evaluate("early")
+    print("Gare après l’arrêt du flux (ms)", elapsed, flush=True)
+    assert 0 < elapsed < 1500
+    page.evaluate("""() => {
+        emit('input_audio_buffer.speech_started', {item_id:'refuse'});
+        fragment('refuse', 'non');
+    }""")
+    page.wait_for_function("() => sent.filter(e => e.type === 'input_audio_buffer.commit').length === 2",
+                           timeout=1600)
+    page.evaluate("""emit('conversation.item.input_audio_transcription.completed',
+                         {item_id:'refuse',transcript:'non'})""")
+    expect(ui("#checkRequest")).to_be_hidden()
+    assert [r["text"] for r in requests if not r.get("preview")] == ["les toilettes"]
+    page.evaluate("turn('stop', 'stop')")
+
+
+def exercise_realtime(page, host, check_languages=False, check_early=False):
     from services.main import app
     captured = page.locator("#capturedText")
     page.add_init_script("""
@@ -443,6 +581,8 @@ def exercise_realtime(page, host, check_languages=False):
             emit("output_audio_buffer.stopped", {response_id:"test"});
         }""")
         expect(page.locator("#mic")).to_have_attribute("data-phase", "listening")
+        if check_early:
+            return check_early_turns(page)
         if check_languages:
             return check_language_turns(page)
         page.locator("#services").click()
@@ -474,19 +614,19 @@ def exercise_realtime(page, host, check_languages=False):
         assert page.evaluate("sent.some(e => e.type === 'output_audio_buffer.clear')")
         page.evaluate("turn('c', 'non')")
         expect(page.locator("#checkRequest")).to_be_hidden()
-        page.evaluate("""() => {
+        # Mesurer la pause depuis le fragment dans le navigateur, sans compter
+        # les allers-retours entre Playwright et WebKit dans ces 600 ms.
+        assert page.evaluate("""async () => {
             emit("input_audio_buffer.speech_started", {item_id:"d"});
             emit("conversation.item.input_audio_transcription.delta", {item_id:"d",delta:"la pharmacie"});
-        }""")
-        expect(captured).to_have_text("la pharmacie")
-        # En correction, aucun arrêt anticipé, même si le premier fragment est connu.
-        page.wait_for_timeout(600)
-        expect(page.locator("#checkRequest")).to_be_hidden()
-        expect(page.locator("#guide")).to_be_hidden()
-        page.evaluate("""() => {
+            const captured = document.querySelector("#capturedText").textContent;
+            await new Promise(resolve => setTimeout(resolve, 600));
+            const waiting = document.querySelector("#checkRequest").hidden &&
+                            document.querySelector("#guide").hidden;
             emit("input_audio_buffer.speech_stopped", {item_id:"d"});
             emit("conversation.item.input_audio_transcription.completed",
                  {item_id:"d",transcript:"Pas la pharmacie, plutôt les toilettes"});
+            return captured === "la pharmacie" && waiting;
         }""")
         expect(page.locator("#intentTitle")).to_contain_text("toilettes")
         expect(captured).to_have_text("Pas la pharmacie, plutôt les toilettes")
@@ -809,8 +949,8 @@ if __name__ == "__main__":
             try:
                 errors = []
                 for test in (exercise, exercise_auto, exercise_kits, exercise_courtesy, exercise_device, exercise_interrupt,
-                             exercise_direct, exercise_refusal, exercise_realtime, exercise_languages, exercise_key_refused, exercise_recovery,
-                             exercise_near_realtime):
+                             exercise_direct, exercise_refusal, exercise_realtime, exercise_early, exercise_languages,
+                             exercise_key_refused, exercise_recovery, exercise_near_realtime, exercise_noisy):
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
                     page.on("pageerror", lambda error: errors.append(str(error)))
 

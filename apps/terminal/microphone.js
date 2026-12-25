@@ -29,7 +29,10 @@ function pcm16(samples, rate) {
 // Elles préservent l'attaque des mots courts, y compris « oui » et « non ».
 export function utterance(rate, confirmation, slow, onSpeech, overlapping = () => false, partial, level) {
   const before = new Float32Array(Math.ceil(0.32 * rate));
-  let onset = 0, elapsed = 0, nextPreview = 1.36 * rate;
+  // Le premier aperçu sert aux demandes courtes. Espacer ensuite les
+  // reprises pour laisser le décodeur libre pour la phrase finale.
+  const previews = [.92, 2.12, 4.12, 6.92];
+  let onset = 0, elapsed = 0, nextPreview = 0;
   // Un fond qui augmente pendant la question ne doit pas prolonger la
   // capture jusqu'à la limite. Analyser les niveaux des dernières 520 ms.
   const levels = [];
@@ -152,8 +155,8 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
       lastVoice = offset;
     }
     const duration = (lastVoice - before.length + onset) / rate;
-    if (partial && loud && !confirmation && duration < 6.5 && duration >= nextPreview / rate) {
-      nextPreview += rate * 1.85;
+    if (partial && loud && !confirmation && nextPreview < previews.length && duration >= previews[nextPreview]) {
+      nextPreview++;
       partial(samples.subarray(0, offset));
     }
     const end = slow ? .72 : confirmation && duration < .65 ? .20 :
@@ -311,19 +314,28 @@ export function microphone(session, lang, progress, result, fail, device) {
       if (!running || track.readyState !== "live") return unavailable();
       const rate = context.sampleRate;
       if (rate < 16000) return unavailable();
-      // Les aperçus Whisper restent provisoires et ne lancent jamais une action.
+      // Une nouvelle syllabe invalide un ancien extrait, y compris pendant
+      // le trajet réseau de la requête de prévisualisation.
+      function marker() {
+        const end = detect.lastVoice();
+        return () => turn === current && detect.lastVoice() - end < rate * .12;
+      }
+      let previous = "";
       async function interim(samples) {
         if (!streamText || !onInterim || current.recognizer || current.partial || sending) return;
         const pending = new AbortController();
-        const end = detect.lastVoice();
+        const fresh = marker();
         current.partial = pending;
         try {
           const id = await sessionReady;
           if (!id || pending.signal.aborted) return;
           const data = pcm16(samples, rate);
           const out = await api("transcribe?lang=" + language + "&partial=1" + mode, data, id, pending.signal);
-          if (!pending.signal.aborted && turn === current && !sending && out.text)
-            onInterim(out.text, false, () => detect.lastVoice() - end < rate * .12);
+          if (pending.signal.aborted || turn !== current || sending) return;
+          const words = out.text?.trim().toLowerCase().replace(/[.?!؟،,]+$/u, "");
+          const repeated = !!words && words === previous;
+          previous = words;
+          if (words) onInterim(out.text, { current: fresh, repeated });
         } catch {
           // Une saturation de la borne ne doit pas interrompre la question.
         } finally {
@@ -335,6 +347,7 @@ export function microphone(session, lang, progress, result, fail, device) {
         voiced = true;
         speechStarted();
       }, () => overlap, interim, onLevel);
+      current.marker = marker;
       let ready = false, announced = false;
       let send;
       // Le moteur local peut échouer ou s'arrêter de lui-même. Le tampon PCM
@@ -382,7 +395,7 @@ export function microphone(session, lang, progress, result, fail, device) {
             speechStarted();
             if (turn !== current) return;
             if (match.isFinal) finish(text);
-            else onInterim(text);
+            else onInterim(text, { current: marker() });
           };
           current.recognizer = engine;
           engine.start(track);
@@ -463,5 +476,5 @@ export function microphone(session, lang, progress, result, fail, device) {
       unavailable();
     }
   }
-  return { prime, start, pause, abort, finish: () => turn?.finish?.() };
+  return { prime, start, pause, abort, marker: () => turn?.marker?.(), finish: () => turn?.finish?.() };
 }

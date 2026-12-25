@@ -334,3 +334,37 @@ for (const flags of [{ assist: "lost_child" }, { choices: ["poi.wc", "poi.prayer
 for (const phrase of ["euh non", "non, c’est pas ça", "oui enfin non", "attendez"]) {
   assert.equal(spokenDecision(phrase), "no", phrase);
 }
+
+// Une destination unique reconnue par le serveur, y compris hors du plan.
+// Un numéro tronqué, un refus ou un choix multiple exigent la phrase finale.
+for (const [phrase, intent, poi] of [
+  ["Où puis-je trouver les toilettes ?", "toilet", "poi.wc"],
+  ["Comment puis-je rejoindre l'enregistrement ?", "checkin", "node.checkin"],
+  ["Where is baggage claim?", "baggage_claim"],
+  ["Où récupérer mes bagages ?", "baggage_claim"],
+  ["Ma correspondance", "transfer"],
+  ["¿Dónde están los taxis?", "transport"],
+  ["أين المصلى؟", "prayer", "poi.prayer"],
+  ["فين كاينة الطواليط عفاك", "toilet", "poi.wc"],
+  ["la porte A 03", "gate_only", "gate.A03"],
+]) assert.ok(completeRequest(phrase, { intent, poi }), phrase);
+assert.ok(completeRequest("Vol RX 101", { intent: "identified", flight_code: "RX101" }));
+for (const [phrase, answer] of [
+  ["RX10", { intent: "identified", flight_code: "RX101" }],
+  ["la porte A01", { intent: "gate_only", poi: "gate.A03" }],
+  ["la porte A", { intent: "gate_only", poi: "gate.A03" }],
+  ["les toilettes ou la pharmacie", { intent: "pharmacy", poi: "poi.help" }],
+  ["no quiero un taxi", { intent: "transport" }],
+  ["I want a taxi and a bus", { intent: "transport" }],
+  ["Les toilettes", { ...preview, departure_options: ["RX101"] }],
+  ["La pharmacie", { intent: "pharmacy" }],
+  ["Oui", preview],
+]) assert.equal(completeRequest(phrase, answer), false, phrase);
+
+let elapsed = 0;
+const previews = [];
+const speech = utterance(48000, false, false, () => {}, undefined, () => previews.push(elapsed));
+feed(speech, 15, 0);
+for (elapsed = 20; elapsed <= 8000; elapsed += 20) feed(speech, 1, .045);
+assert.equal(previews.length, 4);
+assert.ok(previews[0] < 1000 && previews[1] < 2300 && previews.at(-1) < 7200);

@@ -39,26 +39,45 @@ export function spokenDecision(text) {
 }
 
 const $ = (id) => document.getElementById(id);
-// La préécoute ne valide que des destinations simples du catalogue.
-// Aucun choix, vol ambigu, consentement, acquittement ni action sur un fragment.
-export function completeRequest(text, answer) {
+// La fin doit désigner une seule demande. Le routeur vérifie ensuite le
+// catalogue, la langue et le contexte avant toute reformulation.
+const endings = {
+  toilet: /(?:^| )(?:toilettes?|toiletes?|etoilettes?|sanitaires|w ?c|petit coin|toilets?|rest ?rooms?|washrooms?|bathrooms?|aseos?|banos?|الطواليط|التواليت|تواليت|الحمام|المرحاض|المراحيض|دورات المياه)$/u,
+  prayer: /(?:^| )(?:prieres?|prier|mosquee|prayer room|pray|mosque|oracion|rezar|mezquita|المصلي|المصلى|المسجد|الصلاة|نصلي)$/u,
+  pharmacy: /(?:^| )(?:pharmacie|pharmacy|farmacia|الصيدلية|الفرماسيان)$/u,
+  coffee: /(?:^| )(?:cafe|coffee|cafeteria|espresso|restaurant|قهوة|القهوة|المقهى)$/u,
+  rail: /(?:^| )(?:gare|train|railway station|estacion de tren|القطار|التران)$/u,
+  checkin: /(?:^| )(?:enregistrement|m enregistrer|check ?in|bag drop|facturacion|facturar|التسجيل|نسجل)$/u,
+  baggage: /(?:^| )(?:bagages?|valises?|bagages? perdus?|baggage|luggage|bags?|equipaje|maletas?|الامتعة|الباكاج)$/u,
+  baggage_claim: /(?:^| )(?:bagages?|valises?|baggage claim|baggage|luggage|bags?|equipaje|maletas?|الامتعة)$/u,
+  transfer: /(?:^| )(?:correspondances?|escale|transit|transfer|connection|conexion|escala|ترانزيت)$/u,
+  transport: /(?:^| )(?:taxis?|bus|navettes?|shuttle|parking|autobus|lanzadera|الطاكسي|الطوبيسات)$/u,
+  information: /(?:^| )(?:renseignements?|informations?|accueil|help desk|informacion|الاستعلامات|الاستقبال)$/u,
+  identified: /(?:^| )[a-z]{2} ?[0-9]{2,4}$/,
+  gate_only: /(?:^| )(?:porte|gate|puerta|بوابة) [a-z] ?[0-9]{2}$/,
+};
+function requestEnding(text) {
   const phrase = text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  if (!phrase || phrase.length > 105 || answer.assist || answer.choices?.length ||
-      answer.departure_options?.length || answer.accessible || answer.service_label ||
-      /(?:^| )(?:pas|non|sauf|sans|no|not|without|ni|mais|et|ou bien|puis|ensuite|avant|apres|and|or|then|but|pero|sin|لا|ماشي|ثم|او)(?: |$)/u.test(phrase)) return false;
-  const ends = {
-    toilet: /(?:^| )(?:toilettes?|toiletes?|etoilettes?|sanitaires|w ?c|petit coin|toilets?|rest ?rooms?|bathrooms?|aseos?|banos?|الطواليط|تواليت|الحمام|المراحيض|دورات المياه)$/u,
-    prayer: /(?:^| )(?:priere|prier|mosquee|prayer room|oracion|المصلي|الصلاة|نصلي)$/u,
-    pharmacy: /(?:^| )(?:pharmacie|pharmacy|farmacia|الصيدلية)$/u,
-    coffee: /(?:^| )(?:cafe|coffee|cafeteria|قهوة|القهوة)$/u,
-    rail: /(?:^| )(?:gare|train|railway station|estacion de tren|القطار)$/u,
-    identified: /(?:^| )[a-z]{2} ?[0-9]{2,4}$/,
-    gate_only: /(?:^| )(?:porte|gate|puerta|بوابة) [a-z] ?[0-9]{2}$/,
-  };
-  const end = phrase.replace(/ (?:svp|s il (?:vous|te) plait|merci|please|por favor|عفاك)$/u, "");
-  return Object.hasOwn(ends, answer.intent) && ends[answer.intent].test(end) &&
-    !!(answer.poi || answer.flight_code);
+  if (!phrase || phrase.length > 105) return "";
+  // Ne pas confondre « Où puis-je… » et « … ou la pharmacie ».
+  const request = phrase.replace(/^(?:(?:bonjour|excusez moi|svp) )?(?:ou |comment )?(?:puis je )?/u, "");
+  if (/(?:^| )(?:pas|non|sauf|sans|plutot|no|not|without|ni|mais|et|ou|puis|ensuite|avant|apres|and|or|then|but|pero|sin|y|o|لا|ماشي|ثم|او)(?: |$)/u.test(request)) return "";
+  return phrase.replace(/(?: (?:svp|s il (?:vous|te) plait|merci|please|thanks|por favor|gracias|من فضلك|عفاك))+$/u, "");
+}
+function matchesEnding(end) {
+  return !!end && Object.values(endings).some(pattern => pattern.test(end));
+}
+export function completeRequest(text, answer) {
+  const end = requestEnding(text);
+  if (!end || answer.assist || answer.choices?.length || answer.departure_options?.length ||
+      answer.accessible || answer.service_label || !Object.hasOwn(endings, answer.intent) ||
+      !endings[answer.intent].test(end)) return false;
+  if (answer.intent === "identified")
+    return !!answer.flight_code && end.replaceAll(" ", "").endsWith(answer.flight_code.toLowerCase());
+  if (answer.intent === "gate_only")
+    return !!answer.poi?.startsWith("gate.") && end.replaceAll(" ", "").endsWith(answer.poi.slice(5).toLowerCase());
+  return !!answer.poi || ["baggage", "baggage_claim", "transfer", "transport"].includes(answer.intent);
 }
 
 export function isNoise(text) {
@@ -263,6 +282,51 @@ export function createConversation({
     }
     return input;
   }
+  // La vérification et le délai de stabilité se chevauchent. Un nouvel
+  // énoncé, le résultat final ou l'arrêt invalident les deux ensemble.
+  function interim(text, { current = () => true, repeated = false, secondary = false } = {}) {
+    invalidate();
+    if (isNoise(text)) return;
+    if (phase !== "transcribing") onVoice();
+    const version = partialVersion;
+    const valid = () => !stopped && version === partialVersion &&
+      (phase === "hearing" || phase === "transcribing") && (current() || repeated);
+    if (pending) {
+      // Un « oui » provisoire peut devenir « oui, enfin non ». Demander
+      // la transcription finale plus tôt, sans valider sur le fragment.
+      const replacement = requestEnding(text.replace(/^(?:non|no|لا)[\s,.،!]+/iu, ""));
+      if (spokenDecision(text) !== "other" || matchesEnding(replacement)) {
+        partialTimer = setTimeout(() => {
+          if (valid() && phase === "hearing" && active()) input.finish();
+        }, slow() ? 720 : 420);
+      }
+      return;
+    }
+    voiceUI.transcript(text, true);
+    if (!matchesEnding(requestEnding(text)) || !valid()) return;
+    const since = performance.now();
+    partialTimer = setTimeout(async () => {
+      if (!valid()) return;
+      const request = candidate = new AbortController();
+      try {
+        const answer = await preview(text, request.signal);
+        if (!valid() || !completeRequest(text, answer)) return;
+        const stable = correcting ? 720 : slow() ? 540 : phase === "transcribing" ? 110 : 180;
+        const propose = () => {
+          if (!valid() || !active()) return;
+          // En cas de bruit continu, deux aperçus identiques permettent de
+          // clore la capture. Analyser toute la fin plutôt que tronquer un mot.
+          // Le moteur principal conserve la priorité sur le moniteur local.
+          if (secondary || repeated) {
+            if (phase === "hearing") input.finish();
+            return;
+          }
+          result(text, answer);
+        };
+        partialTimer = setTimeout(propose, Math.max(0, stable - (performance.now() - since)));
+      } catch { /* Le résultat final garde la priorité en cas d’échec réseau. */ }
+    }, 40);
+  }
   function listen(duringReply) {
     if (!active()) return;
     if (!duringReply) {
@@ -273,33 +337,16 @@ export function createConversation({
     const id = turnID;
     try {
       device().start({
-        confirmation: !!pending, handsFree, duringReply, streamText: !correcting,
+        confirmation: !!pending, handsFree, duringReply, streamText: !pending,
         onLevel: rms => { if (!stopped && id === turnID) level(rms); },
         languageMode: voiceUI.language?.() || pending ? "fixed" : "auto",
         slow: slow() || correcting, language: lang(), locale: locale(), onSpeech: () => {
-          if (id === turnID) onVoice();
-        },
-        onInterim: (text, provisional = false, stillCurrent = () => true) => {
-          if (stopped || id !== turnID || !text) return;
+          if (id !== turnID) return;
           invalidate();
-          if (isNoise(text)) return;
-          if (phase !== "transcribing") onVoice();
-          // Seul un résultat du moteur actif peut proposer un trajet. Une
-          // préécoute locale ne doit pas devancer la transcription Realtime.
-          if (!pending) voiceUI.transcript(text, true);
-          if (provisional || pending || correcting || phase !== "hearing" ||
-              text.length > 105 || !stillCurrent()) return;
-          const version = partialVersion;
-          partialTimer = setTimeout(async () => {
-            if (stopped || version !== partialVersion || phase !== "hearing" || !stillCurrent()) return;
-            const request = candidate = new AbortController();
-            try {
-              const answer = await preview(text, request.signal);
-              if (!request.signal.aborted && version === partialVersion && active() &&
-                  phase === "hearing" && stillCurrent() && completeRequest(text, answer))
-                result(text, answer);
-            } catch { /* La transcription finale conserve la priorité. */ }
-          }, slow() ? 540 : 190);
+          onVoice();
+        },
+        onInterim: (text, options) => {
+          if (!stopped && id === turnID && text) interim(text, options);
         },
       });
     } catch {

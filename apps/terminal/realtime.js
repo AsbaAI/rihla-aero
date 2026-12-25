@@ -220,8 +220,9 @@ export function realtime(session, device, local, progress, result, ui, fail) {
         }
         if (!item) turn.onSpeech();
       },
-      onInterim: text => {
-        if (turn === options && (item || localVoice) && !ending && !partial) turn.onInterim(text, true);
+      onInterim: (text, snapshot) => {
+        if (turn === options && (item || localVoice) && !ending && !partial)
+          turn.onInterim(text, { ...snapshot, secondary: true });
       },
       monitor: submit => {
         if (fallback && replaying) {
@@ -325,9 +326,15 @@ export function realtime(session, device, local, progress, result, ui, fail) {
         if (!item || item !== e.item_id) return;
         endInput(true);
         break;
-      case "conversation.item.input_audio_transcription.delta":
-        if (item && e.item_id === item) options.onInterim(partial += e.delta);
+      case "conversation.item.input_audio_transcription.delta": {
+        if (!item || e.item_id !== item || !e.delta) break;
+        const current = monitor?.marker();
+        partial += e.delta;
+        options.onInterim(partial, {
+          current: () => e.item_id === item && (!current || current()),
+        });
         break;
+      }
       case "conversation.item.input_audio_transcription.failed":
         if (item && e.item_id === item) {
           const issue = voiceIssue(e.error);

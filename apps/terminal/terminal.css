@@ -870,6 +870,12 @@ figure.scanner::after {
   aspect-ratio: 1152 / 504;
   transform: translate(-50%, -54.36508%);
 }
+#film .shopSigns {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 .walker {
   position: absolute;
   aspect-ratio: 192 / 248;

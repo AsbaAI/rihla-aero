@@ -447,7 +447,7 @@ function finishes() {
 }
 
 // Le rendu hors ligne du personnage qui marche réutilise exactement le modèle de la borne.
-export { armModel, bead, band, finishes, group, headModel, mesh, shell, torsoModel };
+export { armModel, bead, band, finishes, group, headModel, mesh, paint, shell, torsoModel };
 
 export function createAvatar(canvas) {
   const renderer = new T.WebGLRenderer({

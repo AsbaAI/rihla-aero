@@ -1,7 +1,7 @@
 const tourLanguages = ["fr", "en", "ar", "es", "ary-MA"];
 
 // Maquette fictive. Projection perspective de surfaces 3D sur une toile 1120 × 490.
-function renderLeg(canvas, leg, locale, rtl, captions = true) {
+function renderLeg(canvas, leg, locale, rtl, captions = true, signsOnly = false) {
   const gate = leg.to.slice(5),
     departure = leg.to.startsWith("gate.");
   const left = leg.turn === "left",
@@ -152,15 +152,17 @@ function renderLeg(canvas, leg, locale, rtl, captions = true) {
       ],
       "#fbfff6",
     );
-  const names = [
-    tr("PARFUMS", "PERFUMES", "العطور", "PERFUMES", "العطور"),
-    tr("CAFÉ", "CAFÉ", "المقهى", "CAFETERÍA", "القهوة"),
-    tr("PHARMACIE", "PHARMACY", "الصيدلية", "FARMACIA", "الفارماسيان"),
-    tr("SOUVENIRS", "SOUVENIRS", "تذكارات", "RECUERDOS", "التذكارات"),
-    tr("LIBRAIRIE", "BOOKS", "المكتبة", "LIBRERÍA", "المكتبة"),
-    tr("CHANGE", "EXCHANGE", "صرف العملات", "CAMBIO", "الصرف"),
+  // Décor fictif, sans lien avec les offres ni les destinations du moteur de guidage.
+  const shops = [
+    ["ARGAN", "أركان", "#813a2b"],
+    ["MÉDINA", "المدينة", "#065547"],
+    ["MARJANE", "مرجان", "#154480"],
+    ["CAFÉ ATLAS", "مقهى الأطلس", "#743619"],
+    ["THÉ DU RIF", "شاي الريف", "#1b5044"],
+    ["BAB FÈS", "باب فاس", "#853044"],
   ];
   function facade(x, z, dx, dz, nx, nz, w, style, index) {
+    if (signsOnly && style !== "shop") return;
     const q = batch(walls, x + (w * dx) / 2, z + (w * dz) / 2);
     const pt = (u, y, d = 0) => [x + dx * u + nx * d, y, z + dz * u + nz * d];
     function rect(l, b, r, t, col, d = 0) {
@@ -190,7 +192,8 @@ function renderLeg(canvas, leg, locale, rtl, captions = true) {
         beam(r, 4.67, (l + r) / 2, 3.5, 0.034, "#a2683c");
       }
     } else {
-      const head = style === "exit" ? label : names[index % names.length];
+      const shop = shops[index % shops.length];
+      const head = style === "exit" ? label : shop[rtl ? 1 : 0];
       rect(0.07, 0.03, w - 0.07, 4.18, "#19383a");
       rect(0.14, 0.06, w - 0.14, 3.25, "#4a6461");
       for (let k = 0; k < 5; k++) {
@@ -236,6 +239,7 @@ function renderLeg(canvas, leg, locale, rtl, captions = true) {
           bottom: pt(0.12, 3.27),
           head,
           shop: true,
+          color: shop[2],
           exit: style === "exit",
         },
         null,
@@ -318,12 +322,29 @@ function renderLeg(canvas, leg, locale, rtl, captions = true) {
         t.fillText(gate, 540, 482, 1030);
       } else if (o.shop) {
         t.direction = rtl ? "rtl" : "ltr";
-        t.font = "bold 95px Arial, sans-serif";
+        if (!o.exit) {
+          t.fillStyle = o.color;
+          t.fillRect(0, 0, 1080, 162);
+          t.fillStyle = "#f7c36e";
+          t.fillRect(0, 0, 1080, 6);
+          t.fillRect(0, 156, 1080, 6);
+          for (const x of [72, 1008]) {
+            t.save();
+            t.translate(x, 81);
+            t.strokeStyle = "#ffda8e";
+            t.lineWidth = 6;
+            t.strokeRect(-29, -29, 58, 58);
+            t.rotate(pi / 4);
+            t.strokeRect(-29, -29, 58, 58);
+            t.restore();
+          }
+        }
+        t.font = "bold 101px Arial, sans-serif";
         t.fillStyle = "#fff9e4";
         t.textAlign = "center";
         t.translate(540, 116);
         if (o.exit) t.scale(0.57, 1);
-        legend(t, o.head, 0, 0, o.exit ? 1690 : 984);
+        legend(t, o.head, 0, 0, o.exit ? 1690 : 800);
       } else {
         t.fillStyle = "#ffda48";
         t.fillRect(0, 0, 1080, 248);
@@ -389,7 +410,7 @@ function renderLeg(canvas, leg, locale, rtl, captions = true) {
     if (Math.abs(A[2] - B[2]) < 0.05) {
       ctx.drawImage(im, A[0], A[1], B[0] - A[0], h1);
     } else {
-      const count = 40;
+      const count = o.shop ? Math.min(125, Math.ceil((B[0] - A[0]) / 2)) : 40;
       const pos = (u) => (u * B[2]) / (A[2] + u * (B[2] - A[2]));
       for (let j = 0; j < count; j++) {
         const u = pos(j / count),
@@ -438,6 +459,8 @@ function renderLeg(canvas, leg, locale, rtl, captions = true) {
       }
     }
   }
+  const signs = signsOnly ? walls.flatMap(wall => wall.draws
+    .filter(([panel, color]) => !color && panel.shop && !panel.exit).map(([panel]) => panel)) : [];
   function paint(progress) {
     const t = progress,
       ratio = t < 0.09 ? (t * t) / 0.18 : t > 0.91 ? 0.91 - ((1 - t) * (1 - t)) / 0.18 : t - 0.045;
@@ -451,6 +474,11 @@ function renderLeg(canvas, leg, locale, rtl, captions = true) {
     sn = Math.sin(h);
     cs = Math.cos(h);
     cy = 283 + 18 * t - 36 * Math.max(0, 1 - Math.abs(s - 28) / 7);
+    if (signsOnly) {
+      ctx.clearRect(0, 0, W, H);
+      for (const sign of signs) paintPanel(sign);
+      return;
+    }
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
     draw(ground);
@@ -518,7 +546,7 @@ function cameraAt(legs, timeline, index, frame) {
 
 // Chaque tronçon est une scène pédagogique indépendante. La maquette ne décrit
 // ni les distances réelles ni le plan d'un aéroport existant.
-export function mountTour(container, payload, lang = "fr", onStep = () => {}) {
+export function mountTour(container, payload, lang = "fr", onStep = () => {}, resume) {
   const code = lang === "ma" || lang === "ary" ? "ary-MA" : lang;
   const i = Math.max(0, tourLanguages.indexOf(code));
   const rtl = code === "ar" || code === "ary-MA";
@@ -557,7 +585,7 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}) {
     lastPaint = 0,
     frame = 0,
     paint;
-  let playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let playing = resume ? resume.playing : !matchMedia("(prefers-reduced-motion: reduce)").matches;
   function button(text, action) {
     const b = document.createElement("button");
     b.type = "button";
@@ -599,14 +627,15 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}) {
     const current = t * (timeline.durations[index] - 1);
     reportFrame(steps, timeline, index, current, playing, onStep);
   }
-  function show(n) {
+  function show(n, progress = 0) {
     index = n;
-    t = last = 0;
+    t = progress;
+    last = 0;
     const leg = steps[index],
       name = namesById[leg.to]?.[i] || leg.to.slice(5);
     readout.textContent = index + 1 + " / " + steps.length + " · " + name;
     paint = renderLeg(canvas, leg, i, rtl);
-    paint(0);
+    paint(cameraAt(steps, timeline, index, t * (timeline.durations[index] - 1)));
     sync();
   }
   function tick(now) {
@@ -629,12 +658,13 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}) {
       }
     } else frame = requestAnimationFrame(tick);
   }
-  show(0);
+  show(resume?.index ?? 0, resume?.t);
   const stop = () => {
     playing = false;
     cancelAnimationFrame(frame);
     container.replaceChildren();
   };
+  stop.position = () => ({ index, t, playing });
   stop.pause = () => {
     playing = false;
     sync();
@@ -655,12 +685,26 @@ function reportFrame(steps, timeline, index, frame, playing, onStep) {
 
 // Les films de la maquette sont exportés à 24 i/s. Les films opérateur n'ont
 // pas de repères temporels vérifiés et ne doivent jamais employer cette horloge.
-export function filmCues(steps, onStep) {
+export function filmCues(steps, onStep, holder, lang = "fr") {
   const timeline = routeTimeline(steps, 24);
+  // Mêmes projection et horloge que le film. Ne repeindre que les enseignes,
+  // jamais les flèches, le bandeau du film ou les vidéos de l’exploitant.
+  const canvas = holder && document.createElement("canvas");
+  const locale = Math.max(0, tourLanguages.indexOf(lang === "ma" ? "ary-MA" : lang));
+  let lastIndex, lastFrame, paint;
   return (seconds, playing) => {
     let frame = Math.min(timeline.total - 1, Math.floor(seconds * 24 + .0001));
     let index = 0;
     while (frame >= timeline.durations[index]) frame -= timeline.durations[index++];
     reportFrame(steps, timeline, index, frame, playing, onStep);
+    if (!canvas || (lastIndex === index && lastFrame === frame)) return;
+    if (lastIndex !== index) {
+      if (!canvas.parentNode) holder.querySelector(".walkLayer")?.prepend(canvas);
+      canvas.className = "shopSigns";
+      paint = renderLeg(canvas, steps[index], locale, locale === 2 || locale === 4, false, true);
+      lastIndex = index;
+    }
+    lastFrame = frame;
+    paint(cameraAt(steps, timeline, index, frame));
   };
 }

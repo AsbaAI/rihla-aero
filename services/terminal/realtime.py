@@ -26,7 +26,11 @@ def enabled(request):
             and os.getenv("RIHLA_REALTIME", "1") == "1" and dialogue.enabled())
 
 
-async def connect(offer):
+VOICES = ("marin", "coral", "shimmer")
+
+
+async def connect(offer, style="marin"):
+    voice = style if style in VOICES else ("cedar" if style == "male" else "marin")
     if not offer.startswith(b"v=0") or b"m=audio " not in offer or b"m=video " in offer:
         raise HTTPException(400, "SDP")
     if not router.reserve_call():
@@ -34,7 +38,9 @@ async def connect(offer):
     config = {
         "type": "realtime", "model": "gpt-realtime", "output_modalities": ["audio"],
         "instructions": (
-            "Tu es Rihla, hôtesse virtuelle au Maroc. Voix féminine chaleureuse et naturelle. "
+            "Tu es Rihla, hôtesse virtuelle au Maroc. Garde le même timbre, chaleureux et souriant. "
+            "Parle comme à une seule personne, avec des pauses brèves. En cas de stress, reste calme. "
+            "Reprends le contexte sans répéter sa demande. Évite les formules automatiques. "
             "Réponds dans la langue du voyageur, français par défaut, darija, anglais ou espagnol. "
             "Une ou deux phrases, sans salutation répétée. Si le son est ambigu, demande de préciser. "
             "Pour tout service, oriente vers le menu de la borne. Ne donne jamais toi-même de "
@@ -49,7 +55,7 @@ async def connect(offer):
                                    "silence_duration_ms": 410, "create_response": False,
                                    "interrupt_response": False},
             },
-            "output": {"voice": "coral"},
+            "output": {"voice": voice},
         },
     }
     reason = "VOICE_NETWORK"

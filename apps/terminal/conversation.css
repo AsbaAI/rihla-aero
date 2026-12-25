@@ -311,3 +311,9 @@ body:has(#routeFinish[data-phase]) #captured { display: none; }
   #captured { gap: .5rem; padding: .5rem .7rem; }
   #editCaptured { padding-inline: .72rem; }
 }
+
+#content .voiceChoice { display: grid; gap: .4rem; margin-block: .75rem; }
+#voiceChoice {
+  color: inherit; font: inherit; background: var(--paper); padding: .7rem .9rem;
+  border: 1px solid currentColor; border-radius: 1rem; width: 100%; min-height: 48px;
+}

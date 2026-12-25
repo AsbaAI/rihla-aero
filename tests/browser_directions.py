@@ -58,6 +58,8 @@ def check_autoclose(page, count):
 
 
 def exercise(page, url):
+    from services.terminal.runtime import lab
+    lab.configure(lab.settings.model_copy(update={"voice_style": "male"}))
     # Une synthèse sans événement de fin simule une longue annonce.
     page.add_init_script("""
         window.spoken = [];
@@ -200,7 +202,6 @@ def exercise(page, url):
     expect(page.locator("#stageSlot #stage")).to_be_visible()
     expect(page.locator("#film video")).to_have_count(0)
 
-    from services.terminal.runtime import lab
     from services.terminal.schemas import Settings
 
     # Un nouveau calcul sans changement garde la position et respecte la pause.
@@ -213,7 +214,9 @@ def exercise(page, url):
     page.locator("#replay").click()
     movie.evaluate("v => v.currentTime = 13")
     expect(movie).to_have_js_property("paused", True)
+    expect(page.locator("#guideAvatar #stage .portrait")).to_be_visible()
     expect(page.locator("#guideAvatar #stage")).to_be_in_viewport()
+    expect(page.locator("#film canvas.shopSigns")).to_be_visible()
     expect(page.locator("#stepCount")).to_have_text("3 / 4")
     expect(page.locator("#wayfinding")).to_have_attribute("data-turn", "left")
     expect(page.locator("#guidanceText")).to_contain_text("Galerie A")
@@ -247,6 +250,22 @@ def exercise(page, url):
         if paused:
             page.locator("#replay").click()
             expect(movie).to_have_js_property("paused", False)
+    # Une visite 3D mise en pause garde aussi son image après actualisation.
+    page.locator("#tourTab").click()
+    play = page.locator("#tour button").nth(1)
+    expect(play).to_have_text("Pause")
+    page.wait_for_timeout(950)
+    play.click()
+    expect(play).to_have_text("Lecture")
+    tile = page.locator("#tour .walker").get_attribute("data-tile")
+    with page.expect_response("**/v2/route", timeout=10000):
+        lab.configure(Settings(arrow_size=120))
+    expect(play).to_have_text("Lecture")
+    expect(page.locator("#tour .walker")).to_have_attribute("data-tile", tile)
+    page.wait_for_timeout(350)
+    expect(page.locator("#tour .walker")).to_have_attribute("data-tile", tile)
+    page.locator("#filmTab").click()
+    expect(movie).to_have_js_property("readyState", 4)
     # Une déviation, en revanche, révoque l'ancienne vue et sa position.
     with page.expect_response("**/v2/route", timeout=10000):
         lab.configure(Settings(force_busy=True))

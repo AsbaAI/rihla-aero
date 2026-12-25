@@ -59,7 +59,7 @@ def exercise(page, host, key):
     expect(page.locator("#zoneRows tr")).to_have_count(3)
     shot("accueil")
     tab("journey")
-    expect(page.locator("#voice_style")).to_have_value("male")
+    expect(page.locator("#voice_style")).to_have_value("marin")
     expect(page.locator("#presence_ms")).to_have_value("400")
     expect(page.locator("#gestures")).to_be_checked()
     expect(page.locator("#offer_comfort")).not_to_be_checked()
@@ -88,7 +88,7 @@ def exercise(page, host, key):
     page.locator("#apply button").first.click()
     expect(page.locator("#journey")).to_be_visible()
     expect(page.locator("#voice_rate")).to_be_focused()
-    assert lab.settings.voice_style == "male"
+    assert lab.settings.voice_style == "marin"
     page.locator("#voice_rate").fill("90")
     apply()
     assert lab.store.load() == lab.settings

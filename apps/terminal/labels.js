@@ -1,6 +1,11 @@
 import { extraLabel } from "./languages-extra.js";
 // FR, EN, AR. Le texte provenant des services reste distinct de ces libellés.
 const words = {
+  voiceChoice: ["Voix IA", "AI voice", "صوت المساعدة", "Voz de IA", "صوت المساعدة"],
+  defaultVoice: ["Choix de la borne", "Kiosk default", "الصوت الافتراضي", "Predeterminada", "الصوت العادي"],
+  marin: ["Marin · chaleureuse", "Marin · warm", "Marin · دافئة", "Marin · cálida", "Marin · دافئة"],
+  coral: ["Coral · expressive", "Coral · expressive", "Coral · معبّرة", "Coral · expresiva", "Coral · معبّرة"],
+  shimmer: ["Shimmer · douce", "Shimmer · gentle", "Shimmer · هادئة", "Shimmer · suave", "Shimmer · هادئة"],
   captured: ["Vous avez dit", "You said", "قلت", "Has dicho", "قلتي"],
   hearing: ["Je vous écoute…", "Listening…", "أستمع إليك…", "Te escucho…", "كنسمع ليك…"],
   interim: ["En cours de transcription", "Transcribing", "جارٍ تحويل الكلام إلى نص", "Transcribiendo", "كنكتب كلامك"],

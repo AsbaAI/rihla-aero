@@ -1,9 +1,9 @@
 /* Le geste et la broderie conservent leur sens physique dans toutes les langues. */
 .portrait { display: none; }
-#home #stage:not([data-portrait="unavailable"]) > :is(.niche, .platform, #robot, .fallback) {
+#stage:not([data-portrait="unavailable"]) > :is(.niche, .platform, #robot, .fallback) {
   display: none;
 }
-#home #stage:not([data-portrait="unavailable"]) .portrait {
+#stage:not([data-portrait="unavailable"]) .portrait {
   display: block;
   position: absolute;
   height: 100%;
@@ -23,16 +23,20 @@
   height: 100%;
   object-fit: cover;
   opacity: 0;
-  transition: opacity 160ms ease-in-out;
+  transition: opacity 215ms ease-in-out;
 }
 .portrait img.previous { opacity: 1; transition: none; }
 .portrait img.front { opacity: 1; z-index: 1; }
-#home #stage.docked .portrait {
+#guideAvatar #stage .portrait, #modal #stage .portrait, #turnCue #stage .portrait {
+  max-width: 100%;
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px #be9b64;
+}
+#stage.docked .portrait {
   width: 100%;
   border-radius: 50%;
 }
-#home #stage.docked .portrait img { object-position: center 20%; }
-#home #stage.speaking .portrait {
+#stage.docked .portrait img { object-position: center 20%; }
+#stage.speaking .portrait {
   box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px #178466, 0 12px 32px #154e332b;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -72,10 +76,10 @@
   mask-image: radial-gradient(ellipse 12.3% 3.2% at 50.5% 27%, black 67%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
-  #stage:not(.docked) .portrait[data-blink] .eyelids { opacity: 1; }
-  #stage:not(.docked) .portrait[data-pose="01"][data-mouth="04"] .lips[data-frame="04"],
-  #stage:not(.docked) .portrait[data-pose="01"][data-mouth="05"] .lips[data-frame="05"] {
+  #stage .portrait[data-blink] .eyelids { opacity: 1; }
+  #stage .portrait[data-pose="01"][data-mouth="04"] .lips[data-frame="04"],
+  #stage .portrait[data-pose="01"][data-mouth="05"] .lips[data-frame="05"] {
     opacity: .82;
   }
-  #stage:not(.docked) .portrait[data-pose="01"][data-mouth="06"] .lips[data-frame="06"] { opacity: .68; }
+  #stage .portrait[data-pose="01"][data-mouth="06"] .lips[data-frame="06"] { opacity: .68; }
 }

@@ -1,5 +1,5 @@
 // Poses originales de RIHLA Live. La voix, le capteur et la session restent
-// ceux de la borne. Le portrait n’est affiché que dans la scène d’accueil.
+// ceux de la borne. Le portrait suit le passager pendant le guidage.
 // Départs de syllabes et respirations du fichier original greet-fr.mp3.
 // Ne pas appliquer cette chronologie à une autre voix ou à une traduction.
 const bonjour = [
@@ -14,8 +14,7 @@ export function welcomePortrait(stage) {
   let current = "01", wanted = "01", gesture, interval, blink, lastZone;
   let voice, cursor, cues, elapsed;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const active = () => !document.hidden && !reduced.matches && !!stage.closest("#home") &&
-    !stage.classList.contains("docked");
+  const active = () => !document.hidden && !reduced.matches;
   function display(number) {
     wanted = number;
     const next = photos.get(number);
@@ -76,23 +75,28 @@ export function welcomePortrait(stage) {
       expression();
       if (frames.length && active()) gesture = setTimeout(() => move(...frames), delay);
     };
+    // Une indication conserve le geste du bon côté, même pendant la lecture.
+    if (pose === "left" || pose === "right") {
+      const left = pose === "left";
+      if (!active()) return move([left ? "12" : "13"]);
+      return move([left ? "08" : "09", 290], [left ? "12" : "13", 1250], ["01"]);
+    }
     if (stage.classList.contains("speaking") && voice && active()) {
-      // Le visage du salut est décalé. Revenir à la pose de face dans
-      // la pause après « bonjour », sans superposer deux bouches.
+      // Le salut décalé ne peut pas porter les lèvres de face. Seul le
+      // clip d’origine possède une pause calée après « bonjour ».
+      if (pose === "wave" && !voice.greeting) return move(["01"]);
       if (pose === "wave") return move(["03", 555], ["01"]);
       if (pose === "heart") return move(["02", 420], ["01"]);
       return move(["01"]);
     }
-    if (pose === "listen" || pose === "think") return move(["11"]);
+    if (pose === "listen") return move(["11", 2450], ["04", 1880], ["01"]);
+    if (pose === "think") return move(["10", 370], ["11"]);
     if (pose === "wave") {
       if (active() && !approach) return move(["03", 720], ["02"]);
       return move([approach === "far" ? "03" : "02"]);
     }
     if (pose === "heart") return move(["02"]);
-    if (pose === "left" || pose === "right") {
-      const left = pose === "left";
-      return move([left ? "08" : "09", 350], [left ? "12" : "13"]);
-    }
+    if (pose === "point") return move(["13", 1450], ["04"]);
     if (stage.classList.contains("speaking")) return move(["04"]);
     if (active() && approach === "away") return move(["17"]);
     if (active() && entering && approach === "middle")
@@ -110,7 +114,7 @@ export function welcomePortrait(stage) {
     cues = articulation(voice.text);
     cursor = 0;
     elapsed = performance.now();
-    let envelope = 0;
+    let envelope = 0, previousShape, lastChange = 0;
     function lips(shape) {
       if (shape && shape !== "01" && current === "01") {
         if (holder.dataset.mouth !== shape) holder.dataset.mouth = shape;
@@ -122,9 +126,16 @@ export function welcomePortrait(stage) {
       // Utiliser la sortie distante, jamais le micro. Respecter les silences.
       if (voice.level) {
         const rms = voice.level();
-        envelope = Math.max(rms, envelope * .55);
-        if (envelope < .012) return lips();
-        return lips(envelope > .135 ? "06" : envelope > .064 ? "05" : "04");
+        // Attaque rapide, relâchement plus lent. Ne pas changer de bouche à
+        // chaque échantillon quand une voyelle oscille autour d’un seuil.
+        envelope += (rms - envelope) * (rms > envelope ? .78 : .44);
+        const shape = envelope < .013 ? "" : envelope > .135 ? "06" : envelope > .064 ? "05" : "04";
+        const now = performance.now();
+        if (shape !== previousShape && (!shape || !previousShape || now - lastChange >= 90)) {
+          previousShape = shape;
+          lastChange = now;
+        }
+        return lips(previousShape);
       }
       const audio = voice.media;
       let phase = (performance.now() - elapsed) * voice.rate;

@@ -77,7 +77,7 @@ export function createConversation({
   interrupt, onRequest, onEnd, interact, continuous, handsFree, windowState, initialDevice, voiceUI, allowRealtime = !handsFree,
 }) {
   const t = (key) => label(key, lang());
-  const persistent = !!initialDevice?.shared;
+  const persistent = handsFree || !!initialDevice?.shared;
   let input, clock, pending, stopped = false, phase = "idle";
   let checking = false, response, awaiting = false, correcting = false;
   let limit, partialTimer, candidate, partialVersion = 0, turnID = 0;
@@ -87,7 +87,7 @@ export function createConversation({
     const mic = $("mic");
     const gain = Math.max(0, Math.min(1, (Math.log10(Math.max(.0001, rms)) + 4) / 2.8));
     mic.style.setProperty("--mic-level", gain.toFixed(2));
-    if (phase !== "listening" || pending || failure) return;
+    if (phase !== "listening" || pending || failure || handsFree) return;
     quiet = rms < .00004 ? quiet + 1 : 0;
     if (quiet >= 36 && !silentInput) {
       silentInput = true;
@@ -335,7 +335,7 @@ export function createConversation({
         afterReply();
       }
     }, expected);
-    if (!active() || current.signal.aborted) return;
+    if (phase === "held" || !active() || current.signal.aborted) return;
     awaiting = false;
     if (started) {
       if (speaking()) status(t("speakingNow"));
@@ -416,6 +416,7 @@ export function createConversation({
     $("mic").dataset.conversation = "";
     if (duringReply) return afterReply();
     if (greet) {
+      device();
       status(message || t("greet"));
       greet();
       afterReply(8000);
@@ -429,8 +430,30 @@ export function createConversation({
     afterReply(8500);
     return true;
   }
-  return { stop, start, decide, guide,
-    speak: text => input?.speak?.(text),
+  // Une sélection tactile suspend la transmission mais conserve la voix WebRTC.
+  // Ne jamais mettre en attente une confirmation ou une phrase inachevée.
+  function hold() {
+    if (phase === "held") return true;
+    if (!["listening", "reply", "answer"].includes(phase) || pending || checking || correcting ||
+        awaiting || stopped) return false;
+    silence();
+    pause();
+    status("");
+    setPhase("held");
+    return true;
+  }
+  function resume() {
+    if (phase !== "held" || !active()) return;
+    if (speaking()) afterReply();
+    else listen();
+  }
+  function farewell(text, done) {
+    const release = input?.farewell?.(text, done);
+    if (release) input = null;
+    return release;
+  }
+  return { stop, start, decide, guide, hold, resume, farewell, held: () => phase === "held",
+    speak: (text, fallback) => input?.speak?.(text, fallback),
     speaking: () => input?.speaking?.(),
     cancelSpeech: () => input?.cancelSpeech?.(),
     prime: () => device().prime(), busy: () => checking || !!pending || phase === "answer" };

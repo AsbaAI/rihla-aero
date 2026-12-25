@@ -130,7 +130,7 @@ class AdminProfiles(IsolatedProfile):
         def status():
             return self.client.get("/v2/status").json()
 
-        defaults = dict(voice_style="male", voice_rate=100, zellige=5, comfort=True,
+        defaults = dict(voice_style="marin", voice_rate=100, zellige=5, comfort=True,
                         offer_comfort=False, gestures=True, presence_ms=400)
         current = status()
         self.assertEqual({k: current[k] for k in defaults}, defaults)

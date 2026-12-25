@@ -83,6 +83,7 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
     async function sample() {
       if (!live()) return;
       const begin = performance.now();
+      let sentAt = begin;
       const epoch = interrupted;
       try {
         if (!track.muted && video.readyState >= 2 && video.currentTime > lastFrame) {
@@ -102,6 +103,7 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
           if (!live()) return;
           if (epoch !== interrupted || track.muted) throw Error("INTERRUPTED");
           if (!jpeg?.size || jpeg.size > 131072) throw Error("JPEG");
+          sentAt = performance.now();
           const { zone: next } = await api("vision/proximity", jpeg, "", request.signal);
           if (!live()) return;
           if (!["away", "far", "middle", "near"].includes(next)) throw Error("ZONE");
@@ -118,7 +120,7 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
         report("away");
         if ((error.status && error.status !== 429) || ++failures >= 3) return fail(error);
       }
-      if (live()) timer = setTimeout(sample, Math.max(30, PERIOD - (performance.now() - begin)));
+      if (live()) timer = setTimeout(sample, Math.max(30, PERIOD - (performance.now() - sentAt)));
     }
     try {
       const stream = shared || await navigator.mediaDevices.getUserMedia({

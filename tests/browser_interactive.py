@@ -20,7 +20,7 @@ def setup(page):
         speechSynthesis.speak = item => {
             lines.push(item.text);
             if (item.text.includes("reformuler")) document.body.dataset.correction = "true";
-            setTimeout(() => item.onend?.(), 100);
+            setTimeout(() => item.onend?.(), item.text.startsWith("Bonjour") ? 850 : 100);
         };
         // Les tests exercent toujours la voie PCM, même sur une machine
         // qui possède un pack de dictée local.
@@ -240,6 +240,11 @@ def exercise_auto(page, host):
         expect(ui("#voiceStatus")).to_contain_text("Bonjour")
         expect(ui("#home .portrait")).to_have_attribute("data-pose", "02")
         expect(ui("#home .portrait")).to_have_attribute("data-pose", "11", timeout=12000)
+        # Une fenêtre silencieuse ne ferme ni la piste ni la conversation.
+        page.wait_for_timeout(10600)
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        assert page.evaluate("tracks.length === 2 && tracks[1].readyState === 'live'")
+        assert page.evaluate("lines.filter(text=>text.startsWith('Bonjour')).length === 1")
         speak()
         check("Les toilettes")
         # La prise de parole à la fin de la fenêtre neutralise le délai,
@@ -266,7 +271,7 @@ def exercise_auto(page, host):
         expect(ui("#checkRequest")).to_be_hidden()
         assert page.evaluate("tracks[1].readyState === 'ended'")
         ui("#close").click()
-        ui("#mic").click()
+        # Retour automatique au mode mains libres, sans second appui sur le micro.
         speak()
         check("Porte A01")
         zone = "middle"
@@ -281,6 +286,13 @@ def exercise_auto(page, host):
         zone = "near"
         expect(ui("#voiceStatus")).to_contain_text("Bonjour")
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        greetings = page.evaluate("lines.filter(text => text.startsWith('Bonjour')).length")
+        zone = "middle"
+        expect(ui("#stage")).to_have_attribute("data-approach", zone)
+        assert page.evaluate("tracks.at(-1).readyState === 'ended'")
+        zone = "near"
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        assert page.evaluate("lines.filter(text => text.startsWith('Bonjour')).length") == greetings
         ui("#standby").click()
         expect(ui("#standby")).to_be_hidden()
         assert page.evaluate("tracks.every(t=>t.readyState === 'ended')")
@@ -328,6 +340,20 @@ def exercise_realtime(page, host):
     with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test"):
         page.goto(host)
         expect(page.locator("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
+        assert page.evaluate("""sent.some(e=>e.type === 'response.create' &&
+            e.response.instructions?.includes('Bonjour'))""")
+        expect(page.locator("#webNotice")).to_contain_text("Marin")
+        page.evaluate("""() => {
+            window.firstChannel = channel;
+            emit("output_audio_buffer.stopped", {response_id:"test"});
+        }""")
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "listening")
+        page.locator("#services").click()
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "held")
+        assert page.evaluate("!micTrack.enabled")
+        page.locator("#close").click()
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "listening")
+        assert page.evaluate("micTrack.enabled && channel === firstChannel")
         page.evaluate("""() => {
             window.startedWord = performance.now();
             emit("input_audio_buffer.speech_started", {item_id:"a"});
@@ -395,6 +421,13 @@ def exercise_realtime(page, host):
         page.locator("#end").click()
         expect(captured).to_be_empty()
         expect(page.locator("#captured")).to_be_hidden()
+        page.reload()
+        expect(page.locator("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
+        page.locator("#end").click()
+        assert page.evaluate("micTrack.readyState === 'ended'")
+        assert page.evaluate("sent.at(-1).response?.instructions.includes('Bslama')")
+        page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
+        expect(page.locator("#stage.speaking")).to_have_count(0)
 
 
 def exercise_key_refused(page, host):
@@ -430,7 +463,7 @@ def exercise_near_realtime(page, host):
     zone, offers = "away", []
 
     def unavailable(route):
-        offers.append(route.request.method)
+        offers.append((route.request.method, route.request.headers.get("x-rihla-voice")))
         route.fulfill(status=503, json={"detail": "VOICE_QUOTA"})
 
     page.route("**/v2/realtime", unavailable)
@@ -440,14 +473,16 @@ def exercise_near_realtime(page, host):
         page.goto(host)
         page.locator("#handsFree").click()
         expect(page.locator("#liveNear")).not_to_be_checked()
+        expect(page.locator("#voiceChoice")).to_be_disabled()
         page.locator("#liveNear").check()
+        page.locator("#voiceChoice").select_option("shimmer")
         page.locator("#content .major").click()
         zone = "middle"
         expect(page.locator("#stage")).to_have_attribute("data-approach", zone)
         assert not offers and page.evaluate("tracks.length === 1 && tracks[0].kind === 'video'")
         zone = "near"
         expect(page.locator("#webNotice")).to_contain_text("Quota ou limite")
-        assert offers == ["POST"]
+        assert offers == [("POST", "shimmer")]
         assert page.evaluate("tracks.length === 2 && tracks[1].readyState === 'live'")
         zone = "away"
         page.wait_for_function("() => tracks[1].readyState === 'ended'")
@@ -492,7 +527,7 @@ def shared_input(page):
         };
         speechSynthesis.speak = item => {
             item.onstart?.();
-            setTimeout(() => item.onend?.(), 400);
+            setTimeout(() => item.onend?.(), item.text.startsWith("Bonjour") ? 1350 : 400);
         };
         document.addEventListener('DOMContentLoaded', () => {
           const el = document.querySelector('.portrait');

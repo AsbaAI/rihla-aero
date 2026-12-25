@@ -57,6 +57,21 @@ class FirstExchange(unittest.TestCase):
         self.assertTrue(self.client.get("/v2/status").json()["live_llm"])
         self.session()
 
+    def test_realtime_voice_choice(self):
+        self.session()
+        os.environ["OPENAI_API_KEY"] = "private-test-only"
+        offer = b"v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
+        with patch.object(main.app.state, "protected", True), patch.object(
+            httpx.AsyncClient, "post", return_value=httpx.Response(201, text="v=0")
+        ) as post:
+            for preferred, expected in [("shimmer", "shimmer"), ("coral", "coral"), ("invalid", "marin")]:
+                response = self.client.post("/v2/realtime", content=offer, headers={
+                    "X-Session-ID": self.sid, "Content-Type": "application/sdp", "X-Rihla-Voice": preferred,
+                })
+                self.assertEqual(response.status_code, 200)
+                config = json.loads(post.call_args.kwargs["files"]["session"][1])
+                self.assertEqual(config["audio"]["output"]["voice"], expected)
+
     def test_private_audio_signalling(self):
         self.session()
         os.environ["OPENAI_API_KEY"] = "private-test-only"
@@ -74,7 +89,7 @@ class FirstExchange(unittest.TestCase):
                 self.assertEqual(call().json(), {"sdp": "v=0"})
                 config = json.loads(post.call_args.kwargs["files"]["session"][1])
                 self.assertFalse(config["audio"]["input"]["turn_detection"]["create_response"])
-                self.assertEqual(config["audio"]["output"]["voice"], "coral")
+                self.assertEqual(config["audio"]["output"]["voice"], "marin")
                 source = config["audio"]["input"]
                 self.assertEqual(source["transcription"]["model"], "gpt-4o-transcribe")
                 self.assertNotIn("language", source["transcription"])

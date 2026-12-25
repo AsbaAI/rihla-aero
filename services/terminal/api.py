@@ -866,4 +866,6 @@ async def start_realtime(request: Request, x_session_id: str = Header()):
         raise HTTPException(415, "SDP")
     running()
     lab.get(x_session_id)
-    return await realtime.connect(await request.body())
+    preferred = request.headers.get("X-Rihla-Voice")
+    style = preferred if preferred in realtime.VOICES else lab.settings.voice_style
+    return await realtime.connect(await request.body(), style)

@@ -59,6 +59,7 @@ export function scene(stage) {
   let avatar,
     pose = "idle",
     zone = null,
+    waved = false,
     speaking = false,
     preparingSvg = false,
     gestureEnd;
@@ -101,8 +102,14 @@ export function scene(stage) {
     if (pose !== "wave") portrait.update();
     avatar?.setApproach(zone);
     prepareSvg();
-    if (zone === "far" && (pose === "idle" || pose === "wave")) act("wave");
-    else if (pose === "wave") act("idle");
+    if (!zone || zone === "away") waved = false;
+    if (zone === "far" && !waved && (pose === "idle" || pose === "wave")) {
+      waved = true;
+      act("wave");
+    } else {
+      if (zone === "near") waved = true;
+      if (pose === "wave") act("idle");
+    }
   }
   function speak(value, info) {
     speaking = value;

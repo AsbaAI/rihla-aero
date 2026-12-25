@@ -1,10 +1,11 @@
 /** Transient, same-origin calls. Session identifiers never go into page URLs. */
-export async function api(path, data, sessionID, signal, onFirst) {
+export async function api(path, data, sessionID, signal, onFirst, voice) {
   const binary = data instanceof Blob;
   const headers = onFirst ? { Accept: "application/x-ndjson" } : {};
   const options = { cache: "no-store", headers, credentials: "same-origin", redirect: "error" };
   if (data) {
     headers["X-Rihla"] = "1";
+    if (path === "realtime" && voice) headers["X-Rihla-Voice"] = voice;
     headers["Content-Type"] = binary ? data.type || "image/jpeg" : "application/json";
     if (binary && sessionID) headers["X-Session-ID"] = sessionID;
     options.body = binary ? data : JSON.stringify(data);

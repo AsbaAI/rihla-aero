@@ -14,7 +14,9 @@ Dans **Parcours passager**, les réglages concernent les deux bornes, sauf l’o
 
 ### Voix et décor
 
-La voix masculine est sélectionnée par défaut. La voix originale reste disponible uniquement pour les annonces d’origine. Le mode **Voix du système** utilise les voix disponibles sur le poste. Tester chaque langue sur la borne, en particulier les phrases contenant un nom d’équipe ou une direction. La vitesse se règle de 75 à 120 % (100 % par défaut). L’opacité du zellige va de 0 à 6 % (5 % par défaut). Choisir 0 pour retirer le motif.
+Les nouvelles configurations utilisent **Marin** avec OpenAI Realtime. **Coral** et **Shimmer** sont aussi disponibles, ainsi que les anciens profils. Une configuration déjà enregistrée garde son choix. Dans Accessibilité, un voyageur peut choisir une autre voix pour sa session. En mains libres, cocher d’abord **Utiliser Realtime à proximité**. Le timbre est fixé à la création du canal. Le réglage administrateur s’applique donc à la connexion suivante.
+
+En dehors de Realtime, les trois profils IA privilégient une voix féminine locale stable par langue, selon les voix disponibles sur le téléphone ou la borne. La voix originale reste disponible uniquement pour les annonces d’origine. Le mode **Voix du système** utilise les voix disponibles sur le poste. Tester chaque langue sur la borne, en particulier les phrases contenant un nom d’équipe ou une direction. La vitesse se règle de 75 à 120 % (100 % par défaut). L’opacité du zellige va de 0 à 6 % (5 % par défaut). Choisir 0 pour retirer le motif.
 
 ### Départ, pauses et bons
 

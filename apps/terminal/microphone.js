@@ -215,7 +215,7 @@ export function microphone(session, lang, progress, result, fail, device) {
     context = null;
   }
 
-  async function start({ confirmation, slow, onSpeech, onInterim, locale, duringReply, onLevel,
+  async function start({ confirmation, handsFree, slow, onSpeech, onInterim, locale, duringReply, onLevel,
                          streamText = false, language = lang, monitor } = {}) {
     if (closed) return;
     pause();
@@ -388,7 +388,7 @@ export function microphone(session, lang, progress, result, fail, device) {
             announced = true;
             progress("listening");
             if (turn !== current) return;
-            if (!monitor && !device?.shared) current.limit = setTimeout(() => current.finish(), LISTEN_MS);
+            if (!monitor && !device?.shared && !handsFree) current.limit = setTimeout(() => current.finish(), LISTEN_MS);
             if (localEngine) localEngine.then(local);
           } else if (track.getSettings?.().echoCancellation === false) return;
         }

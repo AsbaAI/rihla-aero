@@ -271,7 +271,7 @@ export function createCamera({
     }
     async function sample(id) {
       if (id !== generation) return;
-      const begin = performance.now();
+      let begin = performance.now();
       try {
         if (video.readyState >= 2 && video.currentTime > last) {
           clearTimeout(watchdog);
@@ -284,6 +284,8 @@ export function createCamera({
           const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
           if (id !== generation) return;
           if (!blob || !blob.size || blob.size > 512 * 1024) throw Error("JPEG");
+          // Un encodage JPEG lent ne doit pas rapprocher deux envois au serveur.
+          begin = performance.now();
           const result = await api("vision/frame?role=kiosk&scan=" + scan, blob, sid);
           if (id !== generation) return;
           retries = 0;

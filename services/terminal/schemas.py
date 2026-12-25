@@ -164,7 +164,7 @@ class Settings(Strict):
     llm_max_tokens: int = Field(default=256, ge=16, le=1024)
     agents: Agents = Field(default_factory=Agents)
     voice: bool = True
-    voice_style: Literal["male", "original", "system"] = "male"
+    voice_style: Literal["marin", "coral", "shimmer", "male", "original", "system"] = "marin"
     voice_rate: int = Field(default=100, ge=75, le=120)
     gestures: bool = True
     comfort: bool = True

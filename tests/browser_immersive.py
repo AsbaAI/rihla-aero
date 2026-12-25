@@ -33,6 +33,11 @@ def exercise_immersive(page):
         abort() { window.currentMic = null; }
       };
     """)
+    # Couverture explicite du pack MP3 historique sélectionné dans la console.
+    def legacy_voice(route):
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(), "voice_style": "male"})
+    page.route("**/v2/status?*", legacy_voice)
     page.goto(URL + "/?reader=usb")
     expect(page.locator(".flight").first).to_be_enabled()
     expect(page.locator("#end")).to_be_hidden()
@@ -45,9 +50,9 @@ def exercise_immersive(page):
     params = {"role": "kiosk", "kiosk": "B01", "source": "01"}
     assert page.request.post(source, headers=auth, data=params).ok
     try:
-        expect(page.locator("body")).to_have_attribute("data-last-prompt", "/voice/original/greet-fr.mp3", timeout=10000)
+        expect(page.locator("body")).to_have_attribute("data-last-prompt", "/voice/greet-fr.mp3", timeout=10000)
         expect(page.locator("#stage")).to_have_attribute("data-pose", "wave")
-        assert page.evaluate("window.prompts") == ["/voice/original/greet-fr.mp3"]
+        assert page.evaluate("window.prompts") == ["/voice/greet-fr.mp3"]
         # Un appui légèrement prolongé pendant le salut doit rester sur le
         # même départ, même si une nouvelle image a été affichée entre-temps.
         page.locator('[data-flight="RX101"]').click(delay=125)
@@ -55,7 +60,7 @@ def exercise_immersive(page):
         expect(page.locator("body")).to_have_attribute("data-last-prompt", "/voice/early-fr.mp3")
         expect(page.locator("#end")).to_be_hidden(timeout=13000)
         expect(page.locator("#guide")).to_be_hidden()
-        assert page.evaluate("window.prompts") == ["/voice/original/greet-fr.mp3", "/voice/early-fr.mp3"]
+        assert page.evaluate("window.prompts") == ["/voice/greet-fr.mp3", "/voice/early-fr.mp3"]
     finally:
         assert page.request.post(source, headers=auth, data={**params, "source": "off"}).ok
 
@@ -116,7 +121,7 @@ def exercise_immersive(page):
         page.locator(f'[data-lang="{language}"]').click()
         page.locator("#demo").click()
         page.locator("#tryWelcome").click()
-        folder = "/voice/original" if language in ("en", "ar") else "/voice"
+        folder = "/voice"
         expect(page.locator("body")).to_have_attribute("data-last-prompt", f"{folder}/greet-{language}.mp3")
         page.locator("#scan").click()
         expect(page.locator("body")).to_have_attribute("data-last-prompt", f"/voice/scan-{language}.mp3")

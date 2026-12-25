@@ -1,7 +1,7 @@
 // Le film illustre le parcours validé. Aucune destination n’est déduite d’un fichier.
 export function playFilm(holder, film, title, fallback, control, t, resume, report) {
   const video = document.createElement("video");
-  let active = true;
+  let active = true, restoringEnd = !!resume?.ended;
   let loading, callback;
   const nativeFrames = typeof video.requestVideoFrameCallback === "function";
   function cancelFrame() {
@@ -53,6 +53,7 @@ export function playFilm(holder, film, title, fallback, control, t, resume, repo
     schedule();
   };
   video.onplay = () => {
+    restoringEnd = false;
     control.textContent = t("pauseFilm");
     sync();
     schedule();
@@ -68,6 +69,7 @@ export function playFilm(holder, film, title, fallback, control, t, resume, repo
     control.textContent = t("replay");
   };
   control.onclick = () => {
+    if (restoringEnd) video.currentTime = 0;
     if (video.paused || video.ended) video.play().catch(fail);
     else video.pause();
   };
@@ -81,7 +83,11 @@ export function playFilm(holder, film, title, fallback, control, t, resume, repo
       !(video.duration >= 7 && video.duration <= 45 &&
         Math.abs(video.duration - film.duration_s) < 0.2)
     ) return fail();
-    if (resume && resume.time < video.duration) video.currentTime = resume.time;
+    if (restoringEnd) {
+      // Restaurer la dernière image sans émettre un deuxième événement ended.
+      video.currentTime = Math.max(0, video.duration - .02);
+      control.textContent = t("replay");
+    } else if (resume && resume.time < video.duration) video.currentTime = resume.time;
     sync();
   };
   video.onloadeddata = () => clearTimeout(loading);

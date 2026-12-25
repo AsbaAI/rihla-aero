@@ -61,11 +61,11 @@ export function directMedia({ ready, start, error, interact }) {
   function borrow() {
     if (device?.stream.getAudioTracks()[0].readyState === "live") return device;
   }
-  function stopAudio() {
+  function stopAudio(keepOutput = false) {
     cancel();
     if (!device) return;
     device.stream.getTracks().forEach(track => track.stop());
-    device.context.close().catch(() => {});
+    if (!keepOutput) device.context.close().catch(() => {});
     device = null;
   }
   function stop() {

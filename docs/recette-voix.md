@@ -1,5 +1,20 @@
 # RIHLA sur iPhone et borne en aéroport
 
+## Continuité en mains libres
+
+Pour une démo privée, toucher **Mains libres**, lire le rappel de confidentialité puis activer **Utiliser Realtime à proximité** et choisir une voix. L’ouverture de la caméra et le partage du son avec OpenAI sont deux décisions distinctes. Sans partage, la synthèse dépend du téléphone. Après une perte de connexion, vérifier le message de secours avant de comparer les timbres.
+
+| Action | Comportement attendu |
+| --- | --- |
+| Approcher, s’arrêter, rester silencieux 12 s puis demander une pharmacie | Un seul salut. L’écoute locale reste disponible. Après 10 s de silence, le canal distant passe en veille. |
+| Reculer brièvement puis revenir | La piste micro s’arrête hors de la zone proche. Le retour réactive l’écoute sans répéter l’accueil. Une absence stable réarme le salut et efface le parcours. |
+| Ouvrir Services entre deux phrases puis revenir | La transmission se suspend. La voix et le canal Realtime sont conservés. |
+| Mettre la visite 3D ou le film en pause et attendre une actualisation | Même position et même état de lecture si le trajet reste valide. Un changement de porte ou une déviation invalide l’ancienne vue. |
+| Toucher Terminer pendant une réponse | Le micro et la caméra sont libérés immédiatement. Seule la sortie audio peut achever le salut. |
+| Répéter le parcours en arabe puis activer la réduction des animations | Les directions physiques restent les mêmes. La visite se lance sur demande. |
+
+Les enseignes Marjane, Café Atlas, Médina, Thé du Rif, Argan et Bab Fès sont des **repères fictifs de démonstration**. Aucune présence réelle, offre ou relation commerciale n’est garantie. Les repères sont calés sur les images du catalogue de simulation à 24 images par seconde. Les films fournis par un exploitant restent inchangés.
+
 ## Essai de deux minutes
 
 Ouvrir la démo Render privée dans Safari au premier plan. Autoriser le micro et la caméra. Si nécessaire, toucher le bouton de démarrage audio. Faire l’essai avec des volontaires et des données fictives. Une clé OpenAI peut entraîner une facturation. En l’absence de voix, la saisie et les boutons restent utilisables.
@@ -22,9 +37,17 @@ Un aperçu suffisamment stable du moteur actif peut déclencher la question avan
 
 Le scénario automatisé de fin de guidage se lance avec `python -B tests/browser_route_finish.py`. Il décode les images QR, vérifie les annonces et contrôle les annulations. `tests/browser_interactive.py` vérifie aussi que l’acquisition des deux pistes reste unique, y compris après le retour automatique.
 
+## Avatar et voix
+
+Le portrait de Rihla utilise les poses existantes, avec clignements, sourire, gestes et mouvement des lèvres piloté par le niveau de la sortie WebRTC. Il ne suit jamais l'amplitude du micro du voyageur. Le guide de marche utilise 160 poses d’un modèle 3D stylisé en tenue verte et dorée. Régénération hors ligne avec `python -B tools/guidage/build_walker.py` puis `python -B -m unittest discover -s tests -p 'test_walker.py'`.
+
+Pour passer à la vidéo photoréaliste, tester [LiveAvatar en mode LITE](https://docs.liveavatar.com/) avec la piste audio de réponse de Rihla et un avatar autorisé. [LiveKit](https://docs.livekit.io/agents/models/avatar/) documente la synchronisation des pistes audio et vidéo. Mesurer le délai jusqu’à la première image, la synchronisation des lèvres et l’arrêt sur interruption sur un iPhone réel. Ne jamais jouer les deux pistes audio en même temps. Conserver le portrait local si la vidéo décroche. Aucun de ces fournisseurs vidéo n’est activé. Vérifier les droits, les coûts et les transferts de données avant toute activation. [Azure Speech Avatar](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/text-to-speech-avatar/real-time-synthesis-avatar) propose une autre voie avec synthèse à partir du texte, qui demanderait de revalider la continuité du timbre.
+
+[OpenAI Realtime](https://developers.openai.com/api/docs/guides/realtime-conversations/) recommande Marin ou Cedar pour la qualité et fige le timbre après la première réponse audio. La perception de chaleur, l’accent et la prononciation des lieux doivent être évalués à l’écoute.
+
 ## Distinguer les modes audio
 
-- **Realtime ✓** confirme que le canal a reçu l’événement de création de session. Vérifier ensuite une transcription, une réponse audible et une interruption. Le modèle vocal est `gpt-realtime`, voix Coral, associé à `gpt-4o-transcribe`. La conversation générale peut produire du texte libre. Les décisions de trajet et d’aide sont prises par le routeur de RIHLA.
+- **Realtime ✓** confirme que le canal a reçu l’événement de création de session. Vérifier ensuite une transcription, une réponse audible et une interruption. Le modèle vocal est `gpt-realtime`, voix Marin par défaut, associé à `gpt-4o-transcribe`. La conversation générale peut produire du texte libre. Les décisions de trajet et d’aide sont prises par le routeur de RIHLA.
 - **Whisper** utilise le serveur privé. Une partie du son peut aussi être traitée par ce serveur pendant la connexion et pour les aperçus. La caméra ne participe pas à la séparation des voix. Le mode mains libres demande une option explicite pour ouvrir Realtime en zone proche. Ne pas la cocher en présence de personnes non informées.
 - **Diagnostic après authentification**. Lire `voice_check` sur `/v2/status` ou le message `RIHLA OpenAI` du démarrage dans Render. Le contrôle de modèle et l’ouverture de session sont deux opérations distinctes. Une réponse à `/health` prouve uniquement que le service HTTP fonctionne.
 

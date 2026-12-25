@@ -270,3 +270,25 @@ body:not([data-arrival]) #guide #stageSlot > #stage.docked {
 @media (prefers-reduced-motion: reduce) {
   #wayfinding.playing i[data-i="direction"] { animation: none; }
 }
+#map .mapViewport {
+  overflow: auto;
+  max-height: 65svh;
+  border-radius: .8rem;
+}
+#map .enlarged svg {
+  width: max(165%, 46rem);
+  max-height: none;
+}
+#map .mapTools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: .92rem;
+  gap: .4rem;
+}
+#map .mapTools button {
+  min-height: 44px;
+  font-size: .92rem;
+  flex: none;
+}

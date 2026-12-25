@@ -47,7 +47,9 @@ jobs:
           export RIHLA_BROWSER="$(command -v google-chrome)"
           test -x "$RIHLA_BROWSER"
           python -B tests/browser_directions.py
+          python -B tests/browser_map.py
           python -B tests/browser_camera.py
+          python -B tests/browser_camera_lifecycle.py
           python -B tests/browser_interactive.py
           python -B tests/browser_gestures.py
           python -B tests/browser_commerce.py

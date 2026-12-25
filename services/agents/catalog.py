@@ -257,11 +257,11 @@ COPY = {
                "Puedes ver el camino a la sala de oración.",
                "تقدر تشوف الطريق للمصلّى."),
     "pharmacy": (
-        "La pharmacie n’est pas indiquée sur ce plan. Voici le chemin vers le comptoir d’information pour demander où la trouver.",
-        "This map has no pharmacy location. Here is the route to the information desk where you can ask for directions.",
-        "موقع الصيدلية غير محدد على هذه الخريطة. إليكم الطريق إلى مكتب الاستعلامات للسؤال عنها.",
-        "La farmacia no figura en el mapa. Aquí tienes la ruta al mostrador de información para preguntar dónde está.",
-        "الصيدلية ما بايناش فالخريطة. ها الطريق لمكتب الاستعلامات باش تسول عليها."),
+        "La pharmacie est un repère simulé. Je vous guide au comptoir d’information pour confirmer son emplacement.",
+        "The pharmacy is a simulated landmark. I’ll guide you to the information desk to confirm its location.",
+        "الصيدلية معلم افتراضي على الخريطة. سأرشدك إلى مكتب الاستعلامات للتأكد من موقعها.",
+        "La farmacia es una referencia simulada. Te guío al mostrador de información para confirmar su ubicación.",
+        "الصيدلية غير مثال فالخريطة. غادي نوريك الطريق لمكتب الاستعلامات باش تتأكد من بلاصتها."),
     "repeat_route": (
         "Je vous remontre le chemin.", "Here is your route again.", "إليكم المسار مرة أخرى.",
         "Te vuelvo a mostrar la ruta.", "ها الطريق مرة خرى."),

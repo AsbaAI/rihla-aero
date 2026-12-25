@@ -31,6 +31,13 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
     release();
     onStop();
   }
+  // Transférer la piste sans redemander la caméra sur Safari. L’analyse
+  // et toute requête en vol sont arrêtées avant le changement de lecteur.
+  function take() {
+    const release = current;
+    current = null;
+    return release?.(true);
+  }
   async function start(shared, kits = "") {
     if (current || document.hidden) return false;
     const video = document.createElement("video");
@@ -44,20 +51,22 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
     let timer, expire, watchdog, lastFrame = -1, failures = 0, previous, zone = "away";
     let track, interrupted = 0;
     const request = new AbortController();
-    function release() {
+    function release(transfer = false) {
       clearTimeout(timer);
       clearTimeout(expire);
       clearTimeout(watchdog);
       request.abort();
       video.onerror = null;
+      const stream = transfer && track?.readyState === "live" ? video.srcObject : null;
       video.srcObject?.getTracks().forEach((track) => {
         track.onended = track.onmute = null;
-        track.stop();
+        if (!stream) track.stop();
       });
       video.pause();
       video.srcObject = null;
       video.remove();
       canvas.width = 0;
+      return stream;
     }
     current = release;
     const live = () => current === release;
@@ -164,5 +173,5 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
     if (document.hidden) stop();
   });
   window.addEventListener("pagehide", stop);
-  return { start, stop, active: () => !!current };
+  return { start, stop, take, active: () => !!current };
 }

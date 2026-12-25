@@ -112,25 +112,35 @@ export function createCamera({
   button.setAttribute("aria-controls", panel.id);
   button.setAttribute("aria-expanded", "false");
 
+  let scanAllowed = true, updateScan;
+  function allowScan(allowed) {
+    scanAllowed = allowed;
+    updateScan?.();
+  }
   let release,
     reset = Promise.resolve();
   function stop() {
     const wasOpen = !!release;
     release?.();
-    release = null;
+    release = updateScan = null;
     panel.hidden = true;
     panel.replaceChildren();
     button.setAttribute("aria-expanded", "false");
     if (wasOpen) afterStop?.();
   }
   function open(scan = false) {
-    if (document.hidden) return;
+    if (document.hidden || (scan && !scanAllowed)) return;
     stop();
     panel.hidden = false;
     button.setAttribute("aria-expanded", "true");
     const modes = node("div", "cameraModes", panel);
     const flow = node("button", "", modes, t("flow"));
     const ticket = node("button", "", modes, t("ticket"));
+    updateScan = () => {
+      ticket.hidden = !scanAllowed;
+      if (scan && !scanAllowed) stop();
+    };
+    updateScan();
     const privacy = node("p", "cameraPrivacy", panel, t("privacy"));
     const demos = node("div", "cameraSamples", panel);
     node("p", "", demos, t("demos"));
@@ -181,6 +191,7 @@ export function createCamera({
       clearTimeout(watchdog);
       video.onerror = null;
       const stream = video.srcObject;
+      stream?.getVideoTracks().forEach(track => { track.onended = null; });
       video.pause();
       video.srcObject = null;
       // La fermeture du lecteur met fin à l’analyse. La caméra déjà
@@ -357,7 +368,7 @@ export function createCamera({
       }
     }
     flow.onclick = () => mode(false);
-    ticket.onclick = () => mode(true);
+    ticket.onclick = () => scanAllowed && mode(true);
     swap.onclick = () => {
       facing = facing === "user" ? "environment" : "user";
       activate();
@@ -375,5 +386,5 @@ export function createCamera({
     if (document.hidden) stop();
   });
   window.addEventListener("pagehide", stop);
-  return { open, stop, active: () => !panel.hidden };
+  return { open, stop, allowScan, active: () => !panel.hidden };
 }

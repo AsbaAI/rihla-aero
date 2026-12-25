@@ -187,11 +187,15 @@ const camera = createCamera({
   onPresence: () => welcome(true),
   onTicket: confirmTicket,
   beforeActivate: (facing) => {
-    suspendStandby();
-    return direct.releaseVideo(facing);
+    return suspendStandby(facing) || direct.releaseVideo(facing);
   },
-  hasPreview: () => !$("stopVideo").hidden,
+  hasPreview: () => proximity.active() || !$("stopVideo").hidden,
   returnPreview: stream => {
+    if (stream && handsFree && suspended && canApproach() && !document.hidden) {
+      // Le panneau doit se fermer avant la reprise. Un arrêt simultané reste prioritaire.
+      queueMicrotask(() => resumeStandby(stream));
+      return true;
+    }
     return !!(state?.auto_media && state.vision && !state.alert && direct.previewVideo(stream));
   },
   afterStop: () => { queueMicrotask(resumeStandby); resumeDirect(); },
@@ -332,7 +336,7 @@ function stopStandby() {
     drawZone();
   }
 }
-function suspendStandby() {
+function suspendStandby(facing) {
   if (!handsFree || suspended) return;
   suspended = true;
   clearTimeout(absentTimer);
@@ -340,18 +344,22 @@ function suspendStandby() {
   resetDeparture = null;
   clearTimeout(rearm);
   endConversation();
-  proximity.stop();
+  const shared = facing === "user" ? proximity.take() : undefined;
+  if (!shared) proximity.stop();
   robot.approach();
   drawZone();
+  return shared;
 }
-function resumeStandby() {
+function resumeStandby(shared) {
+  if (shared && (!handsFree || !suspended || camera.active() || !canApproach() || document.hidden))
+    shared.getTracks().forEach(track => track.stop());
   if (!handsFree || !suspended || camera.active()) return;
   if (!canApproach() || document.hidden) return stopStandby();
   suspended = false;
   zone = "away";
   robot.approach(zone);
   drawZone();
-  proximity.start(undefined, kitPair);
+  proximity.start(shared, kitPair);
 }
 function changeZone(next, side) {
   if (!handsFree || suspended || document.hidden) return;
@@ -1208,7 +1216,8 @@ async function update() {
       direct.stop();
       micLabel();
     }
-    if (!next.interactive || !next.vision || !next.scan) camera.stop();
+    if (!next.interactive || !next.vision) camera.stop();
+    camera.allowScan(next.scan);
     if (prev && (prev.transcription !== next.transcription || prev.interactive !== next.interactive)) {
       voiceAccepted = false;
       endConversation();
@@ -1513,6 +1522,8 @@ function renderGuide(preferred, announceCoupon = false, resume) {
     p,
     (node) => (node === shop ? stopLabel : station(node)),
     atShop ? kiosk + " · " + p.offer.shop : kiosk,
+    state.orientation,
+    () => view("map"),
   );
   const steps = [];
   for (const s of p.steps) {
@@ -2752,12 +2763,12 @@ document.addEventListener("visibilitychange", () => {
 // Le tactile et le clavier gardent la priorité sur un accueil en attente.
 function manual(e) {
   if (e.type === "keydown" && ["Tab","Shift","Control","Alt","Meta"].includes(e.key)) return;
-  if (!e.target.closest?.("#resumeAudio,#stopVideo,#sound")) direct.cancel();
+  if (!e.target.closest?.("#resumeAudio,#stopVideo,#sound,.languages")) direct.cancel();
   resumeDirect();
   if (conversation && e.target.closest?.("button,input,a,select,textarea") &&
       !e.target.closest?.(".languages,#mic,#end,.retryVoice,#checkRequest,#routeFinish,#voiceChoices,#turnCue,#liveCamera,#cameraPanel,#stopVideo,.cameraQuickStop,#full,#sound") &&
       !e.defaultPrevented) {
-    const keepVoice = e.target.closest("#services,#scan,#filmTab,#tourTab,#planTab,#repeatTurn,#tour button," +
+    const keepVoice = e.target.closest("#services,#scan,#filmTab,#tourTab,#planTab,#map .mapTools button,#repeatTurn,#tour button," +
       "#coffee,#shop,#stay,#replay,.flight,#question,#send,#help,#sport") ||
       (modal.open && conversation.held() && e.target.closest("#content button,#close"));
     endConversation(!!keepVoice);

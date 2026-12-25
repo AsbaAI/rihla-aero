@@ -1,6 +1,11 @@
 import { extraLabel } from "./languages-extra.js";
 // FR, EN, AR. Le texte provenant des services reste distinct de ces libellés.
 const words = {
+  mapZone: ["Zone 1", "Zone 1", "المنطقة 1", "Zona 1", "المنطقة 1"],
+  mapPharmacy: ["Pharmacie", "Pharmacy", "الصيدلية", "Farmacia", "الفرماسيان"],
+  mapZoom: ["Agrandir", "Zoom in", "تكبير", "Ampliar", "كبّر"],
+  mapReset: ["Vue entière", "Full map", "الخريطة كاملة", "Ver todo", "الخريطة كاملة"],
+  mapDemo: ["Plan simulé · Hors échelle", "Simulated map · Not to scale", "خريطة محاكاة · ليست بمقياس رسم", "Plano simulado · Sin escala", "خريطة تجريبية · ماشي بالقياس الحقيقي"],
   autoLanguage: [
     "Auto · Détecter la langue à la première phrase",
     "Auto · Detect the language when you speak",

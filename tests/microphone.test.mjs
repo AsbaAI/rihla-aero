@@ -1,6 +1,6 @@
 // Simule les événements et les niveaux des paquets audio, sans jouer de son.
 import assert from "node:assert/strict";
-import { microphone } from "../apps/terminal/microphone.js";
+import { microphone, utterance } from "../apps/terminal/microphone.js";
 import { spokenDecision } from "../apps/terminal/conversation.js";
 
 for (const yes of ["Oui, c’est bien !", "oui c'est bon", "Oui, c’est bien ça", "¡Sí!", "أجل", "واخا", "Yes, please"]) {
@@ -11,6 +11,28 @@ for (const no of ["Non, c’est pas ça.", "non merci", "لا", "No, gracias"]) 
 }
 assert.equal(spokenDecision("Non, la salle de prière"), "other");
 assert.equal(spokenDecision("Arrête."), "stop");
+
+// Trames de 20 ms. Un signal faible après du silence doit être
+// détecté, et le niveau exposé à la borne doit suivre la vraie entrée.
+for (const background of [false, true]) {
+  let starts = 0, result;
+  const levels = [];
+  const listen = utterance(48000, false, false, () => starts++, undefined, undefined, n => levels.push(n));
+  function feed(count, amplitude) {
+    for (let i = 0; i < count && !result; i++)
+      result = listen(new Float32Array(960).fill(amplitude * (i % 2 ? 1 : .88)));
+  }
+  feed(50, 0);
+  assert.equal(starts, 0);
+  assert.ok(levels.length && levels.every(n => n === 0));
+  feed(25, background ? .055 : .0025);
+  assert.equal(starts, 1);
+  assert.ok(levels.at(-1) > 0);
+  assert.equal(result, undefined);
+  feed(background ? 60 : 23, background ? .014 : 0);
+  assert.ok(result?.length, "fin de parole sans attendre dix secondes");
+  assert.equal(starts, 1);
+}
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 const packets = [];
@@ -241,7 +263,6 @@ assert.deepEqual(events.splice(0), ["micPermission"]);
 
 // Un fond continu ne doit pas déclencher le micro. Le pic isolé en cours
 // d'annonce est ignoré et une vraie interruption prend le tour.
-const { utterance } = await import("../apps/terminal/microphone.js");
 let onset = 0;
 const feed = (handler, count, level) => {
   let output;
@@ -262,6 +283,15 @@ feed(overlap, 10, .009);
 assert.equal(onset, 1);
 feed(overlap, 8, .05);
 assert.equal(onset, 2);
+
+// Le bruit de fond peut aussi apparaître après un silence numérique.
+let triggered = 0;
+const hallway = utterance(48000, false, false, () => triggered++);
+feed(hallway, 50, 0);
+for (let n = 0; n < 36; n++) feed(hallway, 1, n % 2 ? .007 : .006);
+assert.equal(triggered, 0);
+feed(hallway, 15, .045);
+assert.equal(triggered, 1);
 
 // Une ventilation déjà forte au démarrage ne doit pas devenir le locuteur.
 for (const rms of [.025, .045]) {

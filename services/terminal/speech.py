@@ -67,7 +67,7 @@ def recognize(raw, lang, *, partial=False):
             _final.release()
             raise HTTPException(429, "VOICE_BUSY")
     try:
-        return _decode(raw, lang)
+        return _decode(raw, lang, partial=partial)
     finally:
         _lock.release()
         if not partial:
@@ -106,7 +106,7 @@ def _short_text(text):
     return text
 
 
-def _decode(raw, lang):
+def _decode(raw, lang, *, partial=False):
     samples = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
     # Pas de requête inventée lors d'une plage de silence.
     if np.max(np.abs(samples)) < 0.01 or np.std(samples) < 0.001 or _steady_background(samples):
@@ -138,10 +138,17 @@ def _decode(raw, lang):
             # Pas de séries de réessais à température croissante sur du bruit.
             temperature_inc=0.0,
         )
+        # Une phrase complète peut arriver pendant le décodage d'un
+        # aperçu. Libérer le modèle dès le prochain bloc de calcul.
+        if partial and _final.locked():
+            return ""
         parts = model.transcribe(
-            samples, language="ar" if lang == "ma" else lang, extract_probability=True,
+            samples, abort_callback=_final.locked if partial else None,
+            language="ar" if lang == "ma" else lang, extract_probability=True,
             **options,
         )
+        if partial and _final.locked():
+            return ""
         text = " ".join(part.text.strip() for part in parts if part.probability >= 0.35)
         text = _clean(text)
         if short_fr and len(text.split()) >= 6 and text.casefold().strip(" .,") in _FR_CONTEXT.casefold():

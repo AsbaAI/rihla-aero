@@ -8,12 +8,17 @@ function pcm16(samples, rate) {
   const step = rate / 16000;
   const length = Math.min(10 * 16000, Math.floor(samples.length / step));
   const data = new DataView(new ArrayBuffer(Math.max(4800, length) * 2));
+  // Après détection seulement, relever une voix faible avant quantification.
+  // Le gain est borné et identique sur toute la phrase, pauses comprises.
+  let peak = 0;
+  for (const value of samples) peak = Math.max(peak, Math.abs(value));
+  const gain = peak > 0 && peak < .12 ? Math.min(24, .18 / peak) : 1;
   let from = 0;
   for (let i = 0; i < length; i++) {
     const to = Math.floor((i + 1) * step);
     let sum = 0;
     for (let k = from; k < to; k++) sum += samples[k];
-    const sample = Math.min(1, Math.max(-1, sum / (to - from)));
+    const sample = Math.min(1, Math.max(-1, gain * sum / (to - from)));
     data.setInt16(2 * i, Math.round(sample * 32767), true);
     from = to;
   }
@@ -22,9 +27,14 @@ function pcm16(samples, rate) {
 
 // Pendant la veille, seules les 320 dernières millisecondes restent en mémoire.
 // Elles préservent l'attaque des mots courts, y compris « oui » et « non ».
-export function utterance(rate, confirmation, slow, onSpeech, overlapping = () => false, partial) {
+export function utterance(rate, confirmation, slow, onSpeech, overlapping = () => false, partial, level) {
   const before = new Float32Array(Math.ceil(0.32 * rate));
-  let onset = 0, elapsed = 0, nextPreview = 1.32 * rate;
+  let onset = 0, elapsed = 0, nextPreview = 1.36 * rate;
+  // Un fond qui augmente pendant la question ne doit pas prolonger la
+  // capture jusqu'à la limite. Analyser les niveaux des dernières 520 ms.
+  const levels = [];
+  let ambient = 0;
+  let levelSamples = 0, loudest = 0;
   let peak = 0, floor = 0, consecutive = 0;
   let hesitant = false;
   let samples, offset = 0, voiced = 0, lastVoice = 0, noise = 0.003;
@@ -36,6 +46,15 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
     let energy = 0;
     for (const x of block) energy += x * x;
     const rms = Math.sqrt(energy / block.length);
+    // Le vu-mètre mesure les paquets réels, sans minuterie d’animation.
+    if (level) {
+      loudest = Math.max(loudest, rms);
+      levelSamples += block.length;
+      if (levelSamples >= .08 * rate) {
+        level(loudest);
+        levelSamples = loudest = 0;
+      }
+    }
     const barge = !samples && overlapping();
     elapsed += block.length;
     // Apprendre un fond stable sans incorporer les syllabes ni les pics.
@@ -46,19 +65,35 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
     // Un micro à gain élevé démarre parfois en pleine ventilation.
     // Amorcer le bruit de fond, en conservant la première syllabe en mémoire.
     if (elapsed === block.length && rms > .005) floor = noise = rms;
-    const threshold = barge ? Math.max(.021, noise * 2.6) :
-      Math.max(confirmation ? .005 : .0065, samples
-        ? Math.max(noise * 1.52, peak * .105) : noise * 1.78);
+    const threshold = barge ? Math.max(.016, noise * 2.6) :
+      Math.max(confirmation ? .0011 : .0014, samples
+        ? Math.max(noise * 1.52, ambient, peak * .105) : noise * 1.78);
     const loud = rms > threshold;
     if (!samples) {
       onset = (barge ? .14 : confirmation ? .05 : .07) * rate;
       if (!loud || (elapsed <= .14 * rate && (rms < .019 || floor))) {
         const alpha = elapsed <= .14 * rate ? .5 : rms < noise ? .09 : .16;
-        noise = Math.max(.0015, noise + alpha * (rms - noise));
+        noise = Math.max(.0004, noise + alpha * (rms - noise));
         if (rms > .002 && rms < .019) floor = noise;
       }
       for (const x of block) before[offset++ % before.length] = x;
       voiced = loud ? voiced + block.length : Math.max(0, voiced - block.length);
+      // Le gain de certains téléphones fait apparaître brusquement le
+      // bruit du hall après un silence numérique. Observer alors 140 ms
+      // en gardant toute l'attaque de la voix dans le tampon de prélecture.
+      if (!confirmation && !barge && noise < .002 && rms > .004 && rms < .019) {
+        levels.push(rms);
+        const frames = Math.max(3, Math.round(.14 / span));
+        if (levels.length < frames) return;
+        // Le premier bloc peut ne contenir que quelques échantillons du fond.
+        const low = Math.min(...levels.slice(1)), high = Math.max(...levels);
+        levels.length = 0;
+        if (high < low * 1.8) {
+          noise = low;
+          voiced = 0;
+          return;
+        }
+      } else levels.length = 0;
       if (voiced < onset) return;
       peak = rms;
       samples = new Float32Array(10 * rate);
@@ -76,6 +111,19 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
     // n'apprendre que les faibles niveaux, sans faire monter le seuil sur une voyelle.
     if (!loud && rms > noise && noise > .003)
       noise += Math.min(.075, span * 2.5) * (Math.min(rms, noise * 1.4) - noise);
+    // Un niveau modulé par la parole a des creux et des crêtes. Sur
+    // un fond régulier, remonter le seuil sans apprendre une voyelle isolée.
+    const size = Math.max(6, Math.round(.52 / span));
+    levels.push(rms);
+    while (levels.length > size) levels.shift();
+    if (levels.length === size && rms > noise * 1.2) {
+      const low = Math.min(...levels), high = Math.max(...levels);
+      if (low > noise && high < low * 2.15 && high > low * 1.01) {
+        const mean = levels.reduce((sum, x) => sum + x, 0) / size;
+        ambient = mean * 1.64;
+      }
+    }
+    if (rms < ambient / 3) ambient *= .8;
     consecutive = loud ? consecutive + block.length : 0;
     if (consecutive >= .035 * rate || loud && rms >= threshold * 1.4) {
       // Un second groupe de mots après une pause laisse plus de temps à la suite.
@@ -83,15 +131,18 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
       lastVoice = offset;
     }
     const duration = (lastVoice - before.length + onset) / rate;
-    if (partial && loud && !confirmation && duration < 7.2 && duration >= nextPreview / rate) {
-      nextPreview += rate * 2.1;
+    if (partial && loud && !confirmation && duration < 6.5 && duration >= nextPreview / rate) {
+      nextPreview += rate * 1.85;
       partial(samples.subarray(0, offset));
     }
     const end = slow ? .72 : confirmation && duration < .65 ? .20 :
-      noise > .005 ? .62 : hesitant ? .56 : duration < .32 ? .46 : .32;
+      noise > .005 ? .50 : hesitant ? .56 : duration < .32 ? .46 : .32;
     if (offset === samples.length || offset - lastVoice >= Math.round(end * rate))
       return tail();
   }
+  // Un aperçu calculé sur une ancienne syllabe ne doit pas couper une
+  // nouvelle proposition arrivée pendant la requête HTTP.
+  receive.lastVoice = () => lastVoice;
   receive.finish = tail;
   return receive;
 }
@@ -164,7 +215,7 @@ export function microphone(session, lang, progress, result, fail, device) {
     context = null;
   }
 
-  async function start({ confirmation, handsFree, slow, onSpeech, onInterim, locale, duringReply,
+  async function start({ confirmation, slow, onSpeech, onInterim, locale, duringReply, onLevel,
                          streamText = false, language = lang, monitor } = {}) {
     if (closed) return;
     pause();
@@ -239,13 +290,15 @@ export function microphone(session, lang, progress, result, fail, device) {
       async function interim(samples) {
         if (!streamText || !onInterim || current.recognizer || current.partial || sending) return;
         const pending = new AbortController();
+        const end = detect.lastVoice();
         current.partial = pending;
         try {
           const id = await sessionReady;
           if (!id || pending.signal.aborted) return;
           const data = pcm16(samples, rate);
           const out = await api("transcribe?lang=" + language + "&partial=1", data, id, pending.signal);
-          if (!pending.signal.aborted && turn === current && !sending && out.text) onInterim(out.text);
+          if (!pending.signal.aborted && turn === current && !sending && out.text)
+            onInterim(out.text, false, () => detect.lastVoice() - end < rate * .12);
         } catch {
           // Une saturation de la borne ne doit pas interrompre la question.
         } finally {
@@ -256,7 +309,7 @@ export function microphone(session, lang, progress, result, fail, device) {
       const detect = utterance(rate, confirmation, slow, () => {
         voiced = true;
         speechStarted();
-      }, () => overlap, interim);
+      }, () => overlap, interim, onLevel);
       let ready = false, announced = false;
       let send;
       // Le moteur local peut échouer ou s'arrêter de lui-même. Le tampon PCM

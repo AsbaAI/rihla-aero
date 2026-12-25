@@ -18,7 +18,7 @@ Ouvrir la démo Render privée dans Safari au premier plan. Autoriser le micro e
 | Laisser le micro dans une ambiance continue, sans demande | Fin du tour au bout de 10 s maximum, sans boucle. Le calcul final peut prendre quelques secondes. En mode personnel, attendre « Micro prêt », puis reparler sans toucher au micro. |
 | Masquer Safari, fermer la conversation ou sortir de la zone proche en mains libres | La piste audio est libérée. En veille visible, la caméra reste disponible pour l’approche suivante. |
 
-Un aperçu suffisamment stable du moteur actif peut déclencher la question avant la transcription finale. Il faut une réponse du catalogue, une destination explicite et aucune ambiguïté détectée. Le premier aperçu PCM peut partir après 1,32 s de parole. La stabilité est vérifiée sur 295 ms, ou 540 ms en débit lent. Un itinéraire ne se lance jamais sur ce seul aperçu. Une lecture de billet conserve sa validation explicite. Les minuteries dépendent du navigateur et s’appliquent à la prise de son, pas à la durée de la réponse.
+Un aperçu suffisamment stable du moteur actif peut déclencher la question avant la transcription finale. Il faut une réponse du catalogue, une destination explicite et aucune ambiguïté détectée. Le premier aperçu PCM peut partir après 1,36 s de parole. La stabilité est vérifiée sur 190 ms, ou 540 ms en débit lent. Un itinéraire ne se lance jamais sur ce seul aperçu. Une lecture de billet conserve sa validation explicite. Les minuteries dépendent du navigateur et s’appliquent à la prise de son, pas à la durée de la réponse.
 
 Le scénario automatisé de fin de guidage se lance avec `python -B tests/browser_route_finish.py`. Il décode les images QR, vérifie les annonces et contrôle les annulations. `tests/browser_interactive.py` vérifie aussi que l’acquisition des deux pistes reste unique, y compris après le retour automatique.
 
@@ -34,10 +34,23 @@ Le scénario automatisé de fin de guidage se lance avec `python -B tests/browse
 | `model_visible` | Le serveur peut lire le descriptif du modèle. Tester une session complète. |
 | `VOICE_KEY` | Clé refusée. Vérifier le projet, la validité de la clé et le redéploiement. |
 | `VOICE_ACCESS` | Vérifier les permissions du projet et l’accès au modèle concerné. |
-| `VOICE_BUSY`, `VOICE_QUOTA` | Limite de la borne ou du fournisseur. Vérifier les plafonds et le crédit API. |
+| `VOICE_BUSY` | Borne occupée ou limite locale atteinte. |
+| `VOICE_BILLING` | Vérifier la facturation, les crédits et le plafond de dépenses de l’organisation API associée à la clé. |
+| `VOICE_RATE` | Limite de débit OpenAI atteinte. Attendre puis toucher **Réessayer Realtime**. |
+| `VOICE_QUOTA` | Réponse 429 sans motif identifié. Vérifier les deux points précédents. |
 | `VOICE_NETWORK`, `VOICE_CONFIG` | Vérifier la connectivité WebRTC et le relais de session. La valeur de la clé reste sur le serveur. |
 
-## Mesures de développement
+En mode personnel, les barres suivent les niveaux reçus par le navigateur. « Aucun son reçu » indique environ trois secondes de trames quasi nulles. Parler et regarder les barres avant de conclure à une panne. Si elles restent plates, vérifier le périphérique audio actif, les autorisations et le retour au premier plan de Safari. « Transcription de secours » indique le traitement par Whisper. Le bouton **Réessayer Realtime** permet de rouvrir le canal quand aucune demande ni confirmation n’est en cours.
+
+## Comparaison avec `a184de0`
+
+`node benchmarks/voice.mjs a184de0` rejoue des niveaux constants par blocs de 20 ms. Sur fond bruyant, la fin de parole passe de 620 à 500 ms. Dans le calme, la pause reste de 320 ms. Une entrée à 0,0025 RMS après silence est détectée en 80 ms, contre aucune détection auparavant.
+
+Sur un autre essai local, les 12 extraits de démonstration ramenés à 0,002 RMS ont tous déclenché le détecteur, contre aucun auparavant. À 0,08 RMS de voix et 0,055 RMS de bruit, deux extraits sur douze restent manqués. Ces chiffres mesurent la détection de parole uniquement. Un changement soudain du niveau sonore peut encore provoquer une fausse détection.
+
+En WebKit mobile simulé, après un refus OpenAI simulé, Whisper Tiny a transcrit « les toilettes » puis « La salle de prière. » sur deux extraits, le second avec un fond d’aéroport. L’écran de confirmation a suivi la détection de la voix après environ 1,8 s et 3,4 s, durée de parole comprise. Une seule acquisition micro et caméra a servi aux deux essais, avec retour à l’accueil entre les deux. Ces mesures locales ne prédisent pas les délais sur Render, en 4G ou sur un iPhone physique.
+
+## Mesures de développement antérieures
 
 Référence Git `586885a`. Même machine Linux. Les extraits sont issus de la narration et de l’ambiance d’aéroport du film de démonstration. Aucun enregistrement de passager. Les résultats servent à la mise au point et ne valent pas validation sur site.
 

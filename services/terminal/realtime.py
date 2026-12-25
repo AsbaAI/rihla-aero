@@ -45,8 +45,8 @@ async def connect(offer):
             "input": {
                 "noise_reduction": {"type": "near_field"},
                 "transcription": {"model": "gpt-4o-transcribe", "prompt": TRANSCRIPTION_PROMPT},
-                "turn_detection": {"type": "server_vad", "threshold": 0.55, "prefix_padding_ms": 350,
-                                   "silence_duration_ms": 510, "create_response": False,
+                "turn_detection": {"type": "server_vad", "threshold": 0.45, "prefix_padding_ms": 420,
+                                   "silence_duration_ms": 410, "create_response": False,
                                    "interrupt_response": False},
             },
             "output": {"voice": "coral"},
@@ -63,7 +63,7 @@ async def connect(offer):
             if reply.is_success and reply.text.startswith("v=0"):
                 dialogue.LOGGER.info("RIHLA OpenAI Realtime SDP accepted")
                 return {"sdp": reply.text}
-            reason = dialogue.failure_code(reply.status_code)
+            reason = dialogue.failure_code(reply.status_code, reply)
     except (httpx.HTTPError, UnicodeError, ValueError):
         pass
     # Le corps des erreurs fournisseur et l'offre SDP ne doivent jamais être exposés.

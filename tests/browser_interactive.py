@@ -329,6 +329,7 @@ def exercise_realtime(page, host):
         page.goto(host)
         expect(page.locator("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
         page.evaluate("""() => {
+            window.startedWord = performance.now();
             emit("input_audio_buffer.speech_started", {item_id:"a"});
             emit("conversation.item.input_audio_transcription.delta", {item_id:"a",delta:"mon toilette"});
         }""")
@@ -336,6 +337,9 @@ def exercise_realtime(page, host):
         expect(captured).to_have_text("mon toilette")
         expect(page.locator("#intentTitle")).to_contain_text("toilettes")
         assert page.evaluate("sent.some(e => e.type === 'response.create')")
+        elapsed = page.evaluate("Math.round(performance.now() - startedWord)")
+        print("Proposition depuis le premier fragment simulé (ms)", elapsed, flush=True)
+        assert elapsed < 3000
         # Un résultat obsolète ne doit pas valider la proposition.
         page.evaluate("""emit("conversation.item.input_audio_transcription.completed",
                           {item_id:"a",transcript:"oui"})""")
@@ -452,11 +456,7 @@ def exercise_near_realtime(page, host):
         assert page.evaluate("tracks.every(t=>t.readyState === 'ended')")
 
 
-def exercise_direct(page, host):
-    """La même capture survit au silence, aux échanges, à la correction et au retour."""
-    from services.main import app
-    ui = page.locator
-    page.emulate_media(reduced_motion="no-preference")
+def shared_input(page):
     page.add_init_script("""
         window.calls = 0;
         window.disabled = 0;
@@ -501,6 +501,71 @@ def exercise_direct(page, host):
           }).observe(el, {attributes: true});
         });
     """)
+
+
+def exercise_recovery(page, host):
+    """Une coupure pendant la parole garde le début et la fin de la phrase."""
+    from services.main import app
+    shared_input(page)
+    page.add_init_script("""
+        window.RTCPeerConnection = class {
+          addTrack() {}
+          createDataChannel() {
+            return window.events = {readyState: 'open', send(){}, close(){}};
+          }
+          createOffer() { return {sdp: 'v=0'}; }
+          setLocalDescription(s) { this.localDescription = s; }
+          setRemoteDescription() { emit('session.created'); }
+          close() {}
+        };
+        window.emit = (type, params={}) => events.onmessage({data:JSON.stringify({type,...params})});
+    """)
+    sessions = []
+
+    def connect(route):
+        sessions.append(True)
+        if len(sessions) == 1:
+            route.fulfill(status=503, json={"detail": "VOICE_BILLING"})
+        else:
+            route.fulfill(json={"sdp": "v=0"})
+
+    page.route("**/v2/realtime", connect)
+    notice = page.locator("#webNotice")
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test"), \
+            patch.object(speech, "recognize", return_value="les toilettes") as decode:
+        page.goto(host)
+        expect(notice).to_contain_text("facturation", timeout=12000)
+        expect(notice).not_to_contain_text("transmis à OpenAI")
+        page.locator(".retryVoice").click(timeout=10000)
+        expect(notice).to_contain_text("Realtime ✓")
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "listening")
+        page.evaluate("""() => {
+          const mic = document.querySelector('#mic');
+          const watch = new MutationObserver(() => {
+            if (mic.dataset.phase !== 'hearing') return;
+            watch.disconnect();
+            emit('error', {error:{type:"rate_limit_error"}});
+          });
+          watch.observe(mic, {attributes:true});
+          talk();
+        }""")
+        expect(notice).to_contain_text("Limite temporaire")
+        expect(page.locator("#intentTitle")).to_contain_text("toilettes")
+        expect(page.locator("#capturedText")).to_have_text("les toilettes")
+        assert len(sessions) == 2
+        assert page.evaluate("calls === 1 && disabled === 0 && tracks.every(t => t.readyState === 'live')")
+        decode.assert_called_once()
+        # Une coupure à la détection n’aurait conservé que les 320 ms de prélecture.
+        assert len(decode.call_args.args[0]) > 16000
+        page.locator("#end").click()
+
+
+def exercise_direct(page, host):
+    """La même capture survit au silence, aux échanges, à la correction et au retour."""
+    from services.main import app
+    ui = page.locator
+    page.emulate_media(reduced_motion="no-preference")
+    shared_input(page)
     results = ["Tu m'entends ?", "On peut discuter ?", "Où sont les toilettes ?"]
     frames = []
     routes = []
@@ -520,6 +585,7 @@ def exercise_direct(page, host):
         assert page.evaluate("shapes.size >= 2 && !document.querySelector('.portrait').dataset.mouth")
         page.wait_for_timeout(10700)
         same_capture()
+        expect(ui("#voiceStatus")).to_contain_text("Aucun son reçu")
         for query, answer in zip(results[:2], ("entends bien", "compagnie")):
             expect(ui("#mic")).to_have_attribute("data-phase", "listening")
             page.evaluate("talk()")
@@ -611,7 +677,7 @@ if __name__ == "__main__":
             try:
                 errors = []
                 for test in (exercise, exercise_auto, exercise_courtesy, exercise_device, exercise_interrupt,
-                             exercise_direct, exercise_refusal, exercise_realtime, exercise_key_refused,
+                             exercise_direct, exercise_refusal, exercise_realtime, exercise_key_refused, exercise_recovery,
                              exercise_near_realtime):
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
                     page.on("pageerror", lambda error: errors.append(str(error)))

@@ -432,12 +432,47 @@ function micLabel() {
   $("mic").querySelector("span").textContent = text;
   $("mic").setAttribute("aria-label", text);
 }
-let directionVoice, voiceMode = "";
+let directionVoice, voiceMode = "", voiceIssue;
+const retryVoice = element("button", "", "retryVoice");
+retryVoice.type = "button";
+retryVoice.onclick = () => {
+  // Réessayer sur la même piste, sans interrompre une phrase ou une validation.
+  const device = direct.borrow();
+  if (!device || voiceMode !== "fallback" || !canRetryVoice()) return;
+  endConversation();
+  startConversation(false, device);
+};
+function canRetryVoice() {
+  return $("mic").dataset.phase === "listening" && !conversation?.busy() && !modal.open && !document.hidden;
+}
 function voiceNotice() {
-  $("webNotice").textContent = state.realtime
-    ? (handsFree && !liveNear ? t("privateVoice") : t("liveAudio") + (voiceMode ? " · " + voiceMode : ""))
-    : t(state.cloud_chat ? "cloudChat" : "webNotice") +
-      (state.voice_check === "missing" ? " · " + t("missingKey") : "");
+  if (!state) return;
+  const notice = $("webNotice");
+  notice.dataset.engine = voiceMode;
+  if (state.realtime && !(handsFree && !liveNear)) {
+    if (voiceMode === "fallback") {
+      const why = { VOICE_KEY: "invalidKey", VOICE_QUOTA: "quota", VOICE_BILLING: "voiceBilling",
+        VOICE_RATE: "voiceRate", VOICE_ACCESS: "noAccess", VOICE_BUSY: "voiceBusy", VOICE_CONFIG: "voiceConfig" };
+      notice.textContent = t("speechBackup") + " · Whisper · " + t(why[voiceIssue] || "voiceOffline");
+      if (direct.borrow()) {
+        retryVoice.textContent = t("retryVoice");
+        retryVoice.disabled = !canRetryVoice();
+        notice.append(retryVoice);
+      }
+      return;
+    }
+    if (voiceMode === "live") {
+      notice.textContent = "Realtime ✓ · " + t("liveAudio");
+      return;
+    }
+    if (voiceMode === "connecting") {
+      notice.textContent = "Realtime… · " + t("liveAudio");
+      return;
+    }
+  }
+  notice.textContent = handsFree && !liveNear ? t("privateVoice") :
+    t(state.cloud_chat ? "cloudChat" : "webNotice") +
+    (state.voice_check === "missing" ? " · " + t("missingKey") : "");
 }
 function newConversation(auto, initialDevice) {
   const current = createConversation({
@@ -454,13 +489,8 @@ function newConversation(auto, initialDevice) {
       animate: (active, text, level) => robot.speak(active, { text, rate: 1, level }),
       caption: text => show("reply", text),
       mode: (key, reason) => {
-        if (!key && voiceMode.startsWith("Whisper")) return;
-        voiceMode = ({ live: "Realtime ✓", connecting: "Realtime…", fallback: "Whisper" })[key] || "";
-        if (key === "fallback") {
-          const why = { VOICE_KEY: "invalidKey", VOICE_QUOTA: "quota", VOICE_ACCESS: "noAccess",
-            VOICE_BUSY: "voiceBusy", VOICE_CONFIG: "voiceConfig" }[reason];
-          voiceMode += " · " + t(why || "voiceOffline");
-        }
+        voiceMode = key;
+        voiceIssue = reason;
         voiceNotice();
       },
     },
@@ -469,6 +499,7 @@ function newConversation(auto, initialDevice) {
     capture: (active, key) => {
       if (conversation !== current) return;
       listening = active;
+      retryVoice.disabled = !active || !canRetryVoice();
       $("mic").setAttribute("aria-pressed", true);
       drawCueStop();
       robot.act(!active ? "idle" : key === "transcribing" ? "think" : "listen");
@@ -2521,7 +2552,7 @@ function manual(e) {
   if (!e.target.closest?.("#resumeAudio,#stopVideo,#sound")) direct.cancel();
   resumeDirect();
   if (conversation && e.target.closest?.("button,input,a,select,textarea") &&
-      !e.target.closest?.("#mic,#checkRequest,#routeFinish,#voiceChoices,#turnCue,#liveCamera,#cameraPanel,#stopVideo,.cameraQuickStop,#full,#sound") &&
+      !e.target.closest?.("#mic,.retryVoice,#checkRequest,#routeFinish,#voiceChoices,#turnCue,#liveCamera,#cameraPanel,#stopVideo,.cameraQuickStop,#full,#sound") &&
       !e.defaultPrevented) {
     endConversation();
     if (!e.target.closest("#editCaptured")) displayTranscript();

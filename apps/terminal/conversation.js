@@ -81,6 +81,22 @@ export function createConversation({
   let input, clock, pending, stopped = false, phase = "idle";
   let checking = false, response, awaiting = false, correcting = false;
   let limit, partialTimer, candidate, partialVersion = 0, turnID = 0;
+  let failure, quiet = 0, silentInput = false;
+  // Un bloc de zéros délivré par iOS n'est pas une phrase incomprise.
+  function level(rms) {
+    const mic = $("mic");
+    const gain = Math.max(0, Math.min(1, (Math.log10(Math.max(.0001, rms)) + 4) / 2.8));
+    mic.style.setProperty("--mic-level", gain.toFixed(2));
+    if (phase !== "listening" || pending || failure) return;
+    quiet = rms < .00004 ? quiet + 1 : 0;
+    if (quiet >= 36 && !silentInput) {
+      silentInput = true;
+      status(t("micSilent"), true);
+    } else if (quiet === 0 && silentInput) {
+      silentInput = false;
+      status(t(persistent ? "micReady" : "listening"));
+    }
+  }
   function invalidate() {
     partialVersion++;
     clearTimeout(partialTimer);
@@ -92,20 +108,20 @@ export function createConversation({
     invalidate();
     clearTimeout(limit);
     limit = null;
-    delete $("mic").dataset.timed;
+    quiet = 0;
+    silentInput = false;
+    $("mic").style.removeProperty("--mic-level");
   }
   function standby() {
     clearTimeout(limit);
     limit = null;
-    delete $("mic").dataset.timed;
     correcting = false;
     input?.standby?.();
-    status(t("micReady"));
+    if (!silentInput && !failure) status(t("micReady"));
   }
   function armLimit() {
     if (limit || stopped) return;
     const id = turnID;
-    $("mic").dataset.timed = "true";
     limit = setTimeout(() => {
       if (stopped || id !== turnID) return;
       if (phase === "listening") return persistent ? standby() : fail("noSpeech");
@@ -167,8 +183,9 @@ export function createConversation({
       pause();
       correcting = false;
       checking = false;
+      failure = key;
       if (key === "noSpeech") voiceUI.transcript();
-      else status(t(key), true);
+      status(t(key), true);
       listen();
       return;
     }
@@ -184,16 +201,17 @@ export function createConversation({
         limit = null;
       }
       armLimit();
+      failure = null;
       if (!pending) voiceUI.transcript();
       status(t("hearing"));
       response?.abort();
       awaiting = false;
       if (phase === "reply" || speaking()) silence();
       interrupt();
+      setPhase("hearing");
       capture(true, "listening");
     }
     interact();
-    setPhase("hearing");
   }
   function progress(key) {
     if (stopped || (key === "micPermission" && phase === "reply")) return;
@@ -210,12 +228,14 @@ export function createConversation({
     } else if (key === "transcribing") {
       clearTimeout(limit);
       limit = null;
-      delete $("mic").dataset.timed;
+      $("mic").style.removeProperty("--mic-level");
       disarm();
       setPhase("transcribing");
     }
     capture(true, key);
-    status(t(key === "listening" && correcting ? "listenAgain" : key));
+    if (key !== "listening") return status(t(key));
+    if (failure) return status(t(failure), true);
+    status(t(correcting ? "listenAgain" : persistent ? "micReady" : "listening"));
   }
   function device() {
     if (!input) {
@@ -239,10 +259,11 @@ export function createConversation({
     try {
       device().start({
         confirmation: !!pending, handsFree, duringReply, streamText: !correcting,
+        onLevel: rms => { if (!stopped && id === turnID) level(rms); },
         slow: slow() || correcting, language: lang(), locale: locale(), onSpeech: () => {
           if (id === turnID) onVoice();
         },
-        onInterim: (text, provisional = false) => {
+        onInterim: (text, provisional = false, stillCurrent = () => true) => {
           if (stopped || id !== turnID || !text) return;
           invalidate();
           if (isNoise(text)) return;
@@ -250,18 +271,19 @@ export function createConversation({
           // Seul un résultat du moteur actif peut proposer un trajet. Une
           // préécoute locale ne doit pas devancer la transcription Realtime.
           if (!pending) voiceUI.transcript(text, true);
-          if (provisional || pending || correcting || phase !== "hearing" || text.length > 105) return;
+          if (provisional || pending || correcting || phase !== "hearing" ||
+              text.length > 105 || !stillCurrent()) return;
           const version = partialVersion;
           partialTimer = setTimeout(async () => {
-            if (stopped || version !== partialVersion || phase !== "hearing") return;
+            if (stopped || version !== partialVersion || phase !== "hearing" || !stillCurrent()) return;
             const request = candidate = new AbortController();
             try {
               const answer = await preview(text, request.signal);
               if (!request.signal.aborted && version === partialVersion && active() &&
-                  phase === "hearing" && completeRequest(text, answer))
+                  phase === "hearing" && stillCurrent() && completeRequest(text, answer))
                 result(text, answer);
             } catch { /* La transcription finale conserve la priorité. */ }
-          }, slow() ? 540 : 295);
+          }, slow() ? 540 : 190);
         },
       });
     } catch {
@@ -338,6 +360,7 @@ export function createConversation({
     pause();
     interact();
     correcting = false;
+    failure = null;
     text = text.trim();
     if (isNoise(text)) return fail("noSpeech");
     const decision = spokenDecision(text);

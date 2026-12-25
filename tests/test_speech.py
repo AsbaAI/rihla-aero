@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-from threading import Event
+from threading import Event, Thread
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -23,6 +23,34 @@ def capture(seconds):
 class SpeechTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(speech, "_pending", None))
+
+    @patch.dict(os.environ, RIHLA_WHISPER_MODEL="/demo.bin")
+    @patch.object(speech, "available", return_value=True)
+    @patch.object(speech, "_model")
+    def test_final_preempts_preview(self, model, _):
+        entered, cancelled = Event(), Event()
+        results = []
+
+        def decode(samples, *, abort_callback, **options):
+            if abort_callback:
+                entered.set()
+                for _ in range(100):
+                    if abort_callback():
+                        cancelled.set()
+                        break
+                    cancelled.wait(.005)
+            return [SimpleNamespace(text="Les toilettes", probability=.91)]
+
+        model.return_value.transcribe.side_effect = decode
+        raw = capture(2)
+        preview = Thread(target=lambda: results.append(speech.recognize(raw, "fr", partial=True)))
+        preview.start()
+        self.addCleanup(preview.join)
+        self.assertTrue(entered.wait(2))
+        self.assertEqual(speech.recognize(raw, "fr"), "Les toilettes")
+        preview.join(2)
+        self.assertTrue(cancelled.is_set())
+        self.assertEqual(results, [""])
 
     def test_silent(self):
         with patch.object(speech, "_model") as model:

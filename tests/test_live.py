@@ -81,7 +81,9 @@ class FirstExchange(unittest.TestCase):
                 self.assertIn("négations", source["transcription"]["prompt"])
                 self.assertIn("darija", source["transcription"]["prompt"])
                 self.assertNotIn(self.sid, source["transcription"]["prompt"])
-                self.assertEqual(source["turn_detection"]["silence_duration_ms"], 510)
+                self.assertEqual(source["turn_detection"]["silence_duration_ms"], 410)
+                self.assertEqual(source["turn_detection"]["prefix_padding_ms"], 420)
+                self.assertEqual(source["turn_detection"]["threshold"], .45)
                 self.assertFalse(source["turn_detection"]["interrupt_response"])
                 self.assertEqual(source["noise_reduction"]["type"], "near_field")
             self.assertEqual(self.ask("mon toilette", True)["intent"], "toilet")
@@ -106,6 +108,25 @@ class FirstExchange(unittest.TestCase):
                     result = self.client.post("/v2/realtime", headers={"X-Session-ID": self.sid,
                         "Content-Type": "application/sdp"}, content=offer)
                     self.assertEqual((result.status_code, result.json()), (503, {"detail": status}))
+
+    def test_voice_limits_do_not_expose_provider_message(self):
+        self.session()
+        os.environ["OPENAI_API_KEY"] = "private-test-only"
+        headers = {"X-Session-ID": self.sid, "Content-Type": "application/sdp"}
+        offer = b"v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
+        with patch.object(main.app.state, "protected", True):
+            for error, expected in [
+                ({"code": "insufficient_quota"}, "VOICE_BILLING"),
+                ({"type": "billing_hard_limit_reached"}, "VOICE_BILLING"),
+                ({"code": "rate_limit_exceeded"}, "VOICE_RATE"),
+                ({"type": "tokens"}, "VOICE_RATE"),
+                ({"code": "unknown"}, "VOICE_QUOTA"),
+            ]:
+                reply = httpx.Response(429, json={"error": {**error, "message": "private-test-only"}})
+                with patch.object(httpx.AsyncClient, "post", return_value=reply):
+                    result = self.client.post("/v2/realtime", headers=headers, content=offer)
+                self.assertEqual(result.json(), {"detail": expected})
+                self.assertEqual(result.status_code, 503)
 
     def test_maximum_voice_payload(self):
         self.session()

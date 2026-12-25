@@ -53,7 +53,23 @@ body:has(#standby:not([hidden])) .quick { grid-template-columns: repeat(3,minmax
   background: var(--primary);
 }
 #guide[hidden] ~ .dialogue #mic:is([data-phase="listening"], [data-phase="hearing"]) .waveform { display: flex; }
-#mic[data-phase="hearing"] .waveform b { animation-duration: .24s; }
+#mic[data-conversation][aria-pressed="true"] .waveform b {
+  animation: none;
+  transform: scaleY(calc(.1 + .9 * var(--mic-level, 0)));
+  transition: transform 75ms linear;
+  min-height: .38em;
+}
+#webNotice[data-engine="fallback"] { color: #87430a; }
+#webNotice .retryVoice {
+  margin-inline-start: .5rem;
+  color: var(--primary);
+  font-size: .9rem;
+  line-height: 1.3;
+  min-height: 2.75rem;
+  padding: .45rem .8rem;
+  border-radius: 1.5rem;
+  background: var(--mint);
+}
 #mic:is([data-phase="transcribing"], [data-phase="checking"]) + #voiceStatus::before {
   content: "";
   border: 3px solid #badad1;
@@ -113,20 +129,6 @@ body:has(#standby:not([hidden])) .quick { grid-template-columns: repeat(3,minmax
   animation: remaining 3s linear forwards;
 }
 [dir="rtl"] #voiceClock::before { transform-origin: right; }
-@media (prefers-reduced-motion: no-preference) {
-  #mic[data-timed] { position: relative; }
-  #checkRequest[hidden] ~ #mic[data-timed]::after {
-    content: "";
-    position: absolute;
-    inset: auto 1.15rem .24rem;
-    height: .18rem;
-    border-radius: 1rem;
-    background: #ffe1a3;
-    transform-origin: left;
-    animation: remaining 10s linear forwards;
-  }
-  [dir="rtl"] #mic[data-timed]::after { transform-origin: right; }
-}
 @keyframes remaining { to {transform:scaleX(0);} }
 .dialogue:has(#checkRequest:not([hidden])) .welcome,
 .dialogue:has(#voiceChoices:not([hidden])) .welcome { display: none; }

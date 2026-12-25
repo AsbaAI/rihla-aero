@@ -108,7 +108,22 @@ def voice_check():
     return _check if enabled() else "disabled"
 
 
-def failure_code(status):
+def failure_code(status, response=None):
+    # Ne jamais relayer le message du fournisseur. Certains 429 n’ont
+    # aucun corps exploitable, il faut alors conserver le diagnostic générique.
+    if status == 429 and response is not None:
+        try:
+            payload = response.json()
+        except (ValueError, UnicodeError):
+            payload = None
+        error = payload.get("error") if isinstance(payload, dict) else None
+        if isinstance(error, dict):
+            for code in (error.get("code"), error.get("type")):
+                if code in ("insufficient_quota", "billing_hard_limit_reached", "billing_not_active"):
+                    return "VOICE_BILLING"
+                if code in ("rate_limit_exceeded", "rate_limit_error", "requests", "tokens"):
+                    return "VOICE_RATE"
+
     return {400: "VOICE_CONFIG", 401: "VOICE_KEY", 403: "VOICE_ACCESS",
             404: "VOICE_ACCESS", 429: "VOICE_QUOTA"}.get(status, "VOICE_NETWORK")
 
@@ -123,7 +138,7 @@ async def check_key():
         response = await client().get(
             "https://api.openai.com/v1/models/" + model, timeout=3,
             headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"].strip()})
-        _check = "model_visible" if response.is_success else failure_code(response.status_code)
+        _check = "model_visible" if response.is_success else failure_code(response.status_code, response)
     except (httpx.HTTPError, UnicodeError, ValueError):
         _check = "VOICE_NETWORK"
     LOGGER.info("RIHLA OpenAI model=%s verification=%s", model, _check)

@@ -21,6 +21,7 @@ for (const [i, source] of sources.entries()) {
     ["fond constant", .012, false, [800], .046],
     ["ventilation forte", .032, false, [800], .095],
     ["voix faible", .004, false, [800], .014],
+    ["voix très faible après silence", 0, false, [800], .0025],
   ]) {
     let t = 0, onset, offset;
     const receive = utterance(48000, confirmation, false, () => { onset = t; });
@@ -35,6 +36,6 @@ for (const [i, source] of sources.entries()) {
     lengths.forEach((duration, index) => expose(duration, index % 2 ? background : level));
     const end = 1000 + lengths.reduce((a, b) => a + b);
     expose(1000, background);
-    console.log(i ? "après" : "avant", name, "début", onset - 1000, "ms, fin", offset ? (offset - end) + " ms" : "absente");
+    console.log(i ? "après" : "avant", name, "début", onset ? (onset - 1000) + " ms" : "absent", "fin", offset ? (offset - end) + " ms" : "absente");
   }
 }

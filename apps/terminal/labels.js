@@ -100,7 +100,7 @@ const words = {
   stopVideo: ["Couper la caméra", "Turn camera off", "إيقاف الكاميرا", "Apagar cámara", "طفي الكاميرا"],
   mediaDenied: ["Micro ou caméra indisponible. Vous pouvez les activer séparément ou écrire ici.", "Microphone or camera unavailable. Start either separately or type here.", "الميكروفون أو الكاميرا غير متاح. يمكنك تشغيل كل منهما على حدة أو الكتابة هنا.", "Micrófono o cámara no disponibles. Actívalos por separado o escribe aquí.", "الميكرو ولا الكاميرا ما خدامينش. شعل كل واحد بوحدو ولا كتب هنا."],
   liveAudio: ["Voix IA · Micro transmis à OpenAI en mode Realtime. Données fictives uniquement.", "AI voice · Realtime sends microphone audio to OpenAI. Use fictitious details.", "صوت اصطناعي · يرسل الوضع المباشر الصوت إلى OpenAI. بيانات تجريبية فقط.", "Voz IA · Realtime envía el audio a OpenAI. Solo datos ficticios.", "صوت آلي · فالوضع المباشر الصوت كيمشي لـ OpenAI. غير معلومات تجريبية."],
-  cloudChat: ["Discussion avec OpenAI · Texte uniquement. Utilisez des données fictives.", "Chat with OpenAI · Text only. Use fictitious details.", "محادثة مع OpenAI · نص فقط. استخدم بيانات تجريبية.", "Charla con OpenAI · Solo texto. Usa datos ficticios.", "دردشة مع OpenAI · غير النص. استعمل معلومات خيالية."],
+  cloudChat: ["NourIA · Formulations assistées par OpenAI. Données fictives uniquement.", "NourIA · Wording assisted by OpenAI. Test data only.", "نوريا · اختيار الصياغة بمساعدة OpenAI. بيانات تجريبية فقط.", "NourIA · Formulación asistida por OpenAI. Solo datos ficticios.", "نوريا · اختيار الجواب بمعاونة OpenAI. غير معلومات خيالية."],
   liveCamera: ["Caméra", "Camera", "الكاميرا", "Cámara", "الكاميرا"],
   police: ["Police", "Police", "الشرطة", "Policía", "البوليس"],
   handsFree: ["Mains libres", "Hands-free", "دون لمس", "Manos libres", "بلا لمس"],
@@ -114,6 +114,13 @@ const words = {
   enableAuto: ["Activer le mode mains libres", "Enable hands-free mode", "تشغيل وضع دون لمس", "Activar manos libres", "شعّل بلا لمس"],
   autoPrivacy: ["La caméra reste active tant que la page est visible. Placez-vous au centre, face à l’écran. À environ 1,5 m, NourIA vous salue et ouvre le micro. Il se coupe dès que vous vous éloignez.", "The camera stays on while this page is visible. Face the centre of the screen. At about 1.5 m NourIA greets you and turns on the microphone. It switches off as you move away.", "تظل الكاميرا نشطة ما دامت الصفحة ظاهرة. قف مقابل وسط الشاشة. على مسافة نحو متر ونصف ترحّب بك نوريا وتفتح الميكروفون. يُغلق عند الابتعاد.", "La cámara sigue activa mientras la página esté visible. Mira al centro de la pantalla. A unos 1,5 m NourIA te saluda y abre el micrófono. Se apaga al alejarte.", "الكاميرا كتبقى شاعلة مادام الصفحة باينة. وقف قدّام وسط الشاشة. فمتر ونص تقريباً نوريا كترحّب بيك وكتشعل الميكرو. كيتطفى ملي كتبعد."],
   autoData: ["Seuls les volontaires doivent entrer dans le cadre. Le serveur privé traite jusqu’à deux images par seconde et, si nécessaire, votre voix. Aucun enregistrement ni identification.", "Frame volunteers only. The private server processes up to two images per second and, if needed, your voice. No recording or identification.", "يُرجى تصوير المتطوعين فقط. يعالج الخادم الخاص صورتين في الثانية كحد أقصى والصوت عند الحاجة، دون حفظ أو تحديد للهوية.", "Enfoca solo a voluntarios. El servidor privado procesa hasta dos imágenes por segundo y, si hace falta, tu voz. Sin grabación ni identificación.", "صوّر غير اللي وافقو. الخادم الخاص كيحلّل حتى جوج تصاور فالثانية والصوت عند الحاجة، بلا تسجيل وبلا تعرّف على الهوية."],
+  groupAccess: [
+    "Vous voyagez ensemble ? Adapter le trajet",
+    "Travelling together? Adjust your route",
+    "تسافرون معاً؟ خصّصوا المسار",
+    "¿Viajáis juntos? Adaptar la ruta",
+    "مسافرين مجموعين؟ بدّلو اختيارات الطريق",
+  ],
   zoneGroup: [
     "Plusieurs personnes · Micro coupé. Une à la fois, merci.",
     "Several people · One speaker in the centre, mic off",

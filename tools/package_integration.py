@@ -16,7 +16,7 @@ FILES = [
     "services/core/__init__.py", "services/core/routing.py",
     "services/terminal/__init__.py", "services/terminal/site.py",
     *(f"services/agents/{name}.py" for name in (
-        "__init__", "catalog", "router", "service_phrases", "courtesy", "network", "llm", "feed"
+        "__init__", "catalog", "airport_faq", "live", "router", "service_phrases", "scope", "courtesy", "network", "llm", "feed"
     )),
     "requirements-integration.txt", "examples/site-integration.json", "docs/integration.md",
     "apps/terminal/fonts/manrope.LICENSE", "apps/terminal/fonts/noto-kufi-arabic.LICENSE",

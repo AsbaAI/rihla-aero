@@ -455,12 +455,6 @@ export function createConversation({
       if (wasCorrection && !answer.assist && (answer.intent === "blocked" ||
           (answer.intent === "chat" && (refusal || /^(?:pas|non|euh|c.est pas|je (?:ne )?veux pas|no |لا)/iu.test(text)))))
         return correct();
-      if (answer.agent === "welcome" && !answer.assist && !answer.choices?.length &&
-          !["goodbye", "welcome"].includes(answer.intent) && input?.chat?.(!!intro)) {
-        status(t("speakingNow"));
-        afterReply();
-        return;
-      }
       const title = shortRequest(answer, windowState());
       // Aide immédiate, questions imprécises, refus et salutations n'attendent pas un oui.
       if (!title) return accept(text, answer.agent === "welcome" && answer.intent !== "goodbye");

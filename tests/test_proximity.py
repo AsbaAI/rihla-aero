@@ -1,6 +1,7 @@
 """Veille privée, sans flux réel ni empreinte d'un voyageur."""
 
 import os
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -71,6 +72,17 @@ class Proximity(unittest.TestCase):
             with self.assertRaises(ValueError):
                 proximity.detect_zone(raw, pair)
 
+    @patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.20")
+    def test_quality_gate_and_ambiguity(self):
+        valid = face(60) + [150, 157, 140, 169, 160, 170, .93]
+        self.assertEqual(proximity._zone([valid], 300, 300), "near")
+        for index, value in [(14, .81), (7, float("nan")), (9, 121), (8, 178), (11, 130), (3, 8)]:
+            invalid = valid.copy()
+            invalid[index] = value
+            self.assertEqual(proximity._zone([invalid], 300, 300), "away", (index, value))
+        self.assertEqual(proximity._zone([valid, face(70, cx=280)], 300, 300), "group")
+        self.assertEqual(proximity._zone([valid, [1, 2]], 300, 300), "away")
+
     def test_parallel_requests_do_not_queue(self):
         with proximity._lock, self.assertRaises(BlockingIOError):
             proximity.detect_zone(blank())
@@ -86,6 +98,24 @@ class Proximity(unittest.TestCase):
             for size in (448, 320):
                 self.assertEqual(proximity.detect_zone(blank(size)), "away")
             request.assert_not_called()
+
+    @unittest.skipUnless(preparer_visage.DEFAULT.is_file(), "Modèle YuNet facultatif")
+    @patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.20")
+    def test_real_yunet_with_demo_portrait(self):
+        # Les distances sont simulées par la taille du portrait de l’avatar.
+        # Cette recette ne mesure ni la précision sur site ni la présence physique.
+        source = Path(__file__).resolve().parents[1] / "apps/terminal/portrait/01.webp"
+        portrait = cv.imread(str(source))
+        def observe(frame):
+            jpeg = cv.imencode(".jpg", frame, [cv.IMWRITE_JPEG_QUALITY, 82])[1]
+            return proximity.detect_zone(jpeg.tobytes())
+        for width, expected in ((180, "far"), (260, "middle"), (370, "near")):
+            scene = np.zeros((448, 448, 3), np.uint8)
+            shot = cv.resize(portrait, (width, int(width*1.25)))[:448]
+            left = (448 - width) // 2
+            scene[:len(shot), left:left+width] = shot
+            self.assertEqual(observe(scene), expected)
+        self.assertEqual(observe(np.tile(scene[:,112:336], (1, 2, 1))), "group")
 
     def test_private_endpoint(self):
         with patch.dict(os.environ, {}, clear=True):

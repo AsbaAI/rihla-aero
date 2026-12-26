@@ -241,7 +241,7 @@ def exercise_device(page, host):
     ui("#question").fill("Comment allez-vous ?")
     ui("#send").click()
     expect(ui("#reply")).to_contain_text("tout se passe bien")
-    assert page.evaluate("calls.length === 1 && destroyed === 1")
+    assert page.evaluate("calls.length === 1 && destroyed === 1 && !('passenger' in calls[0])")
     page.evaluate('window.modelReply = "une porte inventée"')
     ui("#question").fill("Merci")
     ui("#send").click()
@@ -274,9 +274,12 @@ def exercise_kits(page, host):
         expect(ui("#kit0 option[value=ES]")).to_have_js_property("disabled", True)
         ui("#content .major").click()
         expect(ui("#zone")).to_contain_text("Plusieurs personnes")
+        expect(ui("#groupAccess")).to_be_visible()
+        expect(ui("#mic")).to_be_disabled()
         assert page.evaluate("tracks.length === 1 && tracks[0].kind === 'video'")
         zone = "near"
         expect(ui("#fanWelcome")).to_contain_text("Maroc", timeout=8500)
+        expect(ui("#groupAccess")).to_be_hidden()
         assert sensor.call_count >= 4
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=11000)
         assert page.evaluate("tracks.length === 2 && lines.some(s => s.includes('Maroc'))")
@@ -596,7 +599,7 @@ def exercise_realtime(page, host, check_languages=False, check_early=False):
       };
     """)
     page.route("**/v2/realtime", lambda route: route.fulfill(json={"sdp": "v=0"}))
-    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test"):
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test"), patch("services.terminal.api.social_options", return_value=None):
         page.goto(host)
         expect(page.locator("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
         assert page.evaluate("""sent.some(e=>e.type === 'response.create' &&
@@ -662,9 +665,12 @@ def exercise_realtime(page, host, check_languages=False, check_early=False):
         assert page.evaluate("sent.some(e => e.response?.instructions?.includes('de marche'))")
         page.evaluate("turn('chat', 'Comment allez-vous ?')")
         expect(page.locator("#mic")).to_have_attribute("data-phase", "reply")
-        assert page.evaluate("sent.some(e => e.response && !e.response.instructions)")
-        page.evaluate("emit('response.output_audio_transcript.delta',{response_id:'test',delta:'Très bien !'})")
+        page.wait_for_function("() => sent.some(e => e.response?.instructions?.includes('Très bien'))")
+        assert page.evaluate("""sent.filter(e => e.response).every(e =>
+            e.response.instructions && e.response.conversation === 'none' && !e.response.input.length)""")
+        page.evaluate("emit('response.output_audio_transcript.delta',{response_id:'test',delta:'Porte B99'})")
         expect(page.locator("#reply")).to_contain_text("Très bien")
+        expect(page.locator("#reply")).not_to_contain_text("B99")
         page.evaluate("turn('e', 'stop')")
         assert page.evaluate("micTrack.readyState === 'ended'")
         page.locator("#mic").click()

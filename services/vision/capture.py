@@ -59,23 +59,25 @@ def sample_stream(video, engine, publish, idle, active, stop, *, playback=False,
         if not ok:
             raise OSError("Image indisponible")
         result = engine.process(frame, scan=False)
+        # Réinitialiser les votes dès qu’un deuxième voyageur entre dans le cadre.
+        solo = result["present"] and result["count"] == 1
         if mobility is not None and not playback and engine.role == "kiosk":
             before = monotonic()
-            hint = mobility.observe(frame, result["present"], t)
+            hint = mobility.observe(frame, solo, t)
             after = monotonic()
             # Un réseau trop lent ne doit pas ralentir toutes les mesures suivantes.
             if after - before >= 1:
                 mobility = None
-            elif hint and after - start - t < 1:
+            elif solo and hint and after - start - t < 1:
                 result["comfort_hint"] = True
         if jersey is not None and not playback and engine.role == "kiosk":
             try:
-                hint = jersey.sample(frame, result["present"], start + t)
+                hint = jersey.sample(frame, solo, start + t)
             except Exception:
                 # Le comptage reste indépendant du service de personnalisation.
                 jersey = None
             else:
-                if hint:
+                if solo and hint:
                     result["jersey_hint"] = hint
         del frame
         if stop.is_set():
@@ -178,11 +180,12 @@ class Capture:
         with self._lock:
             if self._stop.is_set():
                 return
+            solo = result.get("present") is True and result.get("count") == 1
             usable = (hint is True and self.engine.role == "kiosk" and
-                      self.source in ("usb", "rtsp") and result.get("present") is True)
+                      self.source in ("usb", "rtsp") and solo)
             self._comfort_until = monotonic() + 1 if usable else 0.0
             self._jersey_result = None
-            if (self._jersey_key and result.get("present") is True and isinstance(jersey, dict)
+            if (self._jersey_key and solo and isinstance(jersey, dict)
                     and jersey.get("generation") == self._jersey_generation
                     and jersey.get("side") in ("team", "opponent")):
                 observed = jersey.get("observed")

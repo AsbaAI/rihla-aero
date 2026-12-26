@@ -1,6 +1,7 @@
 """Estimation instantanée de la zone de conversation, sans identité ni suivi."""
 
 from functools import lru_cache
+from math import isfinite
 from threading import Lock
 import os
 
@@ -41,19 +42,30 @@ def _foreground(faces, width, height):
     nearby = []
     scale = _reference() * max(width, height)
     for face in faces:
+        # YuNet fournit une boîte, cinq points et une confiance. Une scène
+        # mal formée ne doit pas autoriser le micro, même avec un autre visage.
+        if len(face) not in (8, 15) or not all(isfinite(float(n)) for n in face):
+            return "away", None
         x, y, w, h, lx, ly, rx, ry = map(float, face[:8])
         cx, cy = (x + w / 2) / width, (y + h / 2) / height
-        if not (0 < w <= width and 0 < h <= height and 0 <= x <= width - w
-                and 0 <= y <= height - h and .10 <= cy <= .90):
+        if not (0 < w <= width and 0 < h <= height and .10 <= cy <= .90):
             continue
-        if w >= scale / 1.75 and .08 <= cx <= .92:
+        # Une seconde personne proche compte même de profil ou en bord de cadre.
+        if w >= scale / 1.75 and .04 <= cx <= .96:
             nearby.append(w)
+        if not (0 <= x <= width - w and 0 <= y <= height - h and .50 <= w/h <= 1.40):
+            continue
         if not (.20 <= cx <= .80 and .26 * w <= rx - lx <= .70 * w
                 and abs(ry - ly) <= .25 * w and abs((lx + rx - 2*x) / 2 - w/2) <= .18 * w):
             continue
-        # Pour les détections YuNet, éliminer un profil dont le nez est décentré.
-        if len(face) >= 14 and abs(float(face[8]) - (lx + rx) / 2) > .32 * (rx - lx):
-            continue
+        if len(face) == 15:
+            nx, ny, left, bottom_l, right, bottom_r, confidence = map(float, face[8:])
+            eyes = (ly + ry) / 2
+            mouth = (bottom_l + bottom_r) / 2
+            if not (.85 <= confidence <= 1 and x <= lx < rx <= x+w and
+                    y < eyes < ny < mouth < y+h and x <= left < right <= x+w and
+                    abs(nx - (lx + rx) / 2) <= .32 * (rx - lx)):
+                continue
         frontal.append((w, (round(x), round(y), round(w), round(h))))
     if len(nearby) > 1:
         return "group", None

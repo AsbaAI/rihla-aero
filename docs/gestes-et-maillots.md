@@ -10,6 +10,19 @@ La borne peut saluer les couleurs d’une équipe pendant l’accueil. Le dialog
 
 Le fichier [kits.py](../services/vision/kits.py) contient 32 palettes indicatives de sélections nationales. On compare deux tenues à la fois. Pour le Maroc et l’Espagne, on cherche du rouge accompagné de vert ou de jaune. Le rouge seul ne suffit pas. Si deux tenues sont compatibles, comme certains maillots du Maroc et du Portugal, aucune équipe n’est annoncée. La langue ne dépend jamais du maillot.
 
+## Scènes à contrôler avant une recette sur site
+
+| Observation | Comportement attendu |
+| --- | --- |
+| Personne seule, centrée, proche et de face | Deux vues proches sont nécessaires pour ouvrir le micro. Un indice de couleur concordant sur les deux premières vues exige une troisième vue pour proposer une équipe. |
+| Deux personnes proches, même si l’une est en bord de cadre | Le micro se coupe. Le bouton « Vous voyagez ensemble ? » donne accès aux options de trajet. Aucune relation familiale n’est déduite. |
+| Retour à un seul interlocuteur après une scène de groupe | Trois vues proches consécutives avant réouverture directe. |
+| Visage éloigné à l’arrière-plan | Une personne au premier plan peut parler. La proposition de maillot reste désactivée en présence de plusieurs visages. |
+| Détection mal formée ou visage de profil seul | Le micro reste fermé. Le clavier et les commandes tactiles restent disponibles. |
+| Source USB ou RTSP, compteur différent de un | Réinitialiser les indices de confort et de maillot. Conserver les compteurs de flux. |
+
+La confiance minimale de 0,85 pour un interlocuteur YuNet est un seuil de décision. Elle ne mesure pas la précision du système. Une photo peut suffire à déclencher la détection. Aucun contrôle de présence physique ni identification individuelle ne découle de ce signal. Valider la distance sur chaque caméra, le contre-jour, les visages à hauteur assise, les couvre-chefs et les groupes avec des volontaires. Mesurer séparément les ouvertures intempestives, les refus injustifiés, les propositions incorrectes et le délai de fermeture. Le confort reste un choix, sans diagnostic médical.
+
 ## Match et couleurs à l’accueil
 
 1. Dans **Événements**, choisir une **Palette de maillot** par équipe, adapter les teintes aux tenues du jour puis publier le match. Pour un modèle bicolore, garder **Exiger un second motif** activé. À défaut, choisir deux dominantes vives bien distinctes. Pour activer la suggestion, cocher **Saluer les couleurs des équipes à l’accueil**. Activer l’analyse vidéo, préparer le modèle de frontalité avec `--accueil` et associer à la bonne borne une caméra d’accueil USB ou RTSP. Un clip enregistré ne déclenche pas cette fonction.

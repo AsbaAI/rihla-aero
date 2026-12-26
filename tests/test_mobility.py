@@ -137,6 +137,23 @@ class LiveOnly(unittest.TestCase):
         self.assertEqual(helper.observe.call_count, 1)
         self.assertEqual(samples, [dict(present=True, count=1)] * 2)
 
+    def test_group_resets_both_helpers_even_with_stale_results(self):
+        video, helper, jersey, stop = Mock(), Mock(), Mock(), Event()
+        video.get.return_value = 2
+        video.retrieve.return_value = True, FRAME
+        helper.observe.return_value = True
+        jersey.sample.return_value = {"side": "team"}
+        engine = Engine("kiosk")
+        samples = []
+        def receive(row):
+            samples.append(row)
+            stop.set()
+        with patch.object(engine, "process", return_value=dict(present=True, count=2)):
+            sample_stream(video, engine, receive, 2, 8, stop, mobility=helper, jersey=jersey)
+        self.assertFalse(helper.observe.call_args.args[1])
+        self.assertFalse(jersey.sample.call_args.args[1])
+        self.assertEqual(samples, [dict(present=True, count=2)])
+
     def test_data_flow_does_not_change_the_original_counters(self):
         for role, playback in (("kiosk", False), ("corridor", False), ("kiosk", True)):
             video, helper, stop = Mock(), Mock(), Event()

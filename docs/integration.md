@@ -29,6 +29,18 @@ Ouvrir [la borne de recette](http://127.0.0.1:8770/) depuis le même poste. La p
 5. Saisir « J’ai perdu mon enfant ». La borne indique sa position et invite à solliciter le personnel. **Aucun appel n’est envoyé.** Vérifier que le bouton d’aide affiche toujours ces consignes si le réseau est coupé après chargement.
 6. Arrêter le processus avec Ctrl+C. Relancer avec `NOURIA_KIOSK_ID=B02`. L’information est derrière le passager au départ de B02. Le navigateur ne peut pas choisir une autre borne.
 
+## Questions et formulations
+
+La borne d’intégration reste textuelle. Le profil d’essai n’ouvre ni caméra ni micro. La réponse `decision=reply` affiche une phrase contrôlée, sans ouverture de trajet. Les alertes passent par la décision `staff` avec `delivered=false`. Le bouton d’aide reste opérationnel hors connexion après le chargement.
+
+Par défaut, les questions, le catalogue et le choix de formulation sont traités localement. Pour une recette autorisée du sélecteur, renseigner côté serveur `NOURIA_LLM_SELECTOR=1`, `RIHLA_LLM_URL` (URL HTTPS complète d’un point de terminaison compatible Chat Completions ou Responses), `RIHLA_LLM_MODEL` et le secret `RIHLA_LLM_TOKEN` si nécessaire. Utiliser un modèle compatible avec l’API et les paramètres demandés. Pour Responses, vérifier la prise en charge de `reasoning.effort=low`. Le paramètre `RIHLA_LLM_CALLS_PER_MIN` fixe la limite par processus, huit par défaut. La valeur zéro suspend les sélections.
+
+Le champ `selector_config` de `/ready` vaut `local`, `unavailable` ou `ready`. Il décrit la configuration, sans vérifier la clé ni la disponibilité du fournisseur. Une panne de ce module facultatif ne bloque ni le guidage ni l’aide. Seules six intentions de courtoisie en français peuvent utiliser le sélecteur. Il reçoit un sujet, deux formulations, la langue et une liste d’historique vide. Un délai de 650 ms, une clé invalide ou une erreur conserve la réponse locale. Aucun texte libre du modèle n’est affiché. La désactivation consiste à retirer `NOURIA_LLM_SELECTOR` puis à redémarrer le service.
+
+Pour la recette, essayer « Qui êtes-vous ? », « J’ai une poussette », « J’ai perdu mon enfant » et « Quel temps fait-il à Dakar ? ». Seule la première demande est admissible au sélecteur. La dernière ne doit pas guider vers un vol. Le catalogue reste à faire approuver par l’exploitant avant tout usage réel.
+
+Les 30 cas du rapport servent aussi de tests HTTP. Avec le plan d’essai sans vols, la pharmacie est cartographiée et le trajet est disponible. Le comptoir d’enregistrement doit être vérifié sur l’écran des départs. La gare ne figure pas sur le plan et la borne demande de choisir un service disponible. Les cas 12 et 13 renvoient tous deux `flights_offline`.
+
 ## Préparer les données du site
 
 Dupliquer `examples/site-integration.json` hors du dépôt et pointer `NOURIA_SITE_FILE` vers sa copie en lecture seule. Affecter un nouvel identifiant `revision` à chaque modification. L’exemple XXX ne représente pas Casablanca. Le format 1 décrit un schéma à un seul niveau, sans localisation continue.

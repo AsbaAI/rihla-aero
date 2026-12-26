@@ -18,6 +18,7 @@ from preparer_visage import verify as verify_face
 from services.agents.feed import FeedCache
 from services.agents import answer, dialogue, display_flights, live, load_dataset
 from services.agents.llm import policy
+from services.agents.scope import options as social_options, remember
 from services.agents.router import normalize, probe_llm
 from services.core.app import DEMO
 
@@ -286,12 +287,11 @@ async def ask_http(req: Ask, request: Request):
     # de session doivent être produites avant l’envoi des premiers octets.
     result, finish, history, seq = await run_in_threadpool(_prepare, req)
     use_cloud = (request.app.state.protected and dialogue.enabled() and
-                 result["agent"] == "welcome" and result["intent"] not in {"welcome", "goodbye", "thanks"}
-                 and dialogue.suitable(req.text))
+                 not lab.settings.llm and social_options(result) is not None)
 
     async def generate():
         if use_cloud:
-            async for sentence in dialogue.stream(req.text, result["lang"], history, result):
+            async for sentence in dialogue.stream(history, result):
                 with lab.lock:
                     running()
                     if lab.get(req.session_id).chat_turn != seq:
@@ -351,7 +351,8 @@ def _prepare(req: Ask):
     # Traiter les alertes humaines sans attendre la source des vols.
     selected = previous[0]
     result = answer(req.text, req.lang, {**DEMO, **context, "flights": []}, selected)
-    if result["agent"] not in {"assistance", "welcome", "scanner"}:
+    if (result["agent"] not in {"assistance", "welcome", "scanner", "faq", "guardrails"}
+            or result.get("unrecognized")):
         source, data = feed()
         if source == "simulation":
             data = advance_demo(data, s.demo_minutes)
@@ -374,9 +375,6 @@ def _prepare(req: Ask):
         # Ne pas reposer exactement la même question deux fois de suite.
         result["message"] = live.ALTERNATIVES.get(last_social, result["message"])
 
-    if result["intent"] == "chat":
-        result["message"] = dialogue.local_reply(req.text, result["lang"], history[-1]["content"] if history else None)
-
     def finish():
         if s.interactive and not req.preview and result["model"] == "rules" and (not c.llm or live.enabled()):
             live.refine(result, req.text, bool(previous[0] or previous_poi), c)
@@ -390,12 +388,8 @@ def _prepare(req: Ask):
                 raise HTTPException(409, "SUPERSEDED")
             s.lang = result["lang"]
             if result["agent"] == "welcome":
-                if result["intent"] == "goodbye":
-                    s.chat = ()
-                elif s.interactive and dialogue.suitable(req.text):
-                    # Trois échanges maximum, aucun transfert vers une autre borne.
-                    s.chat = (*history[-4:], {"role": "user", "content": req.text},
-                              {"role": "assistant", "content": result["message"]})
+                if s.interactive:
+                    s.chat = remember(history, result)
                 s.last_social = None if result["intent"] == last_social else result["intent"]
             elif result["intent"] == "service_choice":
                 s.offered_pois = tuple(result["choices"])

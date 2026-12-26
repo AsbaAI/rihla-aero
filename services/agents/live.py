@@ -10,6 +10,7 @@ import httpx
 
 from .catalog import POIS
 from .llm import choose, policy
+from .scope import WARM
 from .network import SourceError, endpoint
 from .router import normalize, reserve_call
 
@@ -21,9 +22,9 @@ BRIEF = (
 )
 ALTERNATIVES = {
     "welcome": "Bonjour et bienvenue au Maroc ! Comment puis-je vous aider ?",
-    "how_are_you": "Très bien, merci ! Et vous, tout se passe bien ?",
-    "feeling_well": "Ça fait plaisir à entendre ! Je peux vous aider à trouver quelque chose ?",
-    "encouragement": "Prenez votre temps. Je peux vous guider pas à pas. Bon courage !",
+    "how_are_you": WARM["how_are_you"],
+    "feeling_well": WARM["feeling_well"],
+    "encouragement": WARM["encouragement"],
     "thanks": "Avec plaisir. Je reste là si vous avez une autre question.",
     "goodbye": "À bientôt, et bon voyage !",
     "morocco": "Bienvenue au Maroc ! Je vous souhaite un très beau séjour.",
@@ -93,7 +94,11 @@ def refine(result, text, guiding, settings):
         # Le navigateur peut choisir localement, sans accès à un secret.
         result["dialogue"] = task
         return
-    cfg = policy(settings.model_dump())
+    select(result, policy(settings.model_dump()), task, BRIEF)
+
+
+def select(result, cfg, task, instructions):
+    """Choix borné en temps et en concurrence, partagé avec le profil d’intégration."""
     if cfg.status != "ready" or not _slots.acquire(blocking=False):
         return
     if not reserve_call(cfg.calls_per_min):
@@ -102,7 +107,7 @@ def refine(result, text, guiding, settings):
     options = task["options"]
 
     def classify():
-        return choose(list(options), cfg, client=_client(), task=task, instructions=BRIEF)
+        return choose(list(options), cfg, client=_client(), task=task, instructions=instructions)
 
     future = _pool.submit(classify)
     future.add_done_callback(lambda _: _slots.release())
@@ -112,7 +117,7 @@ def refine(result, text, guiding, settings):
         future.cancel()
         result["model"] = "fallback"
         return
-    if result["model"] == "fallback":
+    if result["model"] == "fallback" or key not in options:
         return
     selected = options[key]
     if "choices" in result:

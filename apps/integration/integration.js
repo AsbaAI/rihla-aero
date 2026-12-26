@@ -173,6 +173,12 @@ async function guide(request) {
     if (pending !== controller) return;
     if (result.decision === "reload") return location.reload();
     if (result.decision === "staff") return help();
+    if (result.decision === "reply") {
+      home();
+      $("notice").textContent = result.message;
+      $("notice").hidden = false;
+      return;
+    }
     if (result.decision === "select") {
       home(false,"select");
       await poll();

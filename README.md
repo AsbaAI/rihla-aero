@@ -2,6 +2,8 @@
 
 Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa destination, présente un billet fictif ou pose une question. NourIA calcule le trajet, explique la marge avant l’embarquement et ouvre un film local de 12 à 37 secondes selon le nombre de tronçons. Dans le film et la visite 3D, NourIA marche dans le sens des flèches et salue à l’arrivée. Des échanges comme « Comment allez-vous ? » ou « Merci » préservent la lecture et le trajet. Le plan reste accessible.
 
+**Recette du dialogue** · [Périmètre de NOURIA et règles du LLM](docs/agents.md#dialogue-interactif) · [Essais de proximité](docs/gestes-et-maillots.md#scènes-à-contrôler-avant-une-recette-sur-site). Exécuter `python tools/airport_report.py dist` pour générer les 30 questions-réponses de référence en HTML et JSON.
+
 **Ce laboratoire utilise un terminal fictif.** Les vols, portes, manœuvres et durées servent à la démonstration. Aucun service d’urgence ni système d’exploitation aéroportuaire réel n’est relié par défaut. Ne pas utiliser ces indications pour un déplacement sur site.
 
 [Essayer NourIA V2](docs/rihla-v2.md) · [Flèche de départ](docs/guidage-v2.md) · [Maillots et gestes](docs/gestes-et-maillots.md) · [Bons et caisse](docs/commerce.md)

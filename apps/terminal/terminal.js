@@ -317,6 +317,7 @@ function drawCueStop() {
 function drawZone() {
   drawCueStop();
   $("standby").hidden = !handsFree;
+  $("groupAccess").hidden = !handsFree || suspended || zone !== "group";
   $("handsFree").hidden = handsFree || !canApproach();
   if (state) voiceNotice();
   $("zone").textContent = t(suspended ? "zonePaused" :
@@ -617,7 +618,6 @@ function newConversation(auto, initialDevice) {
       recognized: recognizeLanguage,
       audible: () => audio && state.voice,
       animate: (active, text, level) => robot.speak(active, { text, rate: 1, level }),
-      caption: text => show("reply", text),
       mode: (key, reason) => {
         if (key === "connecting") activeVoice = preferredVoice || state.voice_style;
         if (!key) activeVoice = undefined;
@@ -1970,8 +1970,8 @@ async function ask(text, spoken = false, signal, started, expected) {
       respond(t(expected.flight_code ? "boardChanged" : "correctVoice"));
       return;
     }
-    if (answer.dialogue || (answer.intent === "chat" && !state.cloud_chat)) {
-      await refineReply(answer, text, signal);
+    if (answer.dialogue) {
+      await refineReply(answer, signal);
       if (ticket !== turn || signal?.aborted) return;
     }
     if (answer.agent === "welcome") {
@@ -2304,6 +2304,7 @@ function voiceSelector() {
   content.append(label);
   return list;
 }
+$("groupAccess").onclick = () => $("access").click();
 $("access").onclick = () => {
   dialog("access");
   const voiceChoice = voiceSelector();

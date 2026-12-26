@@ -76,7 +76,7 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
       const key = error?.name === "NotAllowedError" ? "denied" : "failed";
       onError(errors[key][{ fr: 0, en: 1, es: 2, ar: 3, ma: 4 }[lang()] ?? 0]);
     }
-    let lastSide, streak = 0;
+    let lastSide, streak = 0, nearFrames = 0;
     function report(next, side) {
       if (!live()) return;
       // Une seule détection ne doit jamais ouvrir le micro.
@@ -85,7 +85,9 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
       const vote = kits && next === "near" && ["team", "opponent"].includes(side) ? side : null;
       streak = vote ? (lastSide === vote ? streak + 1 : 1) : 0;
       lastSide = vote;
-      const stable = (next !== "near" || previous === "near") &&
+      nearFrames = next === "near" ? nearFrames + 1 : 0;
+      // Après un groupe, attendre trois vues consécutives d’un seul interlocuteur.
+      const stable = (next !== "near" || nearFrames >= (zone === "group" ? 3 : 2)) &&
         (zone !== "near" || next !== "middle" || previous === "middle");
       previous = next;
       // Si les deux premiers indices concordent, attendre une seule image de plus.

@@ -13,7 +13,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import Field, ValidationError, model_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from services.agents import answer, display_flights
+from services.agents import answer, display_flights, live
+from services.agents.llm import policy
+from services.agents.scope import BRIEF, selector_task
 from services.agents.feed import FeedCache
 from services.agents.network import SourceError, endpoint
 from services.agents.router import confirmed_boarding, has, normalize
@@ -97,6 +99,7 @@ class Station:
         self.site, self.kiosk_id, self.zone = configuration()
         self.kiosk = self.site.kiosks[self.kiosk_id]
         self.cache = FeedCache()
+        self.selector = policy({"llm": os.getenv("NOURIA_LLM_SELECTOR") == "1"})
         self.routes = {
             (key, step_free): self.site.route(self.kiosk, key, step_free)
             for key in self.site.points if key.startswith(("poi.", "gate."))
@@ -138,6 +141,7 @@ class Station:
         board = self.board()
         return {"mode": "integration", "simulation": True, "production_ready": False,
                 "ready": board["source"] != "unavailable", "source": board["source"],
+                "selector_config": self.selector.status,
                 "kiosk": self.kiosk_id, "revision": self.site.revision}
 
     def status(self):
@@ -157,10 +161,20 @@ class Station:
         if req.text:
             # Détecter les demandes sensibles sans consulter le réseau.
             context = dict(edges=[], flights=[], clock=datetime.now(UTC).isoformat(),
-                           scan=False, language_mode="fixed")
+                           scan=False, language_mode="fixed", conversation=True, site_only=True)
             parsed = answer(req.text, req.lang, context)
             if parsed["assist"]:
                 return {"decision": "staff", "delivered": False}
+            # Seule une formule sociale sans effet sur l’itinéraire peut être
+            # reformulée. Pas de donnée de séance ni de texte libre au fournisseur.
+            if parsed["agent"] == "welcome" and self.selector.status == "ready":
+                if task := selector_task(parsed, ()):
+                    live.select(parsed, self.selector, task, BRIEF)
+            unresolved = parsed.get("unrecognized", False)
+            if (parsed["agent"] in ("welcome", "faq")
+                    or (parsed["agent"] == "guardrails" and (not unresolved or not self.site.flights))
+                    or parsed["intent"] in ("checkin", "transfer", "baggage", "baggage_claim", "scan_unavailable")):
+                return {"decision": "reply", "message": parsed["message"]}
             if parsed.get("service_label") or parsed.get("choices"):
                 return {"decision": "clarify"}
             step_free |= bool(parsed.get("accessible"))
@@ -182,6 +196,8 @@ class Station:
                 # choisir à tort un autre départ vers la même destination.
                 parsed = answer(req.text, req.lang, {**context, **data, "zone": self.site.timezone,
                                                       "edges": [{"destination": g} for g in self.gates]})
+                if parsed["agent"] == "guardrails":
+                    return {"decision": "reply", "message": parsed["message"]}
                 if parsed.get("departures"):
                     return {"decision": "select", "codes": parsed["departures"]}
                 if not parsed["flight_code"]:

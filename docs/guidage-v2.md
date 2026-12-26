@@ -4,7 +4,7 @@ Sur B01, choisir **Services → Salle de prière**. Le trajet se trace, puis le 
 
 ## Pendant le guidage
 
-Sur grand écran, le guidage occupe environ les trois quarts de la largeur. Sur téléphone, le plan passe en pleine largeur. Le même avatar suit le trajet et reste présent dans les fenêtres de choix. Une fois la flèche de départ passée, l’étape courante est mise en évidence avec son numéro, une direction et un repère. Le dialogue reste disponible pour interrompre le parcours.
+Sur grand écran, le guidage occupe environ les trois quarts de la largeur. Sur téléphone, le plan passe en pleine largeur. Le même avatar suit le trajet et reste présent dans les fenêtres de choix. Une fois la flèche de départ passée, l’étape courante est mise en évidence avec son numéro, une direction et un repère. Pendant le tracé, la flèche, le film et la visite 3D en lecture, les paroles ne sont pas traitées. La borne attend la fin de la consigne ou une pause volontaire avant de reprendre l’écoute. Les commandes tactiles restent prioritaires, notamment pour demander de l’aide.
 
 Dans **Vidéo** et **Visite 3D**, NourIA marche dans le couloir, se dirige vers le côté indiqué, reprend la ligne droite puis se retourne et salue pendant les deux dernières secondes. L’arrivée à une porte s’accompagne d’un souhait de bon voyage. La salle de prière reçoit « Taqabbal Allah ». Ces messages restent visibles si le son est coupé ou si le micro est en train d’écouter.
 

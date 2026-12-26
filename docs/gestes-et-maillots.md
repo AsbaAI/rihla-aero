@@ -15,7 +15,8 @@ Le fichier [kits.py](../services/vision/kits.py) contient 32 palettes indicative
 | Observation | Comportement attendu |
 | --- | --- |
 | Personne seule, centrée, proche et de face | Deux vues proches sont nécessaires pour ouvrir le micro. Un indice de couleur concordant sur les deux premières vues exige une troisième vue pour proposer une équipe. |
-| Deux personnes proches, même si l’une est en bord de cadre | Le micro se coupe. Le bouton « Vous voyagez ensemble ? » donne accès aux options de trajet. Aucune relation familiale n’est déduite. |
+| Une personne centrée et un ou deux voisins nettement latéraux | Aucun maillot proposé. Le filtre visuel autorise l’écoute pendant les mouvements de bouche de la personne au centre. |
+| Deux personnes proches sans interlocuteur central clair | Le micro se coupe. Le bouton « Vous voyagez ensemble ? » donne accès aux options de trajet. Aucune relation familiale n’est déduite. |
 | Retour à un seul interlocuteur après une scène de groupe | Trois vues proches consécutives avant réouverture directe. |
 | Visage éloigné à l’arrière-plan | Une personne au premier plan peut parler. La proposition de maillot reste désactivée en présence de plusieurs visages. |
 | Détection mal formée ou visage de profil seul | Le micro reste fermé. Le clavier et les commandes tactiles restent disponibles. |

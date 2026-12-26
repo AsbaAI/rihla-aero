@@ -10,6 +10,35 @@ La détection locale tient compte des variations de niveau sur plusieurs syllabe
 
 Le test `node tests/microphone.test.mjs` porte sur des signaux synthétiques. Il ne mesure pas la précision des mots en aérogare. Le filtrage logiciel ne garantit pas l’isolement d’une voix parmi plusieurs. Prévoir un micro directionnel et un mode tactile dans le hall.
 
+## Voix centrale et bruit latéral
+
+Le mode **Mains libres** combine le [cadrage de proximité](proximite.md) et la détection de parole. Le filtre visuel est actif pour un visage centré avec des voisins clairement latéraux. Quand il est actif, un trajet exige « oui » ou un appui. Deux personnes au centre maintiennent l’entrée fermée. Sur téléphone, conserver le profil par défaut et tester l’isolation vocale du système si elle existe. L’aperçu personnel seul ne déclenche aucune analyse de visage.
+
+Pour une borne de test équipée de **deux capsules synchronisées** de même gain, placées horizontalement à égale distance du centre, configurer `RIHLA_MIC_PROFILE=front_pair` côté serveur, redémarrer et choisir **Mains libres**. Vérifier `front_pair: true` sur `/v2/status`. Ce champ indique la configuration, pas le matériel détecté. Vérifier aussi que le navigateur livre deux canaux distincts, idéalement à 48 kHz, et que le module `/front-pair.js` se charge. Deux canaux identiques ne donnent aucune information directionnelle. Le mode demande un gain fixe et désactive de préférence l’isolation vocale du système. Un seul canal ou un module indisponible laisse le filtre visuel en service, sans séparation stéréo. Pour arrêter le test, remettre le réglage initial. Ne pas activer ce mode sur un téléphone ou une barre de microphones qui fournit déjà un mixage directionnel.
+
+Le traitement additionne les deux canaux et utilise leur différence pour estimer la composante latérale par un filtre adaptatif. Il ne reconnaît pas les voix. Le test reproductible `node tests/microphone.test.mjs` mélange deux signaux synthétiques à 48 kHz. La cible est en phase et le bruit est décalé de 8 échantillons entre gauche et droite. Sur la seconde moitié du signal, le résidu par rapport à la cible connue diminue de **8,42 dB** face au canal gauche seul. Cette mesure n’évalue ni la compréhension des mots ni un environnement réel.
+
+Pour simuler deux personnes parlant en même temps que la personne centrale, lancer `node benchmarks/front-pair.mjs` avec FFmpeg. Le test mélange trois extraits de parole de la démo à niveau efficace égal sur 3,34 secondes. Les deux voix latérales ont un retard symétrique entre les capsules. Le calcul compare le signal filtré à la voix centrale seule, après compensation du retard du filtre. Les gains sont plus modestes que pour une source unique de bruit.
+
+| Décalage latéral à 48 kHz | Réduction du résidu par rapport au seul micro gauche | Réduction par rapport au mélange mono des deux micros |
+| --- | --- | --- |
+| 0 échantillon | 0 dB | 0 dB |
+| 4 échantillons | 1,18 dB | 1,08 dB |
+| 8 échantillons | 2,04 dB | 1,73 dB |
+| 12 échantillons | 2,47 dB | 1,84 dB |
+
+Aucune réverbération n’est simulée. À retard nul, le filtre ne dispose d’aucun indice spatial. Utiliser une barre de microphones directionnelle avec formation de faisceau intégrée pour un pilote en hall et refaire les essais sur place avant de conclure.
+
+| Essai avec volontaires | Vérification |
+| --- | --- |
+| Deux voisins parlent pendant que la personne centrée garde la bouche immobile | Ni transcription ni changement de destination. Refaire en contre-jour et avec un passant hors champ. |
+| Les trois parlent ensemble en proposant des lieux différents | Contrôler la destination reformulée avant de confirmer. Relever chaque confusion avec et sans le filtre stéréo. |
+| Une personne arrive pendant le compte à rebours | Le silence ne déclenche plus le trajet en présence de voisins proches. |
+| Dire « stop » et « gare » pendant le tracé, la flèche, le film puis la visite 3D | La présentation continue sans transcription. Rien ne se déclenche à la reprise. Une nouvelle phrase après la fin est traitée. |
+| Demander de l’aide pendant une présentation | Utiliser le tactile. L’écoute suspendue ignore aussi les demandes vocales d’urgence. Vérifier la visibilité et l’accessibilité physique de l’aide avant tout pilote. |
+
+Le navigateur peut garder le voyant du micro allumé pendant le guidage. La borne déconnecte la capture du traitement vocal et coupe la piste sortante WebRTC en conservant les autorisations. Une pause tactile ou la fin du média permet la reprise après la voix. La fin de session, la perte de présence et la désactivation des capteurs restent prioritaires. Aucune phrase prononcée pendant le guidage n’est mise en file pour plus tard.
+
 ## Continuité en mains libres
 
 Pour une démo privée, toucher **Mains libres**, lire le rappel de confidentialité puis activer **Utiliser Realtime à proximité** et choisir une voix. L’ouverture de la caméra et le partage du son avec OpenAI sont deux décisions distinctes. Sans partage, la synthèse dépend du téléphone. Après une perte de connexion, vérifier le message de secours avant de comparer les timbres.
@@ -49,7 +78,7 @@ Ouvrir la démo Render privée dans Safari au premier plan. Autoriser le micro e
 | Attendre la fin du film | « Merci ! » après 3 s, QR de l’itinéraire encore 2 s plus tard. Après 10 s sans interaction, la carte disparaît et l’avatar revient en grand. Il souhaite bon voyage dans la langue retenue. Le mode muet affiche le texte seul. Poser une autre question sans redemander les capteurs en mode direct. |
 | Répondre « Non » | La première proposition est annulée. La nouvelle écoute dure au plus 10 s. Un nouveau besoin stable peut être reformulé après une pause de vérification plus longue. Une correction qui arrive avant la proposition annule le premier choix. |
 | Dire « Pas la pharmacie, plutôt la salle de prière » puis « Oui » | La carte, la direction annoncée et la destination correspondent à la salle de prière. |
-| Dire « Les toilettes », puis rester silencieux | Une fois la question terminée, le compte à rebours de 3 s commence. La prise de parole le suspend. Le guidage démarre une fois. |
+| Seul, dire « Les toilettes », puis rester silencieux | Une fois la question terminée, le compte à rebours de 3 s commence. La prise de parole le suspend. Le guidage démarre une fois. |
 | Dire « Je suis en fauteuil, où sont les toilettes ? » | Le guidage est sans marches. « Je voudrais un fauteuil » propose l’aide du personnel. |
 | Demander deux lieux puis toucher un choix | Seule la destination sélectionnée est ouverte. |
 | Dire « Je fais un malaise » ou « J’ai perdu ma fille » pendant une confirmation | Aide immédiate, carte annulée. La démo ne prévient aucun agent. |

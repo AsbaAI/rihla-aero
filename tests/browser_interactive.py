@@ -39,6 +39,16 @@ def setup(page):
             const camera = stream.getVideoTracks()[0];
             const loop = setInterval(() => {
               if (camera.readyState === 'ended') return clearInterval(loop);
+              if (window.crowd) {
+                ctx.fillStyle = "#999";
+                ctx.fillRect(0, 0, frame.width, frame.height);
+                ctx.fillStyle = "#111";
+                const moving = Math.floor(performance.now() / 180) % 2;
+                ctx.fillRect(154, 142, 20, moving ? 10 : 2);
+                ctx.fillRect(306, 142, 20, moving ? 2 : 10);
+                ctx.fillRect(230, 142, 20, window.frontSpeaking && moving ? 10 : 2);
+                return;
+              }
               ctx.fillStyle = 'hsl(' + Date.now() % 360 + ', 60%, 60%)';
               ctx.fillRect(0, 0, frame.width, frame.height);
             }, 90);
@@ -290,6 +300,55 @@ def exercise_kits(page, host):
         assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
 
 
+def exercise_focus(page, host):
+    setup(page)
+    page.add_init_script("window.synthetic = window.crowd = true")
+    ui = page.locator
+    zone = {"zone": "focus", "side": None, "frame": [.4, .4, .2, .2]}
+    with patch.object(proximity, "detect_zone", side_effect=lambda raw: zone), \
+            patch.object(api, "face_available", return_value=True), \
+            patch.object(speech, "recognize", return_value="Où est la salle de prière ?") as recognize:
+        page.goto(host)
+        ui("#handsFree").click()
+        ui("#content .major").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        expect(ui("#zone")).to_contain_text("Parlez face")
+        # Deux bouches latérales en mouvement et une voix enregistrée.
+        page.evaluate("talk()")
+        page.wait_for_timeout(1550)
+        assert recognize.call_count == 0
+        page.evaluate("frontSpeaking = true; talk()")
+        expect(ui("#mic")).to_have_attribute("data-phase", "hearing")
+        expect(ui("#intentTitle")).to_contain_text("prière")
+        page.evaluate("frontSpeaking = false")
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        expect(ui("#voiceClock")).to_be_hidden()
+        page.wait_for_timeout(3300)
+        expect(ui("#guide")).to_be_hidden()
+        assert page.evaluate("tracks.length === 2")
+        ui("#checkYes").click()
+        expect(ui("#destination")).to_contain_text("prière")
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        ui("#tourTab").click()
+        ui("#tour button").filter(has_text="Lecture").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
+        count = recognize.call_count
+        zone = "group"
+        page.evaluate("frontSpeaking = true; talk()")
+        page.wait_for_timeout(1400)
+        # Un rendu 3D lent peut périmer la caméra avant la réponse "group".
+        # Une fermeture de sécurité est permise, jamais une nouvelle dictée.
+        expect(ui("#zone")).to_contain_text("Une à la fois")
+        assert ui("#mic").get_attribute("data-phase") == "guiding" or page.evaluate(
+            "tracks[1].readyState === 'ended'")
+        assert recognize.call_count == count
+        expect(ui("#guide")).to_be_visible()
+        ui("#tour button").filter(has_text="Pause").click()
+        page.wait_for_function("() => tracks[1].readyState === 'ended'")
+        ui("#standby").click()
+        assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
+
+
 def exercise_auto(page, host):
     setup(page)
     page.add_init_script("window.synthetic = true")
@@ -534,6 +593,9 @@ def check_early_turns(page):
     }""")
     expect(ui("#destination")).to_contain_text("toilettes", ignore_case=True)
     assert [r['text'] for r in requests if not r.get("preview")] == ["les toilettes"]
+    expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
+    page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
     page.evaluate("""() => {
         emit('input_audio_buffer.speech_started', {item_id:'late'});
         emit('input_audio_buffer.speech_stopped', {item_id:'late'});
@@ -557,6 +619,64 @@ def check_early_turns(page):
     page.evaluate("turn('stop', 'stop')")
 
 
+def exercise_focus_realtime(page, host):
+    """Vérifier le niveau de la piste sortante, sans envoyer le son au réseau."""
+    from services.main import app
+    setup(page)
+    page.add_init_script("""
+        window.synthetic = window.crowd = true;
+        window.pairCount = 0;
+        window.AudioWorkletNode = class extends AudioWorkletNode {
+            constructor(context, name, options) {
+                super(context, name, options);
+                if (name === 'nouria-front') pairCount++;
+            }
+        };
+    """)
+    mock_realtime(page)
+    ui = page.locator
+    frame = {"zone": "focus", "frame": [.4, .4, .2, .2]}
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test",
+              RIHLA_AUTO_MEDIA="0", RIHLA_MIC_PROFILE="front_pair"), \
+            patch.object(proximity, "detect_zone", return_value=frame), \
+            patch.object(api, "face_available", return_value=True):
+        page.goto(host)
+        ui("#handsFree").click()
+        ui("#liveNear").check()
+        ui("#content .major").click()
+        expect(ui("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
+        page.wait_for_function("() => sent.some(e => e.type === 'response.create')")
+        page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        assert page.evaluate("""() => {
+            const stream = new MediaStream([micTrack]);
+            const meter = audioInput.createAnalyser();
+            audioInput.createMediaStreamSource(stream).connect(meter);
+            const packet = new Float32Array(meter.fftSize);
+            window.peak = 0;
+            setInterval(() => {
+                meter.getFloatTimeDomainData(packet);
+                for (const x of packet) peak = Math.max(peak, Math.abs(x));
+            }, 25);
+            return tracks[1].getSettings().channelCount === 2 &&
+                pairCount >= 2 &&
+                micTrack.enabled && micTrack.id !== tracks[1].id;
+        }""")
+        page.evaluate("talk(); turn('noise','stop')")
+        page.wait_for_timeout(1350)
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        assert page.evaluate("peak === 0")
+        page.evaluate("frontSpeaking = true; talk()")
+        page.wait_for_function("() => peak > .002", timeout=2500)
+        page.evaluate("turn('front','les toilettes')")
+        expect(ui("#intentTitle")).to_contain_text("toilettes")
+        ui("#checkYes").click()
+        expect(ui("#destination")).to_contain_text("toilettes", ignore_case=True)
+        assert page.evaluate("!micTrack.enabled")
+        ui("#standby").click()
+        assert page.evaluate("tracks.every(t => t.readyState === 'ended') && micTrack.readyState === 'ended'")
+
+
 def exercise_realtime(page, host, check_languages=False, check_early=False):
     from services.main import app
     captured = page.locator("#capturedText")
@@ -570,6 +690,13 @@ def exercise_realtime(page, host, check_languages=False, check_early=False):
         const dest = silent.createMediaStreamDestination();
         return new MediaStream([...tracks, ...dest.stream.getTracks()]);
       };
+    """)
+    mock_realtime(page)
+    run_realtime(page, host, captured, app, check_languages, check_early)
+
+
+def mock_realtime(page):
+    page.add_init_script("""
       window.sent = [];
       window.emit = (type, data={}) => channel.onmessage({data:JSON.stringify({type,...data})});
       window.turn = (item_id, transcript) => {
@@ -599,6 +726,9 @@ def exercise_realtime(page, host, check_languages=False, check_early=False):
       };
     """)
     page.route("**/v2/realtime", lambda route: route.fulfill(json={"sdp": "v=0"}))
+
+
+def run_realtime(page, host, captured, app, check_languages, check_early):
     with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test"), patch("services.terminal.api.social_options", return_value=None):
         page.goto(host)
         expect(page.locator("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
@@ -663,6 +793,15 @@ def exercise_realtime(page, host, check_languages=False, check_early=False):
         expect(page.locator("#destination")).to_contain_text("toilettes", ignore_case=True)
         expect(captured).to_have_text("Pas la pharmacie, plutôt les toilettes")
         assert page.evaluate("sent.some(e => e.response?.instructions?.includes('de marche'))")
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "guiding")
+        assert page.evaluate("!micTrack.enabled")
+        page.evaluate("turn('other', 'la pharmacie'); turn('side', 'stop')")
+        expect(page.locator("#checkRequest")).to_be_hidden()
+        expect(captured).to_have_text("Pas la pharmacie, plutôt les toilettes")
+        assert page.evaluate("!micTrack.enabled && micTrack.readyState === 'live'")
+        page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "listening")
+        assert page.evaluate("micTrack.enabled && channel === firstChannel")
         page.evaluate("turn('chat', 'Comment allez-vous ?')")
         expect(page.locator("#mic")).to_have_attribute("data-phase", "reply")
         page.wait_for_function("() => sent.some(e => e.response?.instructions?.includes('Très bien'))")
@@ -980,7 +1119,7 @@ if __name__ == "__main__":
             ])
             try:
                 errors = []
-                for test in (exercise, exercise_auto, exercise_kits, exercise_courtesy, exercise_device, exercise_interrupt,
+                for test in (exercise, exercise_focus, exercise_focus_realtime, exercise_auto, exercise_kits, exercise_courtesy, exercise_device, exercise_interrupt,
                              exercise_direct, exercise_refusal, exercise_realtime, exercise_early, exercise_languages,
                              exercise_key_refused, exercise_recovery, exercise_near_realtime, exercise_noisy, exercise_constant_tone):
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")

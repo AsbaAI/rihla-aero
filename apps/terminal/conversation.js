@@ -94,7 +94,7 @@ const DRAIN = 120;
 
 export function createConversation({
   session, lang, locale, slow, ready, speaking, say, silence, capture, preview, execute,
-  interrupt, onRequest, onEnd, interact, continuous, handsFree, windowState, initialDevice, voiceUI, allowRealtime = !handsFree,
+  interrupt, onRequest, onEnd, interact, continuous, handsFree, focus, paired, windowState, initialDevice, voiceUI, allowRealtime = !handsFree,
 }) {
   const t = (key) => label(key, lang());
   const persistent = handsFree || !!initialDevice?.shared;
@@ -102,7 +102,8 @@ export function createConversation({
   let checking = false, response, awaiting = false, correcting = false;
   let limit, partialTimer, candidate, partialVersion = 0, turnID = 0;
   let failure, quiet = 0, silentInput = false;
-  let lastPacket = 0;
+  let lastPacket = 0, resumeTimer;
+  const protectedTurn = () => phase === "guiding" || phase === "held";
   // Un bloc de zéros délivré par iOS n'est pas une phrase incomprise.
   function level(rms) {
     lastPacket = performance.now();
@@ -126,6 +127,7 @@ export function createConversation({
     candidate = null;
   }
   function clearTurn() {
+    clearTimeout(resumeTimer);
     turnID++;
     invalidate();
     clearTimeout(limit);
@@ -175,9 +177,18 @@ export function createConversation({
     capture(false);
     disarm();
   }
+  const unsubscribe = focus?.subscribe(() => {
+    // Même une présence latérale brève pendant les trois secondes rend
+    // la validation silencieuse incertaine. Demander un choix explicite.
+    if (pending && focus.active() && !$("voiceClock").hidden) {
+      disarm();
+      $("checkHint").textContent = t("repeatConfirm");
+    }
+  });
   function stop(reason) {
     if (stopped) return;
     stopped = true;
+    unsubscribe?.();
     clearTurn();
     cancel.abort();
     response?.abort();
@@ -200,7 +211,7 @@ export function createConversation({
     $("mic").dataset.phase = next;
   }
   function fail(key) {
-    if (stopped) return;
+    if (stopped || protectedTurn()) return;
     if (pending && (key === "noSpeech" || key === "voiceBusy")) return correct();
     if (persistent && ["noSpeech", "voiceBusy", "offline"].includes(key) && active()) {
       pause();
@@ -216,7 +227,7 @@ export function createConversation({
     status(t(key || "voiceUnavailable"), true);
   }
   function onVoice() {
-    if (stopped) return;
+    if (stopped || protectedTurn()) return;
     disarm();
     if (phase !== "hearing") {
       if (persistent && !correcting) {
@@ -237,14 +248,14 @@ export function createConversation({
     interact();
   }
   function progress(key) {
-    if (stopped || (key === "micPermission" && phase === "reply")) return;
+    if (stopped || protectedTurn() || (key === "micPermission" && phase === "reply")) return;
     if (key === "listening") {
       if (phase === "hearing" || phase === "transcribing") return;
       disarm();
       setPhase("listening");
       armLimit();
-      if (pending?.alternative) $("checkHint").textContent = t("repeatConfirm");
-      if (pending && !pending.alternative) {
+      if (pending && (pending.alternative || focus?.active())) $("checkHint").textContent = t("repeatConfirm");
+      if (pending && !pending.alternative && !focus?.active()) {
         $("checkHint").textContent = t("checkSilence");
         $("voiceClock").hidden = false;
         const activeTurn = turnID;
@@ -252,7 +263,7 @@ export function createConversation({
           if (activeTurn !== turnID || !pending || phase !== "listening" || stopped) return;
           // Un navigateur suspendu ou une piste gelée ne prouvent pas le silence.
           // Une confirmation tactile reste possible sans exécuter le mauvais trajet.
-          if (document.hidden || !lastPacket || performance.now() - lastPacket > 550) {
+          if (focus?.active() || document.hidden || !lastPacket || performance.now() - lastPacket > 550) {
             disarm();
             $("checkHint").textContent = t("repeatConfirm");
             return;
@@ -277,7 +288,7 @@ export function createConversation({
       const local = (device, events = {}) => microphone(session, lang(), events.progress || progress,
         result, events.fail || fail, { ...device, continuous });
       input = allowRealtime && continuous && windowState()?.realtime && window.RTCPeerConnection
-        ? realtime(session, initialDevice, local, progress, result, voiceUI, fail)
+        ? realtime(session, initialDevice, local, progress, result, { ...voiceUI, focus, paired }, fail)
         : local(initialDevice);
       initialDevice = null;
     }
@@ -329,7 +340,7 @@ export function createConversation({
     }, 40);
   }
   function listen(duringReply) {
-    if (!active()) return;
+    if (phase === "guiding" || !active()) return;
     if (!duringReply) {
       setPhase("starting");
       capture(true);
@@ -338,7 +349,7 @@ export function createConversation({
     const id = turnID;
     try {
       device().start({
-        confirmation: !!pending, handsFree, duringReply, streamText: !pending,
+        confirmation: !!pending, handsFree, focus, paired, duringReply, streamText: !pending,
         onLevel: rms => { if (!stopped && id === turnID) level(rms); },
         languageMode: voiceUI.language?.() || pending ? "fixed" : "auto",
         slow: slow() || correcting, language: lang(), locale: locale(), onSpeech: () => {
@@ -355,7 +366,7 @@ export function createConversation({
     }
   }
   function afterReply(maxDuration = 14500) {
-    if (!active()) return;
+    if (protectedTurn() || !active()) return;
     setPhase("reply");
     // La piste est réutilisée. Pendant la réponse, un signal vocal soutenu
     // prend la parole. Le compte à rebours ne commence qu'après la voix.
@@ -392,14 +403,14 @@ export function createConversation({
       afterReply();
     }
     await execute(question, current.signal, () => {
-      if (!continuous || !active() || current.signal.aborted) return;
+      if (protectedTurn() || !continuous || !active() || current.signal.aborted) return;
       status(t("speakingNow"));
       if (!started) {
         started = awaiting = true;
         afterReply();
       }
     }, expected);
-    if (phase === "held" || !active() || current.signal.aborted) return;
+    if (protectedTurn() || !active() || current.signal.aborted) return;
     awaiting = false;
     if (started) {
       if (speaking()) status(t("speakingNow"));
@@ -420,7 +431,7 @@ export function createConversation({
     return accept(question, false, expected);
   }
   async function result(text, included) {
-    if (!active()) return;
+    if (protectedTurn() || !active()) return;
     pause();
     interact();
     correcting = false;
@@ -444,9 +455,10 @@ export function createConversation({
     setPhase("checking");
     status(t("waiting"));
     checking = true;
+    const id = turnID;
     try {
       const answer = await preview(text, cancel.signal, wasCorrection ? null : included);
-      if (!active()) return;
+      if (id !== turnID || !active()) return;
       checking = false;
       // Ne retenir la langue que sur une transcription acceptée, jamais
       // sur un fragment de préécoute périmé ou sur un oui/non.
@@ -473,7 +485,7 @@ export function createConversation({
       say(intro ? intro + " " + prompt : prompt, answer.lang);
       afterReply();
     } catch (error) {
-      if (!stopped) fail(error.status === 410 ? "expired" : "offline");
+      if (id === turnID && !stopped) fail(error.status === 410 ? "expired" : "offline");
     }
   }
   function start(greet, message, duringReply) {
@@ -486,19 +498,52 @@ export function createConversation({
       afterReply(8000);
     } else listen();
   }
+  // Pendant une présentation, suspendre les DEUX entrées (locale et
+  // WebRTC) sans fermer la session, ni toucher au son de la borne.
+  function protect() {
+    if (stopped) return;
+    clearTimeout(resumeTimer);
+    if (phase === "guiding") return;
+    setPhase("guiding");
+    pause();
+    hideCard();
+    awaiting = checking = correcting = false;
+    failure = null;
+    status(t("guideQuiet"));
+  }
+  function release() {
+    if (stopped || phase !== "guiding") return;
+    clearTimeout(resumeTimer);
+    const deadline = performance.now() + 16000;
+    // Les derniers paquets peuvent encore sortir du haut-parleur après
+    // la dernière image. Une voix bloquée ne doit pas condamner le micro.
+    function check() {
+      if (stopped || phase !== "guiding") return;
+      if (speaking() && performance.now() < deadline) {
+        resumeTimer = setTimeout(check, 100);
+        return;
+      }
+      if (speaking()) silence();
+      if (!continuous) return stop();
+      setPhase("held");
+      resume();
+    }
+    resumeTimer = setTimeout(check, 180);
+  }
   // Annoncer un virage entre deux questions, sans couper une dictée en cours.
   function guide(announce) {
-    if (phase !== "listening" || pending || checking || correcting || !active() || speaking()) return false;
-    pause();
+    if (stopped || !["listening", "guiding"].includes(phase) || pending || checking || correcting || speaking()) return false;
+    const standalone = phase === "listening";
+    if (standalone) protect();
     announce();
-    afterReply(8500);
+    if (standalone) release();
     return true;
   }
   // Une sélection tactile suspend la transmission mais conserve la voix WebRTC.
   // Ne jamais mettre en attente une confirmation ou une phrase inachevée.
   function hold(changingLanguage = false) {
     if (phase === "held") return true;
-    if (!["listening", "reply", "answer"].includes(phase) || checking || awaiting || stopped) return false;
+    if (!["listening", "reply", "answer", "guiding"].includes(phase) || checking || awaiting || stopped) return false;
     if (changingLanguage) {
       // Invalider l'ancienne proposition sans recréer la connexion audio.
       hideCard();
@@ -512,6 +557,7 @@ export function createConversation({
   }
   function resume() {
     if (phase !== "held" || !active()) return;
+    setPhase("starting");
     if (speaking()) afterReply();
     else listen();
   }
@@ -520,7 +566,7 @@ export function createConversation({
     if (release) input = null;
     return release;
   }
-  return { stop, start, decide, guide, hold, resume, farewell, held: () => phase === "held",
+  return { stop, start, decide, guide, hold, resume, protect, release, farewell, held: () => phase === "held",
     speak: (text, fallback) => input?.speak?.(text, fallback),
     speaking: () => input?.speaking?.(),
     cancelSpeech: () => input?.cancelSpeech?.(),

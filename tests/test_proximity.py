@@ -58,6 +58,22 @@ class Proximity(unittest.TestCase):
         self.assertEqual(proximity._zone([profile], 300, 300), "away")
 
     @patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.20")
+    def test_front_speaker_between_bystanders(self):
+        detector = self.enterContext(patch.object(proximity, "_detector")).return_value
+        front = face(60) + [150, 157, 140, 169, 160, 170, .93]
+        left, right = face(53, cx=50), face(56, cx=248)
+        for scene in [[left, front, right], [front, left], [right, front]]:
+            detector.detect.return_value = None, scene
+            for kits in [None, "MA,ES"]:
+                self.assertEqual(proximity.detect_zone(blank(), kits), {
+                    "zone": "focus", "side": None, "frame": [.4, .4, .2, .2],
+                })
+        for scene in [[left, right], [front, face(58, cx=206)], [front, face(80, cx=255)],
+                      [face(60, cx=122), face(60, cx=179)], [face(50, cx=100), right]]:
+            self.assertEqual(proximity._zone(scene, 300, 300), "group")
+        self.assertEqual(proximity._zone([face(60, cx=65)], 300, 300), "away")
+
+    @patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.20")
     def test_kit_vote_needs_one_near_person(self):
         detector = self.enterContext(patch.object(proximity, "_detector")).return_value
         data = np.zeros((300, 300, 3), np.uint8)
@@ -116,6 +132,15 @@ class Proximity(unittest.TestCase):
             scene[:len(shot), left:left+width] = shot
             self.assertEqual(observe(scene), expected)
         self.assertEqual(observe(np.tile(scene[:,112:336], (1, 2, 1))), "group")
+        # Même portrait à trois positions, avec le vrai modèle YuNet.
+        crowd = np.zeros_like(scene)
+        for x in (75, 224, 373):
+            crowd[:, x-74:x+74] = shot[:, width//2-74:width//2+74]
+        result = observe(crowd)
+        self.assertEqual(result["zone"], "focus")
+        self.assertIsNone(result["side"])
+        x, _, w, _ = result["frame"]
+        self.assertAlmostEqual(x + w / 2, .5, delta=.05)
 
     def test_private_endpoint(self):
         with patch.dict(os.environ, {}, clear=True):
@@ -152,6 +177,9 @@ class Proximity(unittest.TestCase):
             self.assertEqual(response.json(), {"zone": "near"})
             self.assertEqual(response.headers["cache-control"], "no-store")
             self.assertFalse(lab.sessions or lab.totals)
+        focus = {"zone": "focus", "frame": [.4, .4, .2, .2], "side": None}
+        with patch.object(proximity, "detect_zone", return_value=focus):
+            self.assertEqual(send().json(), focus)
         with patch.object(proximity, "detect_zone", return_value={"zone": "near", "side": "opponent"}) as detect:
             response = client.post(path + "?kits=MA%2CES", content=packet, headers={
                 "X-Rihla": "1", "Content-Type": "image/jpeg"})

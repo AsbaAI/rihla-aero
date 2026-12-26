@@ -52,10 +52,10 @@ export function showDirections(steps, lang, name, announce, silence) {
   let previous, running;
   sign.hidden = true;
   for (const row of rows) row.removeAttribute("aria-current");
-  return (index, turn, playing) => {
+  return (index, turn, playing, finished = false) => {
     const changed = index !== previous || sign.dataset.turn !== turn;
     if (!changed && running === playing) return;
-    if (running && !playing) silence();
+    if (running && !playing && !finished) silence();
     sign.classList.toggle("playing", playing);
     running = playing;
     if (!changed) return;

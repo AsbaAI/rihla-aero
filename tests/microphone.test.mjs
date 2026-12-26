@@ -368,3 +368,46 @@ feed(speech, 15, 0);
 for (elapsed = 20; elapsed <= 8000; elapsed += 20) feed(speech, 1, .045);
 assert.equal(previews.length, 4);
 assert.ok(previews[0] < 1000 && previews[1] < 2300 && previews.at(-1) < 7200);
+
+// L'indice visuel n'est pas une détection de parole à lui seul.
+const { mouthMotion, validFrame, loadPair } = await import("../apps/terminal/voice-focus.js");
+const { FrontPair } = await import("../apps/terminal/front-pair.js");
+const { captureOptions } = await import("../apps/terminal/direct.js");
+assert.ok(validFrame([.4, .4, .2, .2]));
+for (const frame of [null, [.1, .3, .2, .2], [.4, .9, .2, .2], [.4, .4, NaN, .2]])
+  assert.ok(!validFrame(frame));
+const face = Uint8Array.from({length:1600}, (_, i) => 45 + i % 91);
+const shifted = face.map((_, i) => face[i-1] + 10);
+assert.ok(!mouthMotion(face, shifted));
+assert.ok(!mouthMotion(face, face.map(x => x + 20)));
+for (let y = 28; y < 32; y++) shifted.fill(15, 40*y + 12, 40*y + 28);
+assert.ok(mouthMotion(face, shifted));
+assert.equal(captureOptions(false).channelCount, 1);
+assert.equal(captureOptions(true).channelCount.ideal, 2);
+const mono = {getAudioTracks: () => [{getSettings: () => ({channelCount:1})}]};
+assert.equal(await loadPair({audioWorklet:{}}, mono, true), false);
+
+// Banc reproductible, deux canaux à 48 kHz. La source centrale est en
+// phase, le bruit latéral arrive huit échantillons plus tard à droite.
+const rate = 48000;
+let seed = 7;
+const noise = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - .5;
+const side = Float32Array.from({length: 2 * rate + 8}, noise);
+const front = Float32Array.from({length: 2 * rate}, () => .10 * noise());
+const left = front.map((x, i) => x + .22 * side[i]);
+const right = front.map((x, i) => x + .22 * side[i + 8]);
+const output = new Float32Array(front.length);
+const pair = new FrontPair(rate);
+for (let i = 0; i < output.length; i += 128)
+  pair.filter(left.subarray(i, i+128), right.subarray(i, i+128), output.subarray(i, i+128));
+let original = 0, residual = 0, projection = 0, reference = 0;
+for (let i = rate; i < output.length; i++) {
+  const j = i - pair.delay;
+  residual += (output[i] - front[j]) ** 2;
+  original += (left[j] - front[j]) ** 2;
+  projection += output[i] * front[j];
+  reference += front[j] ** 2;
+}
+const reduction = 10 * Math.log10(original / residual);
+assert.ok(reduction > 6 && Math.abs(projection / reference - 1) < .05);
+console.log("Banc stéréo synthétique, réduction du résidu face au canal gauche (dB)", reduction.toFixed(2));

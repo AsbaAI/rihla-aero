@@ -1,5 +1,6 @@
 import { api } from "./network.js";
-import { audioOptions } from "./direct.js";
+import { connectFocus, frontInput, loadPair } from "./voice-focus.js";
+import { captureOptions } from "./direct.js";
 
 function voiceIssue(error) {
   const codes = [error?.code, error?.type];
@@ -17,6 +18,7 @@ export function realtime(session, device, local, progress, result, ui, fail) {
   let peer, channel, source, options, fallback, stopped = false;
   let started = false, connected = false, poll, timeout, speechTimer, item, partial;
   let playing = false, generating = false, output, serial = 0;
+  let micOutput, disconnectFocus, stereo;
   let sender, meter, monitor, replay, ending, grace, outputTimer, replaying;
   let silenceMs = 410, transcription, selected, standby = false, confirming = false;
   let threshold = .45;
@@ -118,6 +120,8 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     clearTimeout(speechTimer);
     clearTimeout(grace);
     if (sender) sender.enabled = false;
+    disconnectFocus?.();
+    disconnectFocus = null;
     if (connected && options && !ending) send({ type: "input_audio_buffer.clear" });
     retire();
     opening?.pause();
@@ -172,6 +176,16 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     opening = null;
     const turn = options;
     standby = false;
+    if (micOutput) {
+      disconnectFocus?.();
+      const mic = frontInput(device.context, device.stream, stereo);
+      const highpass = device.context.createBiquadFilter();
+      highpass.type = "highpass";
+      highpass.frequency.value = 125;
+      mic.connect(highpass);
+      const release = connectFocus(device.context, highpass, micOutput, turn.focus);
+      disconnectFocus = () => { release(); mic.disconnect(); };
+    }
     const echo = device.stream.getAudioTracks()[0].getSettings?.().echoCancellation;
     sender.enabled = echo !== false || !turn.duringReply?.();
     partial = "";
@@ -308,7 +322,9 @@ export function realtime(session, device, local, progress, result, ui, fail) {
         if (e.error?.code !== "response_cancel_not_active") recover(voiceIssue(e.error));
         break;
       case "input_audio_buffer.speech_started":
-        if (standby || opening || !options || ending || retired.has(e.item_id) || item === e.item_id) return;
+        if (standby || opening || !options || ending || !sender.enabled ||
+            retired.has(e.item_id) || item === e.item_id) return;
+        if (options.focus && !options.focus.permits() && !localVoice) return;
         retire();
         clearInterval(poll);
         clearTimeout(speechTimer);
@@ -389,15 +405,21 @@ export function realtime(session, device, local, progress, result, ui, fail) {
         await Promise.race([prime(), new Promise(resolve => setTimeout(resolve, 750))]);
         if (!device) return fail("voiceUnavailable");
         if (stopped) return;
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: audioOptions });
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: captureOptions(ui.paired) });
         if (stopped) return stream.getTracks().forEach(t => t.stop());
         device.stream = stream;
         localStart();
       }
+      stereo = await loadPair(device.context, device.stream, ui.paired);
+      if (stopped) return;
       peer = new RTCPeerConnection();
       timeout = setTimeout(recover, 10500);
       // Couper la transmission sans couper la capture iOS ni réouvrir le micro.
-      sender = device.stream.getAudioTracks()[0].clone();
+      if (ui.focus) {
+        micOutput = device.context.createMediaStreamDestination();
+        micOutput.channelCount = 1;
+        sender = micOutput.stream.getAudioTracks()[0];
+      } else sender = device.stream.getAudioTracks()[0].clone();
       sender.enabled = false;
       peer.addTrack(sender, new MediaStream([sender]));
       peer.ontrack = ({ track }) => {

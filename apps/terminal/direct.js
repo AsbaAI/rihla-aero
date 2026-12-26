@@ -7,6 +7,12 @@ export const audioOptions = {
   voiceIsolation: { ideal: true },
 };
 
+export function captureOptions(paired) {
+  if (!paired) return audioOptions;
+  return { ...audioOptions, channelCount: { ideal: 2 }, autoGainControl: { ideal: false },
+    voiceIsolation: { ideal: false } };
+}
+
 // WebKit peut laisser play() en attente sans première image quand la vidéo
 // est détachée du document. L'indicateur d'accueil reste dans l'interface.
 export function attachCameraSensor(video, stream) {

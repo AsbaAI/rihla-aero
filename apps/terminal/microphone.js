@@ -1,5 +1,6 @@
 /** Un flux par conversation. Aucun son n'est conservé entre deux tours. */
-import { audioOptions } from "./direct.js";
+import { connectFocus, frontInput, loadPair } from "./voice-focus.js";
+import { captureOptions } from "./direct.js";
 import { api } from "./network.js";
 
 export const LISTEN_MS = 10000;
@@ -241,11 +242,11 @@ export function microphone(session, lang, progress, result, fail, device) {
     context = null;
   }
 
-  async function start({ confirmation, handsFree, slow, onSpeech, onInterim, locale, duringReply, onLevel,
+  async function start({ confirmation, handsFree, focus, paired, slow, onSpeech, onInterim, locale, duringReply, onLevel,
                          streamText = false, language = lang, languageMode, monitor } = {}) {
     if (closed) return;
     pause();
-    let node, source, filter, lowpass, track, watchdog, sessionReady;
+    let node, source, filter, lowpass, disconnectFocus, track, watchdog, sessionReady;
     let speaking = false, sending = false;
     const current = { controller: new AbortController(), mute };
     turn = current;
@@ -257,6 +258,7 @@ export function microphone(session, lang, progress, result, fail, device) {
         track.onended = track.onmute = null;
         if (!device?.continuous) track.enabled = false;
       }
+      disconnectFocus?.();
       node?.disconnect();
       filter?.disconnect();
       lowpass?.disconnect();
@@ -289,14 +291,14 @@ export function microphone(session, lang, progress, result, fail, device) {
 
     try {
       // Un moteur local monolingue biaiserait la première phrase.
-      const localEngine = languageMode !== "auto" && !monitor && onInterim && installedRecognizer(locale);
+      const localEngine = languageMode !== "auto" && !monitor && !focus && onInterim && installedRecognizer(locale);
       const mode = languageMode ? "&language_mode=" + languageMode : "";
       const resumed = prime();
       if (!resumed) return unavailable();
       if (!stream || stream.getAudioTracks()[0]?.readyState !== "live") {
         if (device?.shared) return unavailable();
         progress("micPermission");
-        acquisition ??= Promise.resolve(navigator.mediaDevices.getUserMedia({ audio: audioOptions, video: false }))
+        acquisition ??= Promise.resolve(navigator.mediaDevices.getUserMedia({ audio: captureOptions(paired), video: false }))
           .finally(() => { acquisition = null; });
         const media = await acquisition;
         if (turn !== current) {
@@ -309,7 +311,7 @@ export function microphone(session, lang, progress, result, fail, device) {
       track.onended = unavailable;
       watchdog = setTimeout(unavailable, 9000);
       if (!device?.continuous) track.enabled = false;
-      const [running, loaded] = await Promise.all([resumed, worklet]);
+      const [running, loaded, stereo] = await Promise.all([resumed, worklet, loadPair(context, stream, paired)]);
       if (turn !== current) return;
       if (!running || track.readyState !== "live") return unavailable();
       const rate = context.sampleRate;
@@ -454,7 +456,7 @@ export function microphone(session, lang, progress, result, fail, device) {
         }
       }
 
-      source = context.createMediaStreamSource(stream);
+      source = frontInput(context, stream, stereo);
       if (loaded) {
         node = new AudioWorkletNode(context, "rihla-voice");
         node.port.onmessage = (event) => receive(event.data);
@@ -473,7 +475,8 @@ export function microphone(session, lang, progress, result, fail, device) {
         lowpass.frequency.value = 7200;
         source.connect(filter).connect(lowpass);
       }
-      (lowpass || source).connect(node).connect(context.destination);
+      disconnectFocus = connectFocus(context, lowpass || source, node, focus);
+      node.connect(context.destination);
     } catch {
       unavailable();
     }

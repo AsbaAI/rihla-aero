@@ -30,7 +30,7 @@ function node(tag, text) {
   return item;
 }
 
-export function createRouteFinish({ request, lang, announce, home, ready }) {
+export function createRouteFinish({ request, lang, announce, home, ready, onComplete }) {
   const $ = id => document.getElementById(id);
   const text = key => words[key][languages.indexOf(lang())] || words[key][0];
   let mode, active;
@@ -47,6 +47,7 @@ export function createRouteFinish({ request, lang, announce, home, ready }) {
   }
 
   function complete() {
+    onComplete?.();
     cancel();
     const current = active = { controller: new AbortController(), panel: node("section") };
     const { panel, controller } = current;

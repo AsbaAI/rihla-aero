@@ -1,3 +1,4 @@
+import { createVoiceFocus, validFrame } from "./voice-focus.js";
 import { attachCameraSensor } from "./direct.js";
 
 /** Veille volontaire. Les vignettes restent indépendantes des sessions et du comptage. */
@@ -22,7 +23,8 @@ const PERIOD = 520;
 const FRESH = 1600;
 const SIDE = 448;
 
-export function createProximity({ api, lang, onZone, onError, onStop }) {
+export function createProximity({ api, lang, onZone, onError, onStop, onFocus }) {
+  const focus = createVoiceFocus(onFocus);
   let current;
   function stop() {
     if (!current) return;
@@ -30,13 +32,16 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
     current = null;
     release();
     onStop();
+    focus.reset();
   }
   // Transférer la piste sans redemander la caméra sur Safari. L’analyse
   // et toute requête en vol sont arrêtées avant le changement de lecteur.
   function take() {
     const release = current;
     current = null;
-    return release?.(true);
+    const stream = release?.(true);
+    focus.reset();
+    return stream;
   }
   async function start(shared, kits = "") {
     if (current || document.hidden) return false;
@@ -77,8 +82,19 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
       onError(errors[key][{ fr: 0, en: 1, es: 2, ar: 3, ma: 4 }[lang()] ?? 0]);
     }
     let lastSide, streak = 0, nearFrames = 0;
-    function report(next, side) {
+    let solo = 0;
+    function report(next, side, frame) {
       if (!live()) return;
+      solo = next === "near" ? solo + 1 : 0;
+      if (next === "focus" && validFrame(frame)) {
+        focus.watch(video, frame);
+        next = "near";
+        side = null;
+      } else {
+        if (next === "focus") next = "group";
+        // Une seule détection manquée d'un voisin ne rouvre pas l'audio.
+        if (solo >= 2) focus.reset();
+      }
       // Une seule détection ne doit jamais ouvrir le micro.
       // Un visage toujours visible peut osciller d'une seule image autour
       // du seuil. En cas d'absence, de coupure ou d'éloignement, arrêt immédiat.
@@ -97,6 +113,9 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
         zone = next;
         onZone(zone, streak >= 3 ? vote : null);
       }
+      // Fermer la piste avant de retirer le filtre, y compris sur perte
+      // du flux. Une première image "middle" ne suffit pas à le retirer.
+      if (zone !== "near" && next !== "near") focus.reset();
     }
     async function sample() {
       if (!live()) return;
@@ -123,16 +142,16 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
           if (!jpeg?.size || jpeg.size > 131072) throw Error("JPEG");
           sentAt = performance.now();
           const path = "vision/proximity" + (kits ? "?kits=" + encodeURIComponent(kits) : "");
-          const { zone: next, side } = await api(path, jpeg, "", request.signal);
+          const { zone: next, side, frame } = await api(path, jpeg, "", request.signal);
           if (!live()) return;
-          if (!["away", "far", "middle", "near", "group"].includes(next)) throw Error("ZONE");
+          if (!["away", "far", "middle", "near", "group", "focus"].includes(next)) throw Error("ZONE");
           failures = 0;
           // Une réponse retardée, une image figée ou un réseau coupé doivent
           // refermer le micro, y compris si fetch n'a pas encore échoué.
           const validFor = FRESH - (performance.now() - begin);
           clearTimeout(expire);
           if (validFor > 0) expire = setTimeout(() => report("away"), validFor);
-          report(validFor > 0 && epoch === interrupted && !track.muted ? next : "away", side);
+          report(validFor > 0 && epoch === interrupted && !track.muted ? next : "away", side, frame);
         }
       } catch (error) {
         if (!live()) return;
@@ -175,5 +194,5 @@ export function createProximity({ api, lang, onZone, onError, onStop }) {
     if (document.hidden) stop();
   });
   window.addEventListener("pagehide", stop);
-  return { start, stop, take, active: () => !!current };
+  return { start, stop, take, focus, active: () => !!current };
 }

@@ -152,6 +152,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "present": bool(monitor and monitor.read(kiosk) == "present"),
         "presence_ms": c.presence_ms,
         "vision": c.vision,
+        "front_pair": interactive and os.getenv("RIHLA_MIC_PROFILE") == "front_pair",
         "proximity": interactive and c.vision and c.alert == "off" and face_available(),
         "attention": c.vision and not interactive and face_available(),
         "jersey_camera": jersey_camera,
@@ -709,7 +710,8 @@ async def proximity(request: Request, kits: str | None = None):
                 raise ValueError
             result = await run_in_threadpool(detect_zone, bytes(raw), kits)
         else:
-            result = {"zone": await run_in_threadpool(detect_zone, bytes(raw))}
+            zone = await run_in_threadpool(detect_zone, bytes(raw))
+            result = zone if isinstance(zone, dict) else {"zone": zone}
     except BlockingIOError:
         raise HTTPException(429, "FRAME_PENDING") from None
     except ValueError:

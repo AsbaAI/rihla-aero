@@ -1,4 +1,4 @@
-"""Politesse en cours de guidage, demande de service et appel à l’aide."""
+"""Pas d’interruption vocale pendant le guidage, politesse ensuite, demande de service et appel à l’aide."""
 
 import os
 import json
@@ -51,10 +51,10 @@ def exercise_courtesy(page, host):
         assert answer.value.ok
         return read(answer.value)
 
-    settings = lab.settings.model_copy(update={"arrow_seconds": 0, "voice_style": "system"})
+    settings = lab.settings.model_copy(update={"arrow_seconds": 3, "voice_style": "system"})
     with patch.object(lab, "settings", settings), patch.object(
         speech, "recognize", side_effect=["Mon vol RX101", "Comment allez-vous ?"]
-    ):
+    ) as recognize:
         page.goto(host)
         expect(ui("#webNotice")).to_be_visible()
         ui("#mic").click()
@@ -63,7 +63,15 @@ def exercise_courtesy(page, host):
         expect(ui("#intentTitle")).to_contain_text("RX101")
         ui("#checkYes").click()
         expect(ui("#destination")).to_contain_text("A03")
-        expect(video).to_have_js_property("paused", False)
+        count = recognize.call_count
+        expect(ui("#map.tracing")).to_be_visible()
+        expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
+        page.evaluate("talk()")
+        expect(ui("#turnCue")).to_be_visible(timeout=8500)
+        expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
+        page.evaluate("talk()")
+        expect(video).to_have_js_property("paused", False, timeout=8000)
+        assert recognize.call_count == count
         expect(video).not_to_have_js_property("currentTime", 0)
         start = video.evaluate("""v => {
             window.routeVideo = v;
@@ -75,7 +83,17 @@ def exercise_courtesy(page, host):
             return v.currentTime;
         }""")
 
-        # Vérifier la vraie réponse plutôt que le résultat du mode preview.
+        # La parole pendant la vidéo ne produit même pas un appel STT.
+        expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
+        expect(ui("#voiceStatus")).to_contain_text("Guidage en cours")
+        page.evaluate("talk()")
+        page.wait_for_timeout(1450)
+        assert recognize.call_count == count
+        assert not page.evaluate("Boolean(window.askedToConfirm || window.routePaused)")
+        assert video.evaluate("(v, from) => v === routeVideo && v.currentTime > from", start)
+        video.evaluate("v => v.currentTime = v.duration - .4")
+        expect(video).to_have_js_property("ended", True)
+        # Seule une nouvelle demande après la fin réelle est prise en compte.
         with page.expect_response(lambda response: (
             response.url.endswith("/v2/ask") and not response.request.post_data_json.get("preview")
         ), timeout=10000) as answer:
@@ -88,14 +106,18 @@ def exercise_courtesy(page, host):
         expect(ui("#checkRequest")).to_be_hidden()
         expect(ui("#mic")).to_have_attribute("data-phase", "listening")
         assert page.evaluate("text => lines.join(' ').includes(text)", greeting["message"])
-        expect(video).to_have_js_property("paused", False)
-        assert not page.evaluate("Boolean(window.askedToConfirm || window.routePaused)")
-        assert video.evaluate("(v, from) => v === routeVideo && v.currentTime > from", start)
+        expect(video).to_have_js_property("ended", True)
+        assert not page.evaluate("Boolean(window.askedToConfirm)")
+        assert recognize.call_count == count + 1
         expect(ui("#destination")).to_contain_text("A03")
 
         # Une pause volontaire doit être respectée elle aussi.
-        ui("#mic").click()
         ui("#replay").click()
+        expect(video).to_have_js_property("paused", False)
+        expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
+        ui("#replay").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        ui("#mic").click()
         expect(video).to_have_js_property("paused", True)
         paused = video.evaluate("v => v.currentTime")
         thanks = ask("Merci beaucoup !")

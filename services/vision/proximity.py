@@ -52,10 +52,10 @@ def _foreground(faces, width, height):
             continue
         # Une seconde personne proche compte même de profil ou en bord de cadre.
         if w >= scale / 1.75 and .04 <= cx <= .96:
-            nearby.append(w)
+            nearby.append((cx, w))
         if not (0 <= x <= width - w and 0 <= y <= height - h and .50 <= w/h <= 1.40):
             continue
-        if not (.20 <= cx <= .80 and .26 * w <= rx - lx <= .70 * w
+        if not (.27 <= cx <= .73 and .26 * w <= rx - lx <= .70 * w
                 and abs(ry - ly) <= .25 * w and abs((lx + rx - 2*x) / 2 - w/2) <= .18 * w):
             continue
         if len(face) == 15:
@@ -68,10 +68,21 @@ def _foreground(faces, width, height):
                 continue
         frontal.append((w, (round(x), round(y), round(w), round(h))))
     if len(nearby) > 1:
+        # Une seule cible frontale au centre. Les personnes latérales doivent
+        # être bien séparées et ne pas occuper le premier plan à sa place.
+        central = [(w, box) for w, box in frontal if w >= scale / 1.5
+                   and abs((box[0] + box[2] / 2) / width - .5) <= .11]
+        lateral = [w for cx, w in nearby if abs(cx - .5) >= .24]
+        if (len(central) == 1 and len(lateral) == len(nearby) - 1
+                and max(lateral) <= 1.10 * central[0][0]):
+            return "focus", central[0][1]
         return "group", None
     if not frontal:
         return "away", None
     closest, box = max(frontal)
+    if nearby and closest < scale / 1.75:
+        # Le seul visage proche est de profil ou hors de l'axe.
+        return "away", None
     distance = scale / closest
     if distance <= 1.5:
         return "near", box if len(faces) == 1 else None
@@ -98,6 +109,13 @@ def detect_zone(raw, kits=None):
         detector.setInputSize((width, height))
         _, faces = detector.detect(frame)
         zone, box = _foreground(faces, width, height)
+        if zone == "focus":
+            # Coordonnées normalisées de cadrage, jamais d'image de retour,
+            # de points de visage, d'identifiant ni de vote de maillot.
+            x, y, w, h = box
+            return {"zone": zone, "side": None,
+                    "frame": [round(n / dim, 4) for n, dim in
+                              ((x, width), (y, height), (w, width), (h, height))]}
         if not palette:
             return zone
         from .jersey import jersey_side

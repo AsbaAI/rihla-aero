@@ -137,6 +137,7 @@ export function realtime(session, device, local, progress, result, ui, fail) {
   function useRecording() {
     clearTimeout(speechTimer);
     if (!options) return;
+    if (ui.localAvailable?.() === false) return fail("noSpeech");
     const sendRecording = replay;
     if (!sendRecording) return fail("noSpeech");
     // Une réponse tardive du réseau ne doit pas doubler le résultat local.
@@ -161,6 +162,7 @@ export function realtime(session, device, local, progress, result, ui, fail) {
   function localStart() {
     if (!options || stopped || connected || opening || fallback || !device?.stream) return;
     const turn = options;
+    if (ui.localAvailable?.() === false) return;
     opening = local(device);
     opening.start({
       ...turn,
@@ -204,11 +206,12 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     // Un aperçu local sur la même piste permet de reconnaître un lieu avant.
     monitor ??= local(device, {
       progress: () => {},
-      fail: reason => { if (replaying) fail(reason); },
+      fail: reason => { if (replaying || (options && reason === "voiceUnavailable")) fail(reason); },
     });
     localVoice = false;
     monitor.start({
       ...turn,
+      streamText: turn.streamText && ui.localAvailable?.() !== false,
       onSpeech: () => {
         if (turn !== options || ending) return;
         localVoice = true;
@@ -260,6 +263,11 @@ export function realtime(session, device, local, progress, result, ui, fail) {
   function recover(reason) {
     if (stopped || fallback) return;
     if (parting) return stopParting();
+    if (ui.localAvailable?.() === false) {
+      // Ne pas prétendre avoir basculé sur Whisper quand il est absent.
+      fail("voiceUnavailable");
+      return;
+    }
     const turn = options;
     const waiting = queued || (!playing && output);
     queued = null;

@@ -7,6 +7,88 @@ from browser_directions import demo
 from browser_interactive import api, proximity, shared_input, speech
 
 
+def recover_permissions(page, host):
+    """Un refus ne lance aucune boucle, même au retour du sélecteur d’applications."""
+    from services.main import app
+    page.add_init_script("""{
+        const acquire = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        window.calls = [];
+        window.mediaTracks = [];
+        navigator.mediaDevices.getUserMedia = async c => {
+            calls.push([!!c.audio, !!c.video]);
+            if (calls.length === 1) throw new DOMException("denied", "NotAllowedError");
+            const stream = await acquire(c);
+            mediaTracks.push(...stream.getTracks());
+            return stream;
+        };
+        window.visibility = hidden => {
+            Object.defineProperty(document, "hidden", {configurable:true, value:hidden});
+            document.dispatchEvent(new Event("visibilitychange"));
+        };
+    }""")
+    ui = page.locator
+    with patch.object(app.state, "protected", True):
+        page.goto(host)
+        expect(ui("#error")).to_contain_text("réglages du site")
+        expect(ui("#retryMedia")).to_be_visible()
+        assert page.evaluate("calls.length === 1")
+        ui("#retryMedia").click()
+        expect(ui("#localVideo")).to_have_js_property("readyState", 4)
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        expect(ui("#retryMedia")).to_be_hidden()
+        expect(ui("#error")).to_be_hidden()
+        ui("#mic").click()
+        expect(ui("#retryMedia")).to_have_text("Réactiver le micro")
+        ui("#retryMedia").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        assert page.evaluate("calls") == [[True, True], [True, True], [True, False]]
+        page.evaluate("visibility(true)")
+        assert page.evaluate("mediaTracks.every(t => t.readyState === 'ended')")
+        page.evaluate("visibility(false)")
+        expect(ui("#retryMedia")).to_be_visible()
+        assert page.evaluate("calls.length === 3")
+        ui("#retryMedia").click()
+        expect(ui("#localVideo")).to_have_js_property("readyState", 4)
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        ui("#end").click()
+        assert page.evaluate("calls.length === 4 && mediaTracks.every(t => t.readyState === 'ended')")
+
+
+def realtime_only(page, host):
+    """Sans modèle local, aucune requête Whisper ou activation mains libres implicite."""
+    from services.main import app
+    page.add_init_script("""{
+        window.RTCPeerConnection = class {
+            addTrack() {}
+            createDataChannel() {
+                return window.testChannel = {readyState:"open", send(){}, close(){}};
+            }
+            createOffer() { return {sdp:"v=0"}; }
+            setLocalDescription(d) { this.localDescription = d; }
+            setRemoteDescription() {
+                testChannel.onmessage({data:JSON.stringify({type:"session.created"})});
+            }
+            close() {}
+        };
+    }""")
+    local = []
+    page.on("request", lambda req: local.append(req.url) if "/v2/transcribe" in req.url else None)
+    page.route("**/v2/realtime", lambda route: route.fulfill(json={"sdp": "v=0"}))
+    with patch.object(app.state, "protected", True), patch.object(speech, "available", return_value=False), \
+            patch.object(api, "face_available", return_value=True), patch.dict(os.environ, OPENAI_API_KEY="test"):
+        page.goto(host)
+        expect(page.locator("#localVideo")).to_be_visible()
+        expect(page.locator("#webNotice")).to_have_attribute("data-engine", "live", timeout=12000)
+        page.locator("#handsFree").click()
+        expect(page.locator("#liveNear")).not_to_be_checked()
+        page.locator("#content .major").click()
+        expect(page.locator("#modalNotice")).to_contain_text("Realtime")
+        expect(page.locator("#standby")).to_be_hidden()
+        page.locator("#close").click()
+        page.locator("#end").click()
+        assert not local
+
+
 def delayed(page, host):
     from services.main import app
     shared_input(page)
@@ -82,7 +164,7 @@ if __name__ == '__main__':
             pw.chromium.launch(executable_path=os.getenv('RIHLA_BROWSER'), args=[
                 '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-webgl']) as browser:
         failed = []
-        for case in (delayed, flow_only, handoff):
+        for case in (delayed, flow_only, handoff, recover_permissions, realtime_only):
             page = browser.new_page(viewport={'width': 390, 'height': 844}, reduced_motion='reduce')
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))

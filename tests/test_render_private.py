@@ -48,6 +48,16 @@ class PrivateRender(unittest.TestCase):
                 self.assertRaises(RuntimeError):
             web_demo.configure(Lab(), interactive=True, protected=True)
 
+    def test_private_realtime_without_whisper(self):
+        from pathlib import Path
+        import preparer_render
+        with patch.dict(os.environ), patch.object(preparer_render, "YOLO", Path("preparer_render.py")), \
+                patch("services.terminal.speech.available", return_value=False), \
+                patch("services.agents.dialogue.enabled", return_value=True):
+            web_demo.configure(Lab(), interactive=True, protected=True)
+            with patch.dict(os.environ, RIHLA_REALTIME="0"), self.assertRaises(RuntimeError):
+                web_demo.configure(Lab(), interactive=True, protected=True)
+
     def test_protected_service(self):
         script = """
 import os

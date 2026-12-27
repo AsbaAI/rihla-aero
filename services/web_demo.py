@@ -7,7 +7,7 @@ import secrets
 
 from fastapi.responses import JSONResponse
 
-from .agents import live
+from .agents import dialogue, live
 from .agents.llm import policy
 from .terminal import speech
 from .terminal.guidance import BY_NAME
@@ -100,7 +100,10 @@ def configure(lab, interactive=False, *, protected=False):
         cv2.setNumThreads(1)
         os.environ["RIHLA_YOLO_ONNX"] = str(YOLO)
         os.environ["RIHLA_WHISPER_MODEL"] = str(WHISPER)
-        if not YOLO.is_file() or not speech.available():
+        # Realtime peut démarrer sans le modèle vocal local. La vision reste
+        # requise et le profil public n'acquiert aucun droit supplémentaire.
+        remote_voice = os.getenv("RIHLA_REALTIME", "1") == "1" and dialogue.enabled()
+        if not YOLO.is_file() or not (speech.available() or remote_voice):
             raise RuntimeError("Démo Render privée : exécuter le build des modèles")
     lab.store = None
     lab.configure(Settings(

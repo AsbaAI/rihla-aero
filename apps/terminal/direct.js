@@ -17,31 +17,59 @@ export function attachCameraSensor(video, stream) {
   video.srcObject = stream;
 }
 
-export function directMedia({ ready, start, error, interact }) {
+export function directMedia({ ready, start, error, interact, translate }) {
   const preview = document.createElement("video");
   preview.id = "localVideo";
   preview.muted = preview.playsInline = preview.autoplay = true;
   preview.setAttribute("aria-hidden", "true");
   const resume = document.getElementById("resumeAudio");
   const close = document.getElementById("stopVideo");
-  let version = 0, pending, context, activation, device;
+  const retry = document.getElementById("retryMedia");
+  let version = 0, pending, context, device, opening = false, activating = false;
+  let attempted = false, blockedPreview = false;
 
+  function refresh() {
+    retry.hidden = !attempted || opening || !!pending || !!borrow() || !ready();
+    retry.disabled = opening;
+    const key = preview.srcObject ? "restartMic" : "restartMedia";
+    if (retry.dataset.t !== key) {
+      retry.dataset.t = key;
+      retry.textContent = translate(key);
+    }
+  }
   function previewVideo(stream) {
     const track = stream?.getVideoTracks()[0];
     if (!track || track.readyState !== "live" || document.hidden) return false;
     close.prepend(preview);
     preview.srcObject = stream;
     close.hidden = false;
+    refresh();
     track.onended = () => releaseVideo();
-    preview.play().catch(() => {});
+    playPreview();
     return true;
+  }
+  function playPreview() {
+    const stream = preview.srcObject;
+    if (!stream) return;
+    preview.play().then(() => {
+      if (stream !== preview.srcObject) return;
+      blockedPreview = false;
+      if (!pending) resume.hidden = true;
+    }).catch(() => {
+      if (stream !== preview.srcObject || document.hidden) return;
+      blockedPreview = true;
+      resume.hidden = false;
+    });
   }
   function releaseVideo(facing) {
     const stream = preview.srcObject;
     preview.pause();
+    blockedPreview = false;
     preview.srcObject = null;
     preview.remove();
     close.hidden = true;
+    if (!pending) resume.hidden = true;
+    refresh();
     if (!stream) return;
     const track = stream.getVideoTracks()[0];
     track.onended = null;
@@ -50,16 +78,16 @@ export function directMedia({ ready, start, error, interact }) {
   }
   function cancel() {
     version++;
-    resume.hidden = true;
+    opening = activating = false;
+    resume.hidden = !blockedPreview;
     pending?.getTracks().forEach(t => t.stop());
     pending = null;
     context?.close().catch(() => {});
     context = null;
-    activation = null;
+    refresh();
   }
-  // Les tours ne possèdent ni la piste d'origine ni l'AudioContext iOS.
   function borrow() {
-    if (device?.stream.getAudioTracks()[0].readyState === "live") return device;
+    if (device?.stream.getAudioTracks()[0]?.readyState === "live") return device;
   }
   function stopAudio(keepOutput = false) {
     cancel();
@@ -67,29 +95,36 @@ export function directMedia({ ready, start, error, interact }) {
     device.stream.getTracks().forEach(track => track.stop());
     if (!keepOutput) device.context.close().catch(() => {});
     device = null;
+    refresh();
   }
   function stop() {
     stopAudio();
     releaseVideo();
   }
   close.onclick = () => releaseVideo();
+
+  function unlock() {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    context ??= new Audio();
+    return context.resume().catch(() => {});
+  }
   async function activate() {
-    if (!pending || activation || !ready()) return;
+    if (!pending || activating) return;
+    if (!ready()) return cancel();
     const id = version;
+    activating = true;
     try {
-      const Audio = window.AudioContext || window.webkitAudioContext;
-      context ??= new Audio();
-      // resume() peut rester en attente jusqu'au premier toucher.
-      activation = context.resume();
+      // Sur iOS, resume() peut attendre un geste ou rester en suspens.
+      const running = unlock();
       if (context.state !== "running") resume.hidden = false;
-      await Promise.race([activation, new Promise(resolve => setTimeout(resolve, 450))]);
+      await Promise.race([running, new Promise(resolve => setTimeout(resolve, 450))]);
       if (id !== version) return;
-      if (!ready() || pending.getAudioTracks()[0].readyState !== "live") return cancel();
+      if (!ready() || pending.getAudioTracks()[0]?.readyState !== "live") return cancel();
       if (context.state !== "running") {
         resume.hidden = false;
         return;
       }
-      resume.hidden = true;
+      resume.hidden = !blockedPreview;
       device = { stream: pending, context, shared: true, continuous: true };
       context = pending = null;
       start(device);
@@ -98,40 +133,73 @@ export function directMedia({ ready, start, error, interact }) {
       stopAudio();
       error("voiceUnavailable");
     } finally {
-      if (id === version) activation = null;
+      if (id === version) activating = false;
+      refresh();
     }
   }
   resume.onclick = () => {
-    // Sur iOS le geste ne vaut que pendant le gestionnaire de toucher.
-    if (activation) context?.resume().catch(() => {});
-    else activate();
+    if (document.hidden) return;
+    resume.hidden = true;
+    playPreview();
+    if (activating) context?.resume().then(() => {
+      if (pending && !activating) activate();
+    }).catch(() => { if (pending) resume.hidden = false; });
+    else if (pending) activate();
+    else device?.context.resume().catch(() => { if (device) resume.hidden = false; });
   };
-  async function open() {
-    if (!ready()) return;
-    if (!navigator.mediaDevices?.getUserMedia) return error("mediaDenied");
+  retry.onclick = () => open(true);
+
+  async function open(gesture = false) {
+    if (opening || pending || borrow()) return;
+    if (!ready()) {
+      if (!gesture) attempted = true;
+      refresh();
+      return;
+    }
+    if (device) stopAudio();
+    attempted = opening = true;
     const id = ++version;
+    refresh();
+    let media;
     try {
-      const media = await navigator.mediaDevices.getUserMedia({
+      if (!navigator.mediaDevices?.getUserMedia) {
+        error("mediaBrowser");
+        return;
+      }
+      // Déverrouiller la sortie AVANT toute attente dans le gestionnaire de clic.
+      if (gesture) unlock();
+      const reuse = preview.srcObject?.getVideoTracks()[0]?.readyState === "live";
+      media = await navigator.mediaDevices.getUserMedia({
         audio: audioOptions,
-        video: { facingMode: { ideal: "user" }, width: { ideal: 960 }, height: { ideal: 540 } },
+        video: reuse ? false : { facingMode: { ideal: "user" }, width: { ideal: 960 }, height: { ideal: 540 } },
       });
-      if (id !== version || !ready()) return media.getTracks().forEach(t => t.stop());
-      const video = media.getVideoTracks()[0];
-      const audio = media.getAudioTracks()[0];
-      if (!video || !audio) {
+      if (id !== version || !ready()) {
         media.getTracks().forEach(t => t.stop());
-        return error("mediaDenied");
+        if (id === version) cancel();
+        return;
+      }
+      const audio = media.getAudioTracks()[0];
+      const video = media.getVideoTracks()[0];
+      if (audio?.readyState !== "live" || (!reuse && video?.readyState !== "live")) {
+        media.getTracks().forEach(t => t.stop());
+        cancel();
+        error("mediaDenied");
+        return;
       }
       interact();
-      previewVideo(new MediaStream([video]));
+      if (!reuse) previewVideo(new MediaStream([video]));
       pending = new MediaStream([audio]);
       await activate();
-    } catch {
+    } catch (failure) {
+      media?.getTracks().forEach(t => t.stop());
       if (id === version) {
-        stop();
-        error("mediaDenied");
+        cancel();
+        error(failure?.name === "NotAllowedError" ? "mediaPermission" : "mediaDenied");
       }
+    } finally {
+      if (id === version) opening = false;
+      refresh();
     }
   }
-  return { open, cancel, stop, stopAudio, borrow, releaseVideo, previewVideo };
+  return { open, cancel, stop, stopAudio, borrow, releaseVideo, previewVideo, refresh };
 }

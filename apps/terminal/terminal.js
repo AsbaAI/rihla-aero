@@ -174,11 +174,16 @@ cueStop.onclick = (event) => {
   }
 };
 let interaction = 0;
+function hasSpeech(config) {
+  return !!(config?.transcription || (config?.interactive && config.realtime && window.RTCPeerConnection));
+}
 const direct = directMedia({
-  ready: () => !!(state?.auto_media && state.voice && state.vision && state.transcription &&
-    !document.hidden && !state.alert && !modal.open && !handsFree && !conversation &&
+  translate: t,
+  ready: () => !!(state?.interactive && state.auto_media && state.voice && state.vision && hasSpeech(state) &&
+    !document.hidden && !state.alert && !modal.open && !handsFree && !conversation && !speech &&
     !camera.active() && !$("question").value && $("question") !== document.activeElement && !$("send").disabled && !plan),
   start: (device) => {
+    show("error");
     continuous = voiceAccepted = true;
     if (!soundSuppressed) setAudio(true);
     startConversation(true, device);
@@ -303,7 +308,7 @@ const proximity = createProximity({
   },
 });
 function canApproach() {
-  return !!(state?.interactive && state.vision && state.voice && state.transcription &&
+  return !!(state?.interactive && state.vision && state.voice && hasSpeech(state) &&
             state.proximity && !state.alert);
 }
 function drawCueStop() {
@@ -314,6 +319,7 @@ function drawCueStop() {
   cueStop.textContent = status + " · " + t("stop");
 }
 function drawZone() {
+  direct.refresh();
   drawCueStop();
   $("standby").hidden = !handsFree;
   $("handsFree").hidden = handsFree || !canApproach();
@@ -510,6 +516,8 @@ $("handsFree").onclick = () => {
   }
   action(t("enableAuto"), async () => {
     if (!canApproach() || document.hidden) return dismiss();
+    // Ne jamais passer au cloud sans le choix explicite de la personne.
+    if (!state.transcription && !enableLive?.checked) return notice("liveRequired", true);
     kitPair = chosenKits();
     dismiss();
     show("error");
@@ -534,6 +542,7 @@ function endConversation(keepVoice = false) {
   cancelVoice();
 }
 function micLabel() {
+  direct.refresh();
   drawCueStop();
   const running = conversation || (direct.borrow() && !speech);
   const text = t(running ? "stopDialog" : listening ? "stop" : "speak");
@@ -605,10 +614,11 @@ function newConversation(auto, initialDevice) {
     session, lang: () => lang, locale, slow: () => slowVoice, windowState: () => state, handsFree: auto,
     continuous: auto || continuous, initialDevice, allowRealtime: !auto || liveNear,
     ready: () => conversation === current && !modal.open && !document.hidden &&
-      !!state?.transcription && state.voice && !state.alert &&
+      hasSpeech(state) && state.voice && !state.alert &&
       (!auto || (handsFree && !suspended && zone === "near")),
     speaking: () => !!(playback || utterance || current.speaking()),
     voiceUI: {
+      localAvailable: () => !!state?.transcription,
       voice: () => preferredVoice,
       slow: () => slowVoice,
       transcript: displayTranscript,
@@ -666,6 +676,7 @@ function newConversation(auto, initialDevice) {
 }
 let resumeTimer, navigating;
 function resumeDirect() {
+  direct.refresh();
   if (!direct.borrow() && !handsFree) return;
   clearTimeout(resumeTimer);
   // Attendre le traitement du clic (nouveau panneau, saisie, trajet, arrêt).
@@ -673,7 +684,7 @@ function resumeDirect() {
     const device = direct.borrow();
     const nearby = handsFree && !suspended && zone === "near" && !autoMuted && !camera.active();
     if (!(nearby || (device && !handsFree)) || speech || modal.open || document.hidden ||
-        !state?.voice || !state.transcription || state.alert || $("send").disabled ||
+        !state?.voice || !hasSpeech(state) || state.alert || $("send").disabled ||
         navigating === turn || $("question").value || document.activeElement === $("question")) return;
     if (conversation) return conversation.resume();
     if (nearby) {
@@ -684,6 +695,7 @@ function resumeDirect() {
   }, 0);
 }
 $("question").addEventListener("blur", resumeDirect);
+$("question").addEventListener("input", direct.refresh);
 modal.addEventListener("close", resumeDirect);
 function startConversation(greeting = false, initialDevice, resume = false, kit = null) {
   if (conversation || (handsFree && (zone !== "near" || suspended))) return;
@@ -1002,6 +1014,7 @@ function clearPlan() {
   stopTour?.();
   stopTour = null;
   plan = null;
+  direct.refresh();
   $("guide").hidden = true;
   $("move").hidden = true;
   $("resume").hidden = !state?.handoff || kiosk === "B01";
@@ -1233,14 +1246,14 @@ async function update() {
     if (playback && prev?.voice_rate !== next.voice_rate)
       playback.playbackRate = (next.voice_rate / 100) * (slowVoice ? 0.82 : 1);
     if (!canApproach()) stopStandby();
-    if (!next.auto_media || !next.voice || !next.vision || !next.transcription) {
+    if (!next.auto_media || !next.voice || !next.vision || !hasSpeech(next)) {
       if (direct.borrow()) endConversation();
       direct.stop();
       micLabel();
     }
     if (!next.interactive || !next.vision) camera.stop();
     camera.allowScan(next.scan);
-    if (prev && (prev.transcription !== next.transcription || prev.interactive !== next.interactive)) {
+    if (prev && (hasSpeech(prev) !== hasSpeech(next) || prev.interactive !== next.interactive)) {
       voiceAccepted = false;
       endConversation();
       stopSpeech();
@@ -1289,7 +1302,7 @@ async function update() {
         refreshGuide();
       }
     }
-    if (!mediaRequested && next.auto_media && !document.hidden) {
+    if (!mediaRequested && next.interactive && next.auto_media && next.voice && next.vision && hasSpeech(next) && !document.hidden) {
       mediaRequested = true;
       direct.open();
     }
@@ -1693,6 +1706,7 @@ async function navigate(target, activity, automatic = false, detail = "", resume
     }
     orientPlan(p, state.orientation || 0);
     plan = p;
+    direct.refresh();
     if (resumed) {
       // Le réseau de circulation peut changer entre la reprise et le calcul du trajet.
       const unchanged = resumed.on_path && resumed.remaining_nodes?.length === p.node_ids.length &&
@@ -2089,7 +2103,8 @@ function listen(confirmFlight = null) {
     return;
   }
   const feedback = confirmFlight ? "modalNotice" : "voiceStatus";
-  const local = !!state?.transcription;
+  const realtimeOnly = !confirmFlight && !state?.transcription && hasSpeech(state);
+  const local = !!state?.transcription || realtimeOnly;
   if ((!local && !Recognition) || !state?.voice || (state.web_demo && !state.interactive)) {
     show(feedback, t("voiceUnavailable"));
     return;
@@ -2099,7 +2114,7 @@ function listen(confirmFlight = null) {
     dialog("speak");
     content.append(element("p", t(local ? (state.realtime ? "liveAudio" : "privateVoice") : "voiceNotice")));
     if (local && !confirmFlight) content.append(element("p", t("checkNotice")));
-    const follow = local && !confirmFlight && option("followUp", "followUp", true);
+    const follow = local && !confirmFlight && !realtimeOnly && option("followUp", "followUp", true);
     const voiceChoice = follow && voiceSelector();
     action(
       t("listen"),
@@ -2115,6 +2130,7 @@ function listen(confirmFlight = null) {
     );
     return;
   }
+  if (realtimeOnly) continuous = true;
   if (local && !confirmFlight) return startConversation();
   pauseGuidance();
   stopSpeech();
@@ -2851,14 +2867,20 @@ $("autoLanguage").onclick = () => chooseLanguage();
 document.querySelectorAll("[data-lang]").forEach(el => {
   el.onclick = () => chooseLanguage(el.dataset.lang);
 });
-window.addEventListener("pagehide", reset);
+window.addEventListener("pagehide", () => reset());
+// L’onglet masqué libère les pistes. La reprise exige un nouveau geste,
+// y compris quand Safari restaure la page depuis son cache de navigation.
+window.addEventListener("pageshow", direct.refresh);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) reset();
+  else direct.refresh();
 });
 // Le tactile et le clavier gardent la priorité sur un accueil en attente.
 function manual(e) {
   if (e.type === "keydown" && ["Tab","Shift","Control","Alt","Meta"].includes(e.key)) return;
-  if (!e.target.closest?.("#resumeAudio,#stopVideo,#sound,.languages,#languageMenu")) direct.cancel();
+  if (e.target.closest?.("#retryMedia,#resumeAudio")) return;
+  if (e.target.closest?.("button,input,a,select,textarea") &&
+      !e.target.closest("#stopVideo,#sound,.languages,#languageMenu,#moreActions")) direct.cancel();
   resumeDirect();
   if (conversation && e.target.closest?.("button,input,a,select,textarea") &&
       !e.target.closest?.(".languages,#languageMenu,#schedule,#moreActions,#departures,#mic,#end,.retryVoice,#checkRequest,#routeFinish,#voiceChoices,#turnCue,#liveCamera,#cameraPanel,#stopVideo,.cameraQuickStop,#full,#sound") &&

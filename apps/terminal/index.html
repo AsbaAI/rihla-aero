@@ -5,6 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#fcf9f3" />
     <title>NourIA · Casablanca</title>
+    <style>
+      #startup:not([hidden]) {
+        position: fixed; inset: 0; z-index: 5000; padding: 24px; overflow: auto;
+        display: grid; align-content: center; justify-items: center; gap: 16px;
+        background: #fcf9f3; color: #10382e; text-align: center; font: 17px/1.5 system-ui, sans-serif;
+      }
+      #startup strong { font-size: 30px; letter-spacing: -1px }
+      #startup strong span { color: #99671f }
+      #startup a { background: #006247; color: white; padding: 12px 24px; border-radius: 16px; font-weight: 650 }
+    </style>
+    <script defer src="/startup.js"></script>
     <link href="/emblem.svg" rel="icon" type="image/svg+xml" />
     <link href="/terminal.css" rel="stylesheet" />
     <link rel="stylesheet" href="/commerce.css" />
@@ -18,9 +29,15 @@
     <link rel="stylesheet" href="/portrait.css" />
     <link rel="stylesheet" href="/route-finish.css" />
     <link rel="stylesheet" href="/passenger.css" />
-    <script type="module" src="/terminal.js"></script>
+    <script id="terminalApp" type="module" src="/terminal.js"></script>
   </head>
   <body>
+    <aside id="startup" lang="fr" dir="ltr">
+      <strong>Nour<span>IA</span></strong>
+      <span id="loadingStatus" role="status">Ouverture de la borne…</span>
+      <noscript>Activez JavaScript dans votre navigateur pour ouvrir la borne.</noscript>
+      <a href="">Réessayer</a>
+    </aside>
     <header>
       <div class="brand" lang="fr" dir="ltr">
         <img src="/emblem.svg" alt="" />

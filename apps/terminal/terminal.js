@@ -1301,8 +1301,16 @@ function renderStatus() {
     list.append(btn);
   }
 }
-let mediaRequested = false, statusFailures = 0, updateTimer;
+let mediaRequested = false, statusFailures = 0, updateTimer, watchingPresence = false;
+function ready() {
+  $("startup").hidden = true;
+  if (!watchingPresence && !state.web_demo) {
+    watchingPresence = true;
+    watchPresence(kiosk, welcome, reset, proposeComfort, receiveJersey);
+  }
+}
 async function update() {
+  let expired = false;
   try {
     updateTimer = null;
     const watchedSid = resumedSession ? sid : "";
@@ -1324,7 +1332,7 @@ async function update() {
     $("normal").hidden = !!next.alert;
     $("alert").hidden = !next.alert;
     $("alertText").textContent = next.alert || "";
-    if (next.alert) return;
+    if (next.alert) return ready();
     if (playback && prev?.voice_rate !== next.voice_rate)
       playback.playbackRate = (next.voice_rate / 100) * (slowVoice ? 0.82 : 1);
     if (!canApproach()) stopStandby();
@@ -1384,12 +1392,14 @@ async function update() {
         refreshGuide();
       }
     }
+    ready();
     if (!mediaRequested && next.interactive && next.auto_media && next.voice && next.vision && hasSpeech(next) && !document.hidden) {
       mediaRequested = true;
       direct.open();
     }
-  } catch {
-    if (state?.interactive && ++statusFailures === 1) return;
+  } catch (error) {
+    expired = error.status === 401;
+    if (!expired && state?.interactive && ++statusFailures === 1) return;
     if (state) {
       state = null;
       reset();
@@ -1398,12 +1408,22 @@ async function update() {
     for (const id of ["scan", "clips", "services", "sport", "welcomeCam"]) $(id).disabled = true;
     $("flights").replaceChildren();
     show("error", t("offline"), true);
+    if (expired || !$("startup").hidden) {
+      $("startup").hidden = false;
+      $("startup").dataset.failure = "true";
+      $("loadingStatus").textContent = expired
+        ? "Votre accès privé a expiré. Reconnectez-vous pour reprendre."
+        : "La borne est momentanément indisponible. Nouvelle tentative automatique…";
+      if (expired) $("startup").querySelector("a").textContent = "Se reconnecter";
+    }
   } finally {
-    // Les données Web sont fixes. Éviter les requêtes de l’onglet masqué.
-    if (state?.web_demo && document.hidden) {
-      document.addEventListener("visibilitychange", update, { once: true });
-    } else {
-      updateTimer = setTimeout(update, state?.web_demo && !resumedSession && !statusFailures ? 30000 : 3000);
+    // Une connexion expirée exige une action volontaire, sans boucle de 401.
+    if (!expired) {
+      if (state?.web_demo && document.hidden) {
+        document.addEventListener("visibilitychange", update, { once: true });
+      } else {
+        updateTimer = setTimeout(update, state?.web_demo && !resumedSession && !statusFailures ? 30000 : 3000);
+      }
     }
   }
 }
@@ -3112,7 +3132,5 @@ document.addEventListener("fullscreenchange", () => {
   $("full").title = title;
 });
 window.addEventListener("pagehide", closeDialogue);
-update().then(() => {
-  if (!state?.web_demo) watchPresence(kiosk, welcome, reset, proposeComfort, receiveJersey);
-});
+update();
 robot.act("idle");

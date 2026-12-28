@@ -1,11 +1,15 @@
 """Profils de démonstration isolés des interfaces du laboratoire."""
 
 from base64 import b64encode
+from hashlib import sha256
 import os
+from pathlib import Path
 import re
 import secrets
+from urllib.parse import parse_qs, urlencode
 
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from itsdangerous import BadSignature, TimestampSigner
 
 from .agents import dialogue, live
 from .agents.llm import policy
@@ -61,8 +65,55 @@ def render_auth(interactive):
     return b64encode(("rihla:" + password).encode("ascii"))
 
 
-def authorize(request, expected):
-    """Render termine TLS. Seule la sonde anonyme est accessible sans identifiants."""
+_COOKIE = "__Host-nouria"
+_LIFETIME = 8 * 3600
+_LOGIN = Path(__file__).with_name("private_login.html").read_text(encoding="utf-8")
+_PRIVATE_HEADERS = {
+    "Cache-Control": "no-store",
+    "Vary": "Accept, Cookie, Authorization",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "X-Robots-Tag": "noindex, nofollow",
+    "Referrer-Policy": "origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
+                               "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+}
+
+
+def _login(message="", status=200):
+    return HTMLResponse(_LOGIN.replace("<!--notice-->", message), status, headers=_PRIVATE_HEADERS)
+
+
+async def _sign_in(request, expected, signer, path):
+    # Formulaire HTML natif. Aucun mot de passe dans l’URL ou dans le cookie.
+    headers = request.headers
+    if (headers.get("origin") != "https://" + headers["host"]
+            or headers.get("sec-fetch-site", "same-origin") != "same-origin"):
+        return _login("Rouvrez le lien dans Safari ou Chrome pour vous connecter.", 403)
+    length = headers.get("content-length", "")
+    if (headers.get("content-type", "").split(";")[0] != "application/x-www-form-urlencoded"
+            or not re.fullmatch(r"[0-9]{1,4}", length) or int(length) > 1024):
+        return _login("Formulaire invalide. Réessayez.", 400)
+    try:
+        fields = parse_qs((await request.body()).decode("ascii"), max_num_fields=2, strict_parsing=True)
+    except ValueError:
+        fields = {}
+    username = fields.get("username", [""])[0]
+    password = fields.get("password", [""])[0]
+    if ":" in username or not secrets.compare_digest(b64encode(f"{username}:{password}".encode()), expected):
+        return _login("Identifiant ou mot de passe incorrect. Réessayez.", 401)
+    query = urlencode([(k, v) for k, v in request.query_params.multi_items()
+                       if k in {"kiosk", "voiceDebug", "view", "reader"}])
+    # Seul le chemin local déjà validé est réutilisé, jamais une URL fournie.
+    response = RedirectResponse(path + ("?" + query if query else ""), 303, headers=_PRIVATE_HEADERS)
+    token = signer.sign(secrets.token_urlsafe(24)).decode("ascii")
+    response.set_cookie(_COOKIE, token, secure=True, httponly=True, samesite="lax", path="/")
+    return response
+
+
+async def authorize(request, expected):
+    """Protéger les pages, leurs ressources et les API dès le premier octet."""
     if request.method in ("GET", "HEAD") and request.scope["path"] == "/health":
         headers = {"Cache-Control": "no-store"}
         revision = os.getenv("RENDER_GIT_COMMIT", "")
@@ -71,13 +122,33 @@ def authorize(request, expected):
         return JSONResponse({"status": "ok", "mode": "simulation"}, headers=headers)
     if request.headers.get("x-forwarded-proto", request.url.scheme) != "https":
         return JSONResponse({"detail": "HTTPS_REQUIRED"}, status_code=403)
+    path = request.scope["path"]
+    page = path in {"/", "/index.html", "/demo", "/demo/", "/demo/index.html"} or (
+        path.startswith("/v2/itinerary/") and allowed("GET", path)
+    )
+    signer = TimestampSigner(expected, salt="nouria-private-v1", digest_method=sha256, key_derivation="hmac")
+    if page and request.method == "POST":
+        return await _sign_in(request, expected, signer, path)
     scheme, _, value = request.headers.get("authorization", "").partition(" ")
-    if scheme.lower() != "basic" or not secrets.compare_digest(value.encode(), expected):
-        return JSONResponse(
-            {"detail": "AUTH_REQUIRED"}, status_code=401,
-            headers={"WWW-Authenticate": 'Basic realm="NourIA"', "Cache-Control": "no-store"},
-        )
-    return None
+    if scheme.lower() == "basic" and secrets.compare_digest(value.encode(), expected):
+        return None
+    if token := request.cookies.get(_COOKIE):
+        try:
+            signer.unsign(token, max_age=_LIFETIME)
+            return None
+        except BadSignature:
+            pass
+    # L'écran de réveil Render vérifie l'adresse avec HEAD sans Accept HTML.
+    # Répondre pour le formulaire seul, sans défi Basic dans la tâche de fond.
+    if page and (request.method == "HEAD" or (
+            request.method == "GET" and "text/html" in request.headers.get("accept", ""))):
+        return _login("Votre session a expiré. Reconnectez-vous." if token else "")
+    # Les requêtes de fond du navigateur ne doivent pas ouvrir une boîte
+    # de dialogue par ressource lorsque l’accès expire.
+    headers = {"Cache-Control": "no-store"}
+    if "sec-fetch-dest" not in request.headers:
+        headers["WWW-Authenticate"] = 'Basic realm="NourIA"'
+    return JSONResponse({"detail": "AUTH_REQUIRED"}, status_code=401, headers=headers)
 
 
 def configure(lab, interactive=False, *, protected=False):

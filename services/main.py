@@ -103,7 +103,7 @@ async def invalid(request, exc):
 @app.middleware("http")
 async def guard(request: Request, call_next):
     if _render_auth is not None:
-        rejection = web_demo.authorize(request, _render_auth)
+        rejection = await web_demo.authorize(request, _render_auth)
         if rejection is not None:
             return rejection
     path = posixpath.normpath("/" + request.scope["path"].lstrip("/"))

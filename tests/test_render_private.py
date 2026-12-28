@@ -7,6 +7,8 @@ import sys
 import unittest
 from unittest.mock import patch
 
+from fastapi.testclient import TestClient
+
 from services import main, web_demo
 from services.terminal.runtime import Lab
 
@@ -57,6 +59,62 @@ class PrivateRender(unittest.TestCase):
             web_demo.configure(Lab(), interactive=True, protected=True)
             with patch.dict(os.environ, RIHLA_REALTIME="0"), self.assertRaises(RuntimeError):
                 web_demo.configure(Lab(), interactive=True, protected=True)
+
+    def test_html_login(self):
+        host = "https://localhost"
+        expected = web_demo.render_auth(True)
+        # Uniquement le filtre d’accès du vrai serveur, sans charger les poids.
+        self.enterContext(patch.object(main, "_render_auth", expected))
+        self.enterContext(patch.object(main.app.state, "web_demo", True))
+        self.enterContext(patch.object(main.app.state, "interactive", True))
+        c = self.enterContext(TestClient(main.app, base_url=host, follow_redirects=False,
+                                         headers={"accept": "text/html"}))
+        password = os.environ["RIHLA_ACCESS_PASSWORD"]
+        form = {"username": "rihla", "password": password}
+        origin = {"origin": host}
+        path = "/?kiosk=B02&voiceDebug=1"
+        itinerary = "/v2/itinerary/" + "a" * 24
+        for entry in (path, "/index.html", "/demo/", itinerary):
+            wake = c.head(entry, headers={"accept": "*/*", "sec-fetch-mode": "no-cors"})
+            self.assertEqual(wake.status_code, 200)
+            self.assertNotIn("www-authenticate", wake.headers)
+            self.assertFalse(wake.content)
+            self.assertFalse(c.cookies)
+            response = c.get(entry)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn("www-authenticate", response.headers)
+            self.assertIn('type="password"', response.text)
+            self.assertNotIn(password, response.text)
+            self.assertNotIn("/terminal.js", response.text)
+            self.assertIn("microphone=()", response.headers["permissions-policy"])
+            self.assertEqual(response.headers["cache-control"], "no-store")
+        for url in ("/v2/status", "/terminal.js", "/admin/", "/v2/itinerary/invalid"):
+            self.assertEqual(c.get(url).status_code, 401)
+            self.assertEqual(c.head(url).status_code, 401)
+        self.assertEqual(c.post(path, data=form, headers={"origin": "https://elsewhere.test"}).status_code, 403)
+        self.assertEqual(c.post(path, data=form).status_code, 403)
+        self.assertEqual(c.post(path, data=form, headers={**origin, "x-forwarded-proto": "http"}).status_code, 403)
+        self.assertEqual(c.post(path, json=form, headers=origin).status_code, 400)
+        bad = c.post(path, data={**form, "password": "incorrect"}, headers=origin)
+        self.assertEqual(bad.status_code, 401)
+        self.assertNotIn("www-authenticate", bad.headers)
+        self.assertFalse(c.cookies)
+        ok = c.post(path + "&next=https://elsewhere.test", data=form, headers=origin)
+        self.assertEqual(ok.status_code, 303)
+        self.assertEqual(ok.headers["location"], path)
+        for flag in ("HttpOnly", "Secure", "Path=/", "SameSite=lax"):
+            self.assertIn(flag, ok.headers["set-cookie"])
+        self.assertNotIn(password, ok.headers["set-cookie"])
+        self.assertIn("/terminal.js", c.get(path).text)
+        self.assertEqual(c.get("/v2/status").status_code, 200)
+        self.assertEqual(c.get("/admin/").status_code, 404)
+        self.assertEqual(c.post("/v2/session", json={}).status_code, 403)
+        self.assertEqual(c.post(itinerary, data=form, headers=origin).headers["location"], itinerary)
+        with patch.object(web_demo, "_LIFETIME", -1):
+            self.assertIn("expiré", c.get("/").text)
+            self.assertEqual(c.get("/v2/status").status_code, 401)
+        with patch.object(main, "_render_auth", secrets.token_bytes(32)):
+            self.assertEqual(c.get("/terminal.js").status_code, 401)
 
     def test_protected_service(self):
         script = """

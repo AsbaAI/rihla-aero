@@ -16,13 +16,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 @contextmanager
-def demo():
+def demo(*, tls=None):
     with patch.dict(os.environ, RIHLA_SETTINGS_PATH=":memory:", RIHLA_USB_KIOSK="",
                     RIHLA_LLM_URL="", RIHLA_FIDS_URL=""), socket.socket() as sock:
         from services.main import app
 
         sock.bind(("127.0.0.1", 0))
-        server = uvicorn.Server(uvicorn.Config(app, log_level="error", access_log=False))
+        server = uvicorn.Server(uvicorn.Config(app, log_level="error", access_log=False, **(tls or {})))
         runner = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
         runner.start()
         try:
@@ -31,7 +31,8 @@ def demo():
                     break
                 time.sleep(0.05)
             assert server.started
-            yield f"http://127.0.0.1:{sock.getsockname()[1]}"
+            scheme = "https" if tls else "http"
+            yield f"{scheme}://127.0.0.1:{sock.getsockname()[1]}"
         finally:
             server.should_exit = True
             runner.join(6)

@@ -734,11 +734,21 @@ def exercise_focus_realtime(page, host, *, paired=True, lang=None):
         page.add_init_script(f"window.testVoiceClip = '/voice/scan-{lang}.mp3'")
     page.add_init_script("""
         window.synthetic = window.crowd = true;
-        window.pairCount = 0;
+        // Le préchauffage local peut finir avant la réponse SDP. Compter les
+        // chaînes actives simultanément et contrôler aussi leur libération.
+        window.activePairs = new Set();
+        window.maxPairs = 0;
         window.AudioWorkletNode = class extends AudioWorkletNode {
             constructor(context, name, options) {
                 super(context, name, options);
-                if (name === 'nouria-front') pairCount++;
+                if (name === 'nouria-front') {
+                    activePairs.add(this);
+                    maxPairs = Math.max(maxPairs, activePairs.size);
+                }
+            }
+            disconnect(...args) {
+                super.disconnect(...args);
+                if (!args.length) activePairs.delete(this);
             }
         };
     """)
@@ -759,6 +769,8 @@ def exercise_focus_realtime(page, host, *, paired=True, lang=None):
         page.wait_for_function("() => sent.some(e => e.type === 'response.create')")
         page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
         expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        if paired:
+            page.wait_for_function("() => activePairs.size === 1", timeout=2500)
         assert page.evaluate("""paired => {
             const stream = new MediaStream([micTrack]);
             const meter = audioInput.createAnalyser();
@@ -771,8 +783,8 @@ def exercise_focus_realtime(page, host, *, paired=True, lang=None):
             }, 25);
             // Une seule chaîne stéréo, partagée par WebRTC et le tampon local.
             const profileOK = paired
-                ? tracks[1].getSettings().channelCount === 2 && pairCount === 1
-                : pairCount === 0;
+                ? tracks[1].getSettings().channelCount === 2 && activePairs.size === 1 && maxPairs === 1
+                : maxPairs === 0;
             return profileOK && micTrack.enabled && micTrack.id !== tracks[1].id;
         }""", paired)
         page.evaluate("stopText => { talk(); turn('noise',stopText); }", case.stop)
@@ -802,6 +814,7 @@ def exercise_focus_realtime(page, host, *, paired=True, lang=None):
         assert page.evaluate("!micTrack.enabled")
         ui("#standby").click()
         assert page.evaluate("tracks.every(t => t.readyState === 'ended') && micTrack.readyState === 'ended'")
+        assert page.evaluate("paired => !activePairs.size && maxPairs === Number(paired)", paired)
 
 
 def exercise_confidence(page, host):

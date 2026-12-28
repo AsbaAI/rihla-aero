@@ -7,7 +7,7 @@ import posixpath
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -144,7 +144,11 @@ async def guard(request: Request, call_next):
                 limit = 131072  # Une vignette JPEG, côté long de 448 px maximum.
             if not length.isdecimal() or len(length) > 6 or int(length) > limit:
                 return JSONResponse({"detail": "REQUEST_SIZE"}, status_code=413)
-    response = await call_next(request)
+    if (app.state.protected and request.method in {"GET", "HEAD"}
+            and request.scope["path"] in {"/", "/index.html"}):
+        response = HTMLResponse(web_demo.mobile_home())
+    else:
+        response = await call_next(request)
     response.headers.update(
         {
             "Cache-Control": "no-store",

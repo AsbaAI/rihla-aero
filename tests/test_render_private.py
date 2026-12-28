@@ -65,6 +65,7 @@ class PrivateRender(unittest.TestCase):
         expected = web_demo.render_auth(True)
         # Uniquement le filtre d’accès du vrai serveur, sans charger les poids.
         self.enterContext(patch.object(main, "_render_auth", expected))
+        self.enterContext(patch.object(main.app.state, "protected", True))
         self.enterContext(patch.object(main.app.state, "web_demo", True))
         self.enterContext(patch.object(main.app.state, "interactive", True))
         c = self.enterContext(TestClient(main.app, base_url=host, follow_redirects=False,
@@ -74,6 +75,12 @@ class PrivateRender(unittest.TestCase):
         origin = {"origin": host}
         path = "/?kiosk=B02&voiceDebug=1"
         itinerary = "/v2/itinerary/" + "a" * 24
+        for navigation in ({"sec-fetch-dest": "document"}, {"sec-fetch-mode": "navigate"},
+                           {"user-agent": "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15"}):
+            headers = {"accept": "*/*", **navigation}
+            self.assertIn('type="password"', c.get(path, headers=headers).text)
+            for asset in ("/terminal.js", "/terminal.css", "/v2/status"):
+                self.assertEqual(c.get(asset, headers=headers).status_code, 401)
         for entry in (path, "/index.html", "/demo/", itinerary):
             wake = c.head(entry, headers={"accept": "*/*", "sec-fetch-mode": "no-cors"})
             self.assertEqual(wake.status_code, 200)
@@ -105,7 +112,12 @@ class PrivateRender(unittest.TestCase):
         for flag in ("HttpOnly", "Secure", "Path=/", "SameSite=lax"):
             self.assertIn(flag, ok.headers["set-cookie"])
         self.assertNotIn(password, ok.headers["set-cookie"])
-        self.assertIn("/terminal.js", c.get(path).text)
+        home = c.get(path)
+        self.assertIn("/terminal.js", home.text)
+        self.assertNotIn('rel="stylesheet"', home.text)
+        self.assertIn("body[data-ui=", home.text)
+        self.assertEqual(home.text, c.get("/index.html").text)
+        self.assertEqual(home.headers["cache-control"], "no-store")
         self.assertEqual(c.get("/v2/status").status_code, 200)
         self.assertEqual(c.get("/admin/").status_code, 404)
         self.assertEqual(c.post("/v2/session", json={}).status_code, 403)

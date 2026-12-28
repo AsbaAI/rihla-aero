@@ -18,6 +18,7 @@ def exercise(browser, host, password):
     page = browser.new_page(ignore_https_errors=True, viewport={"width": 390, "height": 844},
                             is_mobile=True, has_touch=True, reduced_motion="reduce")
     ui = page.locator
+    page.add_init_script("delete Object.hasOwn")
     errors, requests = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("request", lambda req: requests.append(req.url))
@@ -39,6 +40,7 @@ def exercise(browser, host, password):
     expect(ui("#loadingStatus")).to_contain_text("automatique")
     expect(ui("#startup")).to_be_hidden(timeout=9000)
     expect(ui("#kioskLocation")).to_contain_text("B02")
+    assert not any(url.endswith(".css") for url in requests)
     assert page.url == address and all(password not in url for url in requests)
     assert page.evaluate("document.cookie === ''")
     assert not any("/v2/presence" in url for url in requests)

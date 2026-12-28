@@ -1,6 +1,7 @@
 """Profils de démonstration isolés des interfaces du laboratoire."""
 
 from base64 import b64encode
+from functools import lru_cache
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -67,10 +68,24 @@ def render_auth(interactive):
 
 _COOKIE = "__Host-nouria"
 _LIFETIME = 8 * 3600
+_TERMINAL = Path(__file__).resolve().parents[1] / "apps" / "terminal"
+_STYLESHEET = re.compile(r'<link (?=[^>]*rel="stylesheet")[^>]*href="/([a-z-]+\.css)"[^>]*>')
+
+
+@lru_cache(maxsize=1)
+def mobile_home():
+    """Garder l’ordre des styles sans attendre douze requêtes réseau sur mobile."""
+    def inline(match):
+        sheet = (_TERMINAL / match[1]).read_text(encoding="utf-8")
+        return f"<style>{sheet}</style>"
+
+    return _STYLESHEET.sub(inline, (_TERMINAL / "index.html").read_text(encoding="utf-8"))
+
+
 _LOGIN = Path(__file__).with_name("private_login.html").read_text(encoding="utf-8")
 _PRIVATE_HEADERS = {
     "Cache-Control": "no-store",
-    "Vary": "Accept, Cookie, Authorization",
+    "Vary": "Accept, Cookie, Authorization, Sec-Fetch-Dest, Sec-Fetch-Mode",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "X-Robots-Tag": "noindex, nofollow",
@@ -140,8 +155,12 @@ async def authorize(request, expected):
             pass
     # L'écran de réveil Render vérifie l'adresse avec HEAD sans Accept HTML.
     # Répondre pour le formulaire seul, sans défi Basic dans la tâche de fond.
-    if page and (request.method == "HEAD" or (
-            request.method == "GET" and "text/html" in request.headers.get("accept", ""))):
+    browser = (request.headers.get("sec-fetch-dest") == "document"
+               or request.headers.get("sec-fetch-mode") == "navigate"
+               or "text/html" in request.headers.get("accept", "").lower()
+               or ("AppleWebKit/" in request.headers.get("user-agent", "")
+                   and request.headers.get("accept", "*/*") == "*/*"))
+    if page and (request.method == "HEAD" or (request.method == "GET" and browser)):
         return _login("Votre session a expiré. Reconnectez-vous." if token else "")
     # Les requêtes de fond du navigateur ne doivent pas ouvrir une boîte
     # de dialogue par ressource lorsque l’accès expire.

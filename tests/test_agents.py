@@ -30,6 +30,20 @@ def http_reply(data, code=200):
 
 
 class DialogTests(unittest.TestCase):
+    def test_spoken_revisions(self):
+        for text, lang in [
+            ("La pharmacie… non, les toilettes", "fr"),
+            ("The pharmacy, no, I mean the restrooms", "en"),
+            ("La farmacia, no, los baños", "es"),
+            ("الصيدلية لا أقصد دورات المياه", "ar"),
+            ("الفرماسيان لا قصدي الطواليط", "ma"),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(answer(text, lang, DEMO)["poi"], "poi.wc")
+        for text in ("The pharmacy… no", "La farmacia no", "الصيدلية لا", "Les toilettes… non"):
+            with self.subTest(text=text):
+                self.assertEqual(answer(text, "fr", DEMO)["intent"], "rephrase")
+
     def test_language_and_selection(self):
         for text, lang, code in [
             ("Où se trouve ma porte pour Séoul ?", "fr", "RX101"),
@@ -56,6 +70,12 @@ class DialogTests(unittest.TestCase):
             ("أين دورات المياه؟", "ar"),
             ("عافاك فين كاينة الصيدلية؟", "ma"),
             ("Bghit nmchi l pharmacy", "ma"),
+            ("Où est le check-in ?", "fr"),
+            ("Where is the cafeteria?", "en"),
+            ("¿Dónde está el check-in?", "es"),
+            ("أريد أن أصلي", "ar"),
+            ("fin kaynin les toilettes", "ma"),
+            ("فين كاينين الطواليت", "ma"),
         ]:
             with self.subTest(text=text):
                 result = answer(text, "fr", auto)
@@ -64,10 +84,21 @@ class DialogTests(unittest.TestCase):
                 self.assertEqual(locked["lang"], "es")
                 self.assertEqual(locked["intent"], result["intent"])
                 self.assertNotIn("detected_language", locked)
-        for token in ("RX101", "OK", "A03"):
+        for token in ("RX101", "OK", "A03", "واخا", "نعم", "لا"):
             self.assertNotIn("detected_language", answer(token, "fr", auto))
         emergency = answer("My child is lost", "ma", fixed)
         self.assertEqual((emergency["lang"], emergency["assist"]), ("ma", "lost_child"))
+
+    def test_refused_place_is_not_a_destination(self):
+        for text in ("I don't want coffee", "No quiero la farmacia", "ما بغيتش القهوة", "لا أريد القهوة"):
+            with self.subTest(text=text):
+                result = answer(text, "fr", dict(DEMO, language_mode="auto"))
+                self.assertEqual(result["intent"], "rephrase")
+                self.assertNotIn("detected_language", result)
+        for text in ("I don't want coffee but the toilets", "No quiero la farmacia sino los baños",
+                     "لا أريد القهوة بل المرحاض"):
+            with self.subTest(text=text):
+                self.assertEqual(answer(text, "fr", DEMO)["intent"], "toilet")
 
     def test_never_guess_flight(self):
         for text, intent in [("RX999", "unknown"), ("RX101 ou RX102", "ambiguous"),

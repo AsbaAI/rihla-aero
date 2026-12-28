@@ -33,9 +33,10 @@ def exercise(page, url, key):
     page.goto(url)
     page.locator('[data-flight="RX101"]').click()
     page.locator("#routeQr").click()
-    route = scan(page.locator(".passQR img"))
+    route = scan(page.locator("#routeFinish img"))
     assert "A03" in route and "RX101" not in route
-    page.locator("#close").click()
+    expect(page.locator("#routeFinish [role=timer]")).to_contain_text("8 s")
+    page.locator("#hideRouteQr").click()
     page.locator("#coffee").click()
     small = scan(page.locator("#couponCard img"))
     page.locator("#couponCard .passZoom").click()

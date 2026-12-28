@@ -9,17 +9,14 @@ from services.agents import dialogue, router
 
 
 # Rester en détection automatique tant que le passager n'a choisi aucune
-# langue. Le contexte guide l'orthographe sans suggérer d'horaire ni de vol.
+# langue. Une énumération de services peut être récitée pendant un silence.
 TRANSCRIPTION_PROMPT = (
     "Transcris fidèlement la voix au premier plan, dans la langue parlée "
     "(français, darija, arabe, English ou español), sans traduire ni répondre. "
     "Ignore les annonces de fond et les conversations éloignées. "
     "Garde les négations, corrections, réponses brèves, lettres et chiffres. "
-    "Ne complète pas les mots inaudibles. Aéroport au Maroc. "
-    "Vocabulaire possible : NourIA, toilettes, WC, salle de prière, pharmacie, "
-    "bagages, porte, vol, billet, café, ascenseur, escaliers, correspondance, "
-    "restrooms, prayer room, boarding pass, equipaje, baños, puerta, "
-    "فين، عافاك، الطواليط، الصيدلية، المصلى. Ne récite pas la liste."
+    "Préserve les passages entre darija et français. Si aucune parole n'est "
+    "intelligible, laisse la transcription vide. Contexte : borne d'aéroport au Maroc."
 )
 
 
@@ -41,24 +38,24 @@ async def connect(offer, style="marin"):
     # d’ambiance de borne ne demandent pas le même traitement de bruit.
     distant = os.getenv("RIHLA_MIC_PROFILE") == "far_field"
     config = {
-        "type": "realtime", "model": "gpt-realtime", "output_modalities": ["audio"],
+        "type": "realtime", "model": dialogue.REALTIME_MODEL, "output_modalities": ["audio"],
+        "reasoning": {"effort": "minimal"},
         "instructions": (
             "Tu es NourIA, hôtesse virtuelle au Maroc. Garde le même timbre, chaleureux et souriant. "
             "Parle comme à une seule personne, avec des pauses brèves. En cas de stress, reste calme. "
-            "Reprends le contexte sans répéter sa demande. Évite les formules automatiques. "
-            "Réponds dans la langue du voyageur, français par défaut, darija, arabe standard, anglais ou espagnol. "
-            "Une ou deux phrases, sans salutation répétée. Si le son est ambigu, demande de préciser. "
-            "Pour tout service, oriente vers le menu de la borne. Ne donne jamais toi-même de "
+            "Ta seule tâche de sortie est de lire mot pour mot la citation fournie par la borne. "
+            "Ne réponds jamais directement à la conversation. N’ajoute aucune "
             "direction, horaire, porte, offre ou information opérationnelle. Ne prétends jamais "
             "avoir contacté quelqu’un. Ne demande aucune donnée personnelle."
         ),
         "audio": {
             "input": {
                 "noise_reduction": {"type": "far_field" if distant else "near_field"},
-                "transcription": {"model": "gpt-4o-transcribe", "prompt": TRANSCRIPTION_PROMPT},
-                "turn_detection": {"type": "server_vad", "threshold": 0.52 if distant else 0.45, "prefix_padding_ms": 420,
-                                   "silence_duration_ms": 410, "create_response": False,
-                                   "interrupt_response": False},
+                "transcription": {"model": "gpt-live-transcribe", "prompt": TRANSCRIPTION_PROMPT,
+                                  "languages": ["fr", "en", "ar", "es"]},
+                # Le terminal détecte les tours sur la même piste filtrée que
+                # celle envoyée. Aucune réponse ni interruption automatique.
+                "turn_detection": None,
             },
             "output": {"voice": voice},
         },

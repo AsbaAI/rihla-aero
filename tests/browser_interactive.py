@@ -9,8 +9,14 @@ from unittest.mock import patch
 from playwright.sync_api import expect, sync_playwright
 
 from browser_directions import demo
+from journey_cases import CASES
 from services.terminal import api, speech
 from services.vision import proximity
+
+
+# Le carré central (270 × 270) commence en x=105. Dans le visage de 54 × 54,
+# la zone des lèvres correspond à x=226,5…253,5 et y=141,75…155,25.
+FRONT = {"frame": [.4, .4, .2, .2], "mouth": [.25, .625, .5, .25]}
 
 
 def setup(page):
@@ -35,31 +41,74 @@ def setup(page):
             frame.width = 480;
             frame.height = 270;
             const ctx = frame.getContext('2d');
-            stream = frame.captureStream(10);
+            stream = frame.captureStream(window.crowd ? 20 : 10);
             const camera = stream.getVideoTracks()[0];
             const loop = setInterval(() => {
               if (camera.readyState === 'ended') return clearInterval(loop);
+              if (window.crowd) {
+                ctx.fillStyle = "#999";
+                ctx.fillRect(0, 0, frame.width, frame.height);
+                ctx.fillStyle = "#111";
+                const moving = Math.floor(performance.now() / 180) % 2;
+                if (!window.solo) {
+                  ctx.fillRect(154, 142, 20, moving ? 10 : 2);
+                  ctx.fillRect(306, 142, 20, moving ? 2 : 10);
+                }
+                const height = window.silentOpening || window.lipHeight?.() || 2;
+                ctx.fillRect(230, 148 - Math.floor(height / 2), 20, height);
+                window.lastHeight = height;
+                return;
+              }
               ctx.fillStyle = 'hsl(' + Date.now() % 360 + ', 60%, 60%)';
               ctx.fillRect(0, 0, frame.width, frame.height);
-            }, 90);
+            }, window.crowd ? 45 : 90);
           } else if (window.synthetic && constraints.audio) {
             window.audioInput = new AudioContext();
             await audioInput.resume();
             window.dest = audioInput.createMediaStreamDestination();
             stream = dest.stream;
-            const wav = await fetch('/voice/coffee-fr.mp3').then(r=>r.arrayBuffer());
+            const wav = await fetch(window.testVoiceClip || '/voice/coffee-fr.mp3').then(r=>r.arrayBuffer());
             const sample = await audioInput.decodeAudioData(wav);
-            window.talk = () => {
+            window.talk = (front = false) => {
               const clip = audioInput.createBufferSource();
               clip.buffer = sample;
               clip.connect(dest);
-              clip.start(0, .4, .7);
+              const start = audioInput.currentTime;
+              // Adapter l'ouverture de la bouche à l'énergie du même extrait
+              // de voix par tranches de 50 ms, sur l'horloge de lecture.
+              window.lipHeight = front ? () => {
+                const dt = audioInput.currentTime - start;
+                if (dt >= .7) return 2;
+                const data = sample.getChannelData(0), n = Math.round(sample.sampleRate * .05);
+                const begin = Math.round((.4 + Math.floor(dt / .05) * .05) * sample.sampleRate);
+                let sum = 0;
+                for (let i = begin; i < begin+n; i++) sum += data[i] ** 2;
+                return 2 + Math.min(10, Math.round(60 * Math.sqrt(sum / n)));
+              } : null;
+              clip.start(start, .4, .7);
             };
           } else stream = await capture(constraints);
           tracks.push(...stream.getTracks());
           return stream;
         };
     """)
+
+
+def close_route_prompt(page, *, live=False):
+    """Un geste volontaire permet de redemander sans attendre l'accueil."""
+    mic = page.locator("#mic")
+    expect(mic).to_have_attribute("data-phase", "guiding")
+    if live:
+        page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
+        expect(page.locator("#routeFinish")).to_have_attribute("data-phase", "thanks", timeout=7000)
+        page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
+    expect(page.locator("#routeFinish img")).to_be_visible(timeout=9000)
+    expect(mic).to_have_attribute("data-phase", "guiding")
+    if live:
+        assert page.evaluate("!micTrack.enabled && micTrack.readyState === 'live'")
+        page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
+    page.locator("#hideRouteQr").click()
+    expect(mic).to_have_attribute("data-phase", "listening")
 
 
 def exercise(page, host):
@@ -84,7 +133,7 @@ def exercise(page, host):
     page.wait_for_timeout(2200)
     expect(ui("#guide")).to_be_hidden()
     expect(ui("#destination")).to_contain_text("A03", timeout=7000)
-    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    close_route_prompt(page)
     assert page.evaluate("tracks.length === 1 && tracks[0].enabled")
     ui("#mic").click()
     expect(ui("#mic")).to_have_accessible_name("Parler à NourIA")
@@ -114,6 +163,10 @@ def exercise(page, host):
 def exercise_noisy(page, host, *, constant=False):
     """Un son persistant ne doit pas obliger à attendre dix secondes."""
     setup(page)
+    if not constant:
+        # Tester le repli quand le module est indisponible. Le VAD neuronal
+        # peut couper une sinusoïde avant la seconde prévisualisation.
+        page.route("**/vendor/audio/rnnoise.wasm", lambda route: route.abort())
     page.add_init_script("window.synthetic = true")
     ui = page.locator
     samples = []
@@ -176,6 +229,7 @@ def exercise_interrupt(page, host):
             lines.push(item.text);
             item.onstart?.();
             window.blockedSpeech = true;
+            window.finishSpeaking = () => { window.blockedSpeech = false; item.onend?.(); };
         };
         speechSynthesis.cancel = () => {
             if (window.blockedSpeech) window.interrupted = performance.now();
@@ -183,20 +237,31 @@ def exercise_interrupt(page, host):
         };
     """)
     ui = page.locator
-    with patch.object(speech, "recognize", side_effect=["Comment allez-vous ?", "Où sont les toilettes ?", "Non"]):
+    replies = iter(["Comment allez-vous ?", "Où sont les toilettes ?", "Non"])
+
+    def decode(raw, lang, *, partial=False):
+        return "" if partial else next(replies)
+
+    with patch.object(speech, "recognize", side_effect=decode):
         page.goto(host)
         ui("#mic").click()
         ui("#content .major").click()
         expect(ui("#mic")).to_have_attribute("data-phase", "listening")
         page.evaluate("talk()")
         expect(ui("#reply")).to_contain_text("Très bien")
-        expect(ui("#mic")).to_have_attribute("data-phase", "reply")
+        expect(ui("#mic")).to_have_attribute("data-phase", "answer")
         page.wait_for_function("() => tracks.at(-1).enabled && window.blockedSpeech")
         page.evaluate("window.onset = performance.now(); talk()")
-        page.wait_for_function("() => window.interrupted > onset", timeout=1800)
-        print("Interruption vocale (ms)", page.evaluate("Math.round(interrupted-onset)"), flush=True)
+        page.wait_for_timeout(1600)
+        assert page.evaluate("window.blockedSpeech && !(window.interrupted > onset)")
+        expect(ui("#checkRequest")).to_be_hidden()
+        expect(ui("#capturedText")).to_have_text("Comment allez-vous ?")
+        page.evaluate("finishSpeaking()")
+        if page.evaluate("blockedSpeech"):
+            page.evaluate("finishSpeaking()")
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        page.evaluate("talk()")
         expect(ui("#intentTitle")).to_contain_text("toilettes")
-        assert not page.evaluate("lines.some(t => t.includes('votre voyage'))")
         expect(ui("#voiceClock")).to_be_hidden()
         page.wait_for_function("() => tracks.at(-1).enabled && window.blockedSpeech")
         page.evaluate("talk()")
@@ -241,7 +306,7 @@ def exercise_device(page, host):
     ui("#question").fill("Comment allez-vous ?")
     ui("#send").click()
     expect(ui("#reply")).to_contain_text("tout se passe bien")
-    assert page.evaluate("calls.length === 1 && destroyed === 1")
+    assert page.evaluate("calls.length === 1 && destroyed === 1 && !('passenger' in calls[0])")
     page.evaluate('window.modelReply = "une porte inventée"')
     ui("#question").fill("Merci")
     ui("#send").click()
@@ -259,8 +324,8 @@ def exercise_kits(page, host):
     ui = page.locator
     zone = "group"
 
-    def observe(raw, pair):
-        assert pair == "MA,ES"
+    def observe(raw, pair, *, framing):
+        assert pair == "MA,ES" and framing
         return {"zone": zone, "side": "team" if zone == "near" else None}
 
     with patch.object(api, "face_available", return_value=True), patch.object(
@@ -274,15 +339,108 @@ def exercise_kits(page, host):
         expect(ui("#kit0 option[value=ES]")).to_have_js_property("disabled", True)
         ui("#content .major").click()
         expect(ui("#zone")).to_contain_text("Plusieurs personnes")
+        expect(ui("#groupAccess")).to_be_visible()
+        expect(ui("#mic")).to_be_disabled()
         assert page.evaluate("tracks.length === 1 && tracks[0].kind === 'video'")
         zone = "near"
         expect(ui("#fanWelcome")).to_contain_text("Maroc", timeout=8500)
+        expect(ui("#groupAccess")).to_be_hidden()
         assert sensor.call_count >= 4
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=11000)
         assert page.evaluate("tracks.length === 2 && lines.some(s => s.includes('Maroc'))")
         zone = "group"
         page.wait_for_function("() => tracks[1].readyState === 'ended'")
         expect(ui("#fanWelcome")).to_be_hidden()
+        ui("#standby").click()
+        assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
+
+
+def exercise_focus(page, host):
+    setup(page)
+    page.add_init_script("window.synthetic = window.crowd = true")
+    ui = page.locator
+    zone = {"zone": "focus", "side": None, **FRONT}
+    with patch.object(proximity, "detect_zone", side_effect=lambda raw, *, framing: zone), \
+            patch.object(api, "face_available", return_value=True), \
+            patch.object(speech, "recognize", return_value="Où est la salle de prière ?") as recognize:
+        page.goto(host)
+        ui("#handsFree").click()
+        ui("#content .major").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        expect(ui("#zone")).to_contain_text("Parlez face")
+        # Deux bouches latérales en mouvement et une voix enregistrée.
+        page.evaluate("talk()")
+        page.wait_for_timeout(1550)
+        assert recognize.call_count == 0
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        page.evaluate("talk(true)")
+        expect(ui("#mic")).to_have_attribute("data-phase", "hearing")
+        expect(ui("#intentTitle")).to_contain_text("prière")
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        expect(ui("#voiceClock")).to_be_hidden()
+        page.wait_for_timeout(3300)
+        expect(ui("#guide")).to_be_hidden()
+        assert page.evaluate("tracks.length === 2")
+        ui("#checkYes").click()
+        expect(ui("#destination")).to_contain_text("prière")
+        close_route_prompt(page)
+        ui("#tourTab").click()
+        ui("#tour button").filter(has_text="Lecture").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
+        count = recognize.call_count
+        zone = "group"
+        page.evaluate("talk(true)")
+        page.wait_for_timeout(1400)
+        # Un rendu 3D lent peut périmer la caméra avant la réponse "group".
+        # Une fermeture de sécurité est permise, jamais une nouvelle dictée.
+        expect(ui("#zone")).to_contain_text("Une à la fois")
+        assert ui("#mic").get_attribute("data-phase") == "guiding" or page.evaluate(
+            "tracks[1].readyState === 'ended'")
+        assert recognize.call_count == count
+        expect(ui("#guide")).to_be_visible()
+        ui("#tour button").filter(has_text="Pause").click()
+        page.wait_for_function("() => tracks[1].readyState === 'ended'")
+        ui("#standby").click()
+        assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
+
+
+def exercise_focus_solo(page, host):
+    """Après le départ des voisins, une bouche immobile ne bloque pas une voix seule."""
+    setup(page)
+    page.add_init_script("window.synthetic = window.crowd = true")
+    ui = page.locator
+    zone = {"zone": "focus", **FRONT}
+    with patch.object(proximity, "detect_zone", side_effect=lambda raw, *, framing: zone), \
+            patch.object(api, "face_available", return_value=True), \
+            patch.object(speech, "recognize", return_value="Où sont les toilettes ?") as recognize:
+        page.goto(host)
+        ui("#handsFree").click()
+        ui("#content .major").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        expect(ui("#zone")).to_contain_text("Parlez face")
+        page.evaluate("window.solo = true")
+        zone = {"zone": "near", **FRONT}
+        expect(ui("#zone")).to_contain_text("Caméra active")
+        page.evaluate("talk()")
+        expect(ui("#intentTitle")).to_contain_text("toilettes")
+        expect(ui("#voiceClock")).to_be_visible()
+        assert recognize.call_count >= 1 and page.evaluate("tracks.length === 2 && lastHeight === 2")
+        # Si les voisins reviennent pendant la confirmation, couper la
+        # validation silencieuse sans redemander les capteurs.
+        page.evaluate("window.solo = false")
+        zone = {"zone": "focus", **FRONT}
+        expect(ui("#zone")).to_contain_text("Parlez face")
+        expect(ui("#voiceClock")).to_be_hidden()
+        # L'absence de réponse ne vaut plus confirmation pour cette demande,
+        # même lorsque la personne se retrouve de nouveau seule.
+        page.evaluate("window.solo = true")
+        zone = {"zone": "near", **FRONT}
+        expect(ui("#zone")).to_contain_text("Caméra active")
+        page.wait_for_timeout(3300)
+        expect(ui("#voiceClock")).to_be_hidden()
+        expect(ui("#checkRequest")).to_be_visible()
+        expect(ui("#guide")).to_be_hidden()
+        assert page.evaluate("tracks.length === 2")
         ui("#standby").click()
         assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
 
@@ -304,12 +462,16 @@ def exercise_auto(page, host):
         if os.getenv("RIHLA_DIALOG_SHOTS"):
             page.screenshot(path=os.getenv("RIHLA_DIALOG_SHOTS") + title.split()[0] + str(recognize.call_count) + ".png")
 
-    with patch.object(proximity, "detect_zone", side_effect=lambda raw: zone), \
+    answers = iter(["Où sont les toilettes ?", "Non merci.", "Salle de prière", "Oui c’est bien ça !",
+                    "Un café", "Non, plutôt les toilettes", "J’ai du mal à respirer", "Porte A01"])
+
+    def decode(raw, lang, *, partial=False):
+        # Une hypothèse intermédiaire ne consomme pas la réponse suivante.
+        return "" if partial else next(answers)
+
+    with patch.object(proximity, "detect_zone", side_effect=lambda raw, *, framing: zone), \
             patch.object(api, "face_available", return_value=True), \
-            patch.object(speech, "recognize", side_effect=[
-                "Où sont les toilettes ?", "Non merci.", "Salle de prière", "Oui c’est bien ça !",
-                "Un café", "Non, plutôt les toilettes", "J’ai du mal à respirer", "Porte A01",
-            ]) as recognize:
+            patch.object(speech, "recognize", side_effect=decode) as recognize:
         page.goto(host)
         expect(ui("#handsFree")).to_be_visible()
         if os.getenv("RIHLA_DIALOG_SHOTS"):
@@ -350,6 +512,7 @@ def exercise_auto(page, host):
         speak()
         expect(ui("#destination")).to_contain_text("prière")
         assert page.evaluate("tracks.length === 2")
+        close_route_prompt(page)
         speak()
         check("Pause café")
         speak()
@@ -360,11 +523,17 @@ def exercise_auto(page, host):
         expect(ui("#modal")).to_contain_text("secours")
         expect(ui("#guide")).to_be_hidden()
         expect(ui("#checkRequest")).to_be_hidden()
-        assert page.evaluate("tracks[1].readyState === 'ended'")
+        expect(ui("#mic")).to_have_attribute("data-phase", "held")
+        assert page.evaluate("tracks.length === 2 && tracks.every(t=>t.readyState === 'live')")
+        count = recognize.call_count
+        page.evaluate("talk()")
+        page.wait_for_timeout(1450)
+        assert recognize.call_count == count
         ui("#close").click()
         # Retour automatique au mode mains libres, sans second appui sur le micro.
         speak()
         check("Porte A01")
+        assert page.evaluate("tracks.length === 2")
         zone = "middle"
         expect(ui("#stage")).to_have_attribute("data-approach", "middle")
         expect(ui("#checkRequest")).to_be_hidden()
@@ -373,7 +542,7 @@ def exercise_auto(page, host):
         page.wait_for_timeout(3650)
         expect(ui("#guide")).to_be_hidden()
         expect(ui("#zone")).to_contain_text("Micro coupé")
-        assert recognize.call_count == 8
+        assert sum(not call.kwargs.get("partial") for call in recognize.call_args_list) == 8
         zone = "near"
         expect(ui("#voiceStatus")).to_contain_text("Bonjour")
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
@@ -414,13 +583,18 @@ def check_language_turns(page):
     assert page.evaluate("""sent.some(e => e.session?.audio?.input?.turn_detection?.threshold === .52 &&
         e.session.audio.input.transcription?.prompt?.includes("négations"))""")
     page.evaluate("turn('es-2', 'No, la pharmacie')")
-    expect(ui("#intentTitle")).to_have_text("¿La farmacia?")
+    expect(ui("#intentTitle")).to_contain_text("farmacia. ¿Quiere ir al mostrador de información?")
+    page.evaluate("emit('output_audio_buffer.stopped', {response_id:'test'})")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    expect(ui("#voiceClock")).to_be_hidden()
+    page.wait_for_timeout(3500)
+    expect(ui("#guide")).to_be_hidden()
+    expect(ui("#checkRequest")).to_be_visible()
     assert page.evaluate("sent.filter(e => e.response?.instructions?.includes('¡Hola')).length === 1")
     page.evaluate("turn('es-3', 'sí')")
     expect(ui("#guide")).to_be_visible()
     expect(ui("html")).to_have_attribute("lang", "es")
-    page.evaluate("emit('output_audio_buffer.stopped', {response_id:'test'})")
-    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    close_route_prompt(page, live=True)
     ui('[data-lang="en"]').click()
     expect(ui("#autoLanguage")).to_have_attribute("aria-pressed", "false")
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")
@@ -437,7 +611,8 @@ def check_language_turns(page):
     page.evaluate("turn('ma-1','عافاك فين كاينة الصيدلية؟')")
     expect(ui("html")).to_have_attribute("lang", "ary")
     expect(ui("html")).to_have_attribute("dir", "rtl")
-    expect(ui("#intentTitle")).to_have_text("الفرماسيان؟")
+    expect(ui("#intentTitle")).to_contain_text("الفرماسيان")
+    expect(ui("#intentTitle")).to_contain_text("لمكتب المعلومات")
     assert page.evaluate("""channel === firstChannel &&
         sent.some(e => e.session?.instructions?.includes("darija marocaine")) &&
         sent.some(e => e.session?.audio?.input?.transcription?.language === "ar")""")
@@ -524,6 +699,7 @@ def check_early_turns(page):
     }""")
     expect(ui("#destination")).to_contain_text("toilettes", ignore_case=True)
     assert [r['text'] for r in requests if not r.get("preview")] == ["les toilettes"]
+    close_route_prompt(page, live=True)
     page.evaluate("""() => {
         emit('input_audio_buffer.speech_started', {item_id:'late'});
         emit('input_audio_buffer.speech_stopped', {item_id:'late'});
@@ -547,7 +723,143 @@ def check_early_turns(page):
     page.evaluate("turn('stop', 'stop')")
 
 
-def exercise_realtime(page, host, check_languages=False, check_early=False):
+def exercise_focus_realtime(page, host, *, paired=True, lang=None):
+    """Vérifier le niveau de la piste sortante, sans envoyer le son au réseau."""
+    from services.main import app
+    setup(page)
+    case = CASES[lang or "fr"]
+    if lang:
+        page.add_init_script(f"window.testVoiceClip = '/voice/scan-{lang}.mp3'")
+    page.add_init_script("""
+        window.synthetic = window.crowd = true;
+        window.pairCount = 0;
+        window.AudioWorkletNode = class extends AudioWorkletNode {
+            constructor(context, name, options) {
+                super(context, name, options);
+                if (name === 'nouria-front') pairCount++;
+            }
+        };
+    """)
+    mock_realtime(page)
+    ui = page.locator
+    frame = {"zone": "focus", **FRONT}
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test",
+              RIHLA_AUTO_MEDIA="0", RIHLA_MIC_PROFILE="front_pair" if paired else "near_field"), \
+            patch.object(proximity, "detect_zone", return_value=frame), \
+            patch.object(api, "face_available", return_value=True):
+        page.goto(host)
+        if lang:
+            ui(f'[data-lang="{lang}"]').click()
+        ui("#handsFree").click()
+        ui("#liveNear").check()
+        ui("#content .major").click()
+        expect(ui("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
+        page.wait_for_function("() => sent.some(e => e.type === 'response.create')")
+        page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        assert page.evaluate("""paired => {
+            const stream = new MediaStream([micTrack]);
+            const meter = audioInput.createAnalyser();
+            audioInput.createMediaStreamSource(stream).connect(meter);
+            const packet = new Float32Array(meter.fftSize);
+            window.peak = 0;
+            setInterval(() => {
+                meter.getFloatTimeDomainData(packet);
+                for (const x of packet) peak = Math.max(peak, Math.abs(x));
+            }, 25);
+            // Une seule chaîne stéréo, partagée par WebRTC et le tampon local.
+            const profileOK = paired
+                ? tracks[1].getSettings().channelCount === 2 && pairCount === 1
+                : pairCount === 0;
+            return profileOK && micTrack.enabled && micTrack.id !== tracks[1].id;
+        }""", paired)
+        page.evaluate("stopText => { talk(); turn('noise',stopText); }", case.stop)
+        page.wait_for_timeout(1350)
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        assert page.evaluate("peak === 0")
+        # La cible bouge les lèvres en silence. La phrase latérale arrive
+        # après la fermeture de la bouche, hors de la fenêtre de synchronie.
+        page.evaluate("window.silentOpening = 12")
+        page.wait_for_function("() => lastHeight === 12")
+        page.wait_for_timeout(220)
+        page.evaluate("silentOpening = 0")
+        page.wait_for_function("() => lastHeight === 2")
+        page.wait_for_timeout(350)
+        page.evaluate("talk()")
+        page.wait_for_timeout(1350)
+        assert page.evaluate("peak === 0")
+        page.evaluate("talk(true)")
+        page.wait_for_function("() => peak > .002", timeout=2500)
+        # Un premier pic de sortie peut précéder les paquets du worklet.
+        # Le serveur simulé ne doit pas rendre une phrase en une seule trame.
+        expect(ui("#mic")).to_have_attribute("data-phase", "hearing", timeout=2500)
+        page.evaluate("text => turn('front',text)", case.question)
+        expect(ui("#intentTitle")).to_have_text(case.confirmation)
+        ui("#checkYes").click()
+        expect(ui("#destination")).to_have_text(case.destination)
+        assert page.evaluate("!micTrack.enabled")
+        ui("#standby").click()
+        assert page.evaluate("tracks.every(t => t.readyState === 'ended') && micTrack.readyState === 'ended'")
+
+
+def exercise_confidence(page, host):
+    exercise_realtime(page, host, check_noise="scores")
+
+
+def exercise_silent_track(page, host):
+    exercise_realtime(page, host, check_noise="silent")
+
+
+def check_noise_turns(page, mode):
+    ui = page.locator
+    if mode == "silent":
+        # Le filtre doit réellement traiter les paquets avant d'injecter
+        # une transcription fictive très confiante sur une piste silencieuse.
+        page.wait_for_function("() => window.filteredPackets >= 15", timeout=5000)
+        page.evaluate("turn('invented', 'Où sont les toilettes ?')")
+        page.wait_for_timeout(600)
+        expect(ui("#checkRequest")).to_be_hidden()
+        expect(ui("#guide")).to_be_hidden()
+        return
+
+    page.evaluate("""window.scored = (item_id, transcript, logprob) => {
+        emit("input_audio_buffer.speech_started", {item_id});
+        emit("input_audio_buffer.speech_stopped", {item_id});
+        emit("conversation.item.input_audio_transcription.completed",
+             {item_id, transcript, logprobs:[{token:transcript, logprob}]});
+    }""")
+    page.evaluate("scored('weak', 'Where is the cafeteria?', -2.5)")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    expect(ui("html")).to_have_attribute("lang", "fr")
+    expect(ui("#checkRequest")).to_be_hidden()
+    page.evaluate("""() => {
+        emit("input_audio_buffer.speech_started", {item_id:"revised"});
+        emit("input_audio_buffer.speech_stopped", {item_id:"revised"});
+        emit("conversation.item.input_audio_transcription.delta",
+             {item_id:"revised", delta:"La pharmacie"});
+        setTimeout(() => emit("conversation.item.input_audio_transcription.completed",
+             {item_id:"revised", transcript:"La pharmacie", logprobs:[{token:"pharmacie", logprob:-3}]}), 260);
+    }""")
+    page.wait_for_timeout(780)
+    expect(ui("#checkRequest")).to_be_hidden()
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    page.evaluate("scored('medium', 'Où sont les toilettes ?', -.68)")
+    expect(ui("#intentTitle")).to_contain_text("toilettes")
+    page.evaluate("emit('output_audio_buffer.stopped', {response_id:'test'})")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    expect(ui("#voiceClock")).to_be_hidden()
+    page.wait_for_timeout(3400)
+    page.evaluate("scored('announcement', 'Dernier appel pour le vol RX101', -.02)")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    page.evaluate("scored('maybe', 'oui', -.8)")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    expect(ui("#intentTitle")).to_contain_text("toilettes")
+    expect(ui("#guide")).to_be_hidden()
+    page.evaluate("scored('certain', 'oui', -.05)")
+    expect(ui("#guide")).to_be_visible()
+
+
+def exercise_realtime(page, host, check_languages=False, check_early=False, check_noise=None):
     from services.main import app
     captured = page.locator("#capturedText")
     page.add_init_script("""
@@ -560,6 +872,29 @@ def exercise_realtime(page, host, check_languages=False, check_early=False):
         const dest = silent.createMediaStreamDestination();
         return new MediaStream([...tracks, ...dest.stream.getTracks()]);
       };
+    """)
+    # Les événements simulés sont les seules données de parole de ces
+    # tests de protocole. Le test acoustique utilise le vrai filtre.
+    if check_noise == "silent":
+        page.add_init_script("""
+            window.filteredPackets = 0;
+            window.AudioWorkletNode = class extends AudioWorkletNode {
+                constructor(context, name, options) {
+                    super(context, name, options);
+                    if (name === "rihla-voice") this.port.addEventListener("message", ({data}) => {
+                        if (Number.isFinite(data.voice)) filteredPackets++;
+                    });
+                }
+            };
+        """)
+    else:
+        page.route("**/vendor/audio/rnnoise.wasm", lambda route: route.abort())
+    mock_realtime(page)
+    run_realtime(page, host, captured, app, check_languages, check_early, check_noise)
+
+
+def mock_realtime(page):
+    page.add_init_script("""
       window.sent = [];
       window.emit = (type, data={}) => channel.onmessage({data:JSON.stringify({type,...data})});
       window.turn = (item_id, transcript) => {
@@ -583,13 +918,222 @@ def exercise_realtime(page, host, check_languages=False, check_early=False):
         setLocalDescription(s) { this.localDescription = s; }
         setRemoteDescription() {
           emit("session.created", {session:{instructions:"Conservar reglas.",
-            audio:{input:{turn_detection:{threshold:.52},transcription:{model:"gpt-4o-transcribe",prompt:"Conservar vocabulario"}}}}});
+            audio:{input:window.manualSpeech ?
+              {turn_detection:null, transcription:{model:"gpt-live-transcribe",prompt:"Conservar vocabulario",languages:["fr","en","ar","es"]}} :
+              {turn_detection:{threshold:.52},transcription:{model:"gpt-4o-transcribe",prompt:"Conservar vocabulario"}}}}});
         }
         close() {}
       };
     """)
     page.route("**/v2/realtime", lambda route: route.fulfill(json={"sdp": "v=0"}))
-    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test"):
+
+
+def read_route_qr(qr):
+    from io import BytesIO
+    from PIL import Image
+    import zxingcpp
+
+    expect(qr).to_be_in_viewport(ratio=1, timeout=7000)
+    with Image.open(BytesIO(qr.screenshot())) as image:
+        decoded = zxingcpp.read_barcode(image)
+        assert decoded
+        return decoded.text
+
+
+def exercise_journey(page, host, lang="fr", *, automatic=True):
+    """Un seul couple caméra/micro et un seul canal, de l'approche à l'accueil."""
+    from services.main import app
+    case = CASES[lang]
+    direction = "rtl" if lang in {"ar", "ma"} else "ltr"
+    setup(page)
+    page.add_init_script(f"window.synthetic = true; window.testVoiceClip = '/voice/scan-{lang}.mp3'")
+    page.route("**/vendor/audio/rnnoise.wasm", lambda route: route.abort())
+    mock_realtime(page)
+    ui = page.locator
+    requests = []
+    stages = []
+    routes = []
+    page.on("request", lambda r: routes.append(r.post_data_json["poi"]) if r.url.endswith("/v2/route") else None)
+
+    def check_language():
+        expect(ui("html")).to_have_attribute("lang", "ary" if lang == "ma" else lang)
+        expect(ui("html")).to_have_attribute("dir", direction)
+        expect(ui(f'[data-lang="{lang}"]')).to_have_attribute("aria-pressed", "true")
+        expect(ui("#autoLanguage")).to_have_attribute("aria-pressed", str(automatic).lower())
+
+    def check_voice_language():
+        # Le service regroupe les deux variantes sous « ar ». La consigne
+        # de lecture distingue toujours la darija de l'arabe standard.
+        languages = {"fr": "français", "en": "anglais", "ar": "arabe standard",
+                     "es": "espagnol", "ma": "darija marocaine"}
+        rules, code = page.evaluate("""() => {
+            const updates = sent.filter(e => e.type === 'session.update').map(e => e.session);
+            return [updates.filter(s => s.instructions).at(-1)?.instructions,
+                    updates.filter(s => s.audio?.input?.transcription).at(-1)?.audio.input.transcription.language];
+        }""")
+        assert rules and languages[lang] in rules, rules
+        assert code == ("ar" if lang == "ma" else lang), code
+
+    def turn(key, text):
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        page.evaluate("([key, text]) => turn(key, text)", [key, text])
+
+    def speech_overlap(stage):
+        stages.append(stage)
+        assert page.evaluate("""([stage, noise, stop]) => {
+            if (micTrack.enabled || micTrack.readyState !== 'live' || channel !== firstChannel ||
+                tracks.length !== 2 || !tracks.every(t => t.readyState === 'live' && t.enabled)) return false;
+            turn('noise-' + stage, noise);
+            turn('stop-' + stage, stop);
+            return !micTrack.enabled && micTrack.readyState === 'live';
+        }""", [stage, case.interruption, case.stop])
+        expect(ui("#checkRequest")).to_be_hidden()
+
+    def during_request(route):
+        data = route.request.post_data_json
+        requests.append((data["text"], data["language_mode"], data["lang"]))
+        if not data.get("preview"):
+            speech_overlap("processing")
+        route.continue_()
+
+    def finish_audio(expected):
+        expect(ui("#stage.speaking")).to_be_attached()
+        script = page.evaluate("sent.filter(e=>e.type==='response.create').at(-1).response.instructions")
+        assert expected in script, (expected, script)
+        page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
+        expect(ui("#stage.speaking")).to_have_count(0)
+
+    page.route("**/v2/ask", during_request)
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test",
+            RIHLA_AUTO_MEDIA="0", NOURIA_ROUTE_HOST="nouria.test"), \
+            patch.object(proximity, "detect_zone", return_value="near"), \
+            patch.object(api, "face_available", return_value=True):
+        page.goto(host)
+        if not automatic:
+            ui(f'[data-lang="{lang}"]').click()
+            check_language()
+        ui("#handsFree").click()
+        ui("#liveNear").check()
+        ui("#content .major").click()
+        expect(ui("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
+        page.evaluate("window.firstChannel = channel")
+        finish_audio("Bonjour" if automatic else case.greeting)
+        turn("first", case.question)
+        expect(ui("#intentTitle")).to_have_text(case.confirmation)
+        expect(ui("#checkYes")).to_have_text(case.yes)
+        expect(ui("#checkNo")).to_have_text(case.no)
+        check_language()
+        finish_audio(case.confirmation)
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        check_voice_language()
+        turn("refuse", case.no)
+        expect(ui("#guide")).to_be_hidden()
+        expect(ui("#checkRequest")).to_be_hidden()
+        finish_audio(case.correction)
+        assert not routes
+        turn("repeat", case.question)
+        expect(ui("#intentTitle")).to_have_text(case.confirmation)
+        finish_audio(case.confirmation)
+        turn("confirm", case.yes)
+        expect(ui("#destination")).to_have_text(case.destination)
+        expect(ui("#firstStep")).to_contain_text(case.turn)
+        speech_overlap("route")
+        finish_audio(case.destination)
+        expect(ui("#routeFinish")).to_have_attribute("data-phase", "thanks", timeout=6500)
+        expect(ui("#routeFinish strong")).to_have_text(case.thanks)
+        speech_overlap("thanks")
+        finish_audio(case.thanks)
+        qr = ui("#routeFinish img")
+        expect(qr).to_be_in_viewport(ratio=1, timeout=7000)
+        expect(ui("#stage")).to_have_attribute("data-pose", "point")
+        expect(ui("#routeFinish strong")).to_have_text(case.scan)
+        expect(ui("#routeFinish [role=timer]")).to_contain_text("8 ث" if direction == "rtl" else "8 s")
+        url = ui("#routeFinish .routeLink").get_attribute("href")
+        assert url.startswith("https://nouria.test/v2/itinerary/")
+        speech_overlap("qr")
+        finish_audio(case.scan)
+        assert read_route_qr(qr) == url
+        page.evaluate("talk()")
+        page.wait_for_timeout(1450)
+        speech_overlap("silent")
+        expect(ui("#capturedText")).to_have_text(case.question)
+        expect(ui("#home")).to_be_visible(timeout=9500)
+        expect(ui("#reply")).to_have_text(case.wish)
+        speech_overlap("wish")
+        finish_audio(case.wish)
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        expect(ui("#capturedText")).to_be_empty()
+        check_language()
+        check_voice_language()
+        # Une réponse réseau à un ancien tour peut arriver après la reprise.
+        page.evaluate("""text => {
+            for (const item_id of ['noise-qr', 'confirm']) {
+                emit('conversation.item.input_audio_transcription.delta', {item_id,delta:text});
+                emit('conversation.item.input_audio_transcription.completed', {item_id,transcript:text});
+            }
+        }""", case.interruption)
+        page.wait_for_timeout(500)
+        expect(ui("#capturedText")).to_be_empty()
+        assert page.evaluate("tracks.length === 2 && tracks.every(t=>t.enabled && t.readyState==='live') && "
+                             "micTrack.enabled && channel === firstChannel")
+        assert stages == ["processing", "route", "thanks", "qr", "silent", "wish"], stages
+        fixed = (case.question, "fixed", lang)
+        assert requests == [(case.question, "auto", "fr") if automatic else fixed, fixed, fixed], requests
+        assert routes == ["poi.wc"], routes
+        phone = page.request.get(url.replace("https://nouria.test", host))
+        assert phone.ok and case.phone in phone.text()
+        assert f'dir="{direction}"' in phone.text()
+        assert '<script' not in phone.text()
+        turn("next", case.next_question)
+        expect(ui("#intentTitle")).to_contain_text(case.coffee)
+        check_language()
+        assert requests[-1] == (case.next_question, "fixed", lang)
+        if not automatic:
+            finish_audio(case.coffee)
+            other = CASES["fr" if lang == "en" else "en"].question
+            turn("foreign", other)
+            expect(ui("#intentTitle")).to_have_text(case.confirmation)
+            check_language()
+            assert requests[-1] == (other, "fixed", lang)
+        ui("#standby").click()
+        assert page.evaluate("tracks.every(t=>t.readyState==='ended')")
+
+
+def exercise_manual_qr(page, host, lang="fr"):
+    """Un QR demandé à la main respecte aussi la fin de parcours et la piste audio."""
+    setup(page)
+    page.add_init_script(f"window.synthetic = true; window.testVoiceClip = '/voice/scan-{lang}.mp3'")
+    ui = page.locator
+    case = CASES[lang]
+    with patch.object(speech, "recognize", return_value=case.question) as recognize:
+        page.goto(host)
+        ui(f'[data-lang="{lang}"]').click()
+        ui("#mic").click()
+        ui("#content .major").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        page.evaluate("talk()")
+        expect(ui("#intentTitle")).to_have_text(case.confirmation)
+        ui("#checkYes").click()
+        expect(ui("#destination")).to_have_text(case.destination)
+        assert recognize.call_args.args[1] == lang, recognize.call_args.args[1]
+        count = recognize.call_count
+        ui("#routeQr").click()
+        expect(ui("#routeFinish img")).to_be_visible(timeout=3000)
+        expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
+        page.evaluate("talk()")
+        expect(ui("#routeFinish strong")).to_have_text(case.scan)
+        assert case.phone in read_route_qr(ui("#routeFinish img"))
+        expect(ui("#home")).to_be_visible(timeout=10500)
+        expect(ui("#reply")).to_have_text(case.wish)
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        assert recognize.call_count == count
+        assert page.evaluate("tracks.length === 1 && tracks[0].readyState === 'live' && tracks[0].enabled")
+        ui("#end").click()
+        assert page.evaluate("tracks[0].readyState === 'ended'")
+
+
+def run_realtime(page, host, captured, app, check_languages, check_early, check_noise):
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test"), patch("services.terminal.api.social_options", return_value=None):
         page.goto(host)
         expect(page.locator("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
         assert page.evaluate("""sent.some(e=>e.type === 'response.create' &&
@@ -604,6 +1148,8 @@ def exercise_realtime(page, host, check_languages=False, check_early=False):
             return check_early_turns(page)
         if check_languages:
             return check_language_turns(page)
+        if check_noise:
+            return check_noise_turns(page, check_noise)
         page.locator("#services").click()
         expect(page.locator("#mic")).to_have_attribute("data-phase", "held")
         assert page.evaluate("!micTrack.enabled")
@@ -653,12 +1199,28 @@ def exercise_realtime(page, host, check_languages=False, check_early=False):
         expect(page.locator("#destination")).to_contain_text("toilettes", ignore_case=True)
         expect(captured).to_have_text("Pas la pharmacie, plutôt les toilettes")
         assert page.evaluate("sent.some(e => e.response?.instructions?.includes('de marche'))")
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "guiding")
+        assert page.evaluate("!micTrack.enabled")
+        page.evaluate("turn('other', 'la pharmacie'); turn('side', 'stop')")
+        expect(page.locator("#checkRequest")).to_be_hidden()
+        expect(captured).to_have_text("Pas la pharmacie, plutôt les toilettes")
+        assert page.evaluate("!micTrack.enabled && micTrack.readyState === 'live'")
+        close_route_prompt(page, live=True)
+        assert page.evaluate("micTrack.enabled && channel === firstChannel")
         page.evaluate("turn('chat', 'Comment allez-vous ?')")
-        expect(page.locator("#mic")).to_have_attribute("data-phase", "reply")
-        assert page.evaluate("sent.some(e => e.response && !e.response.instructions)")
-        page.evaluate("emit('response.output_audio_transcript.delta',{response_id:'test',delta:'Très bien !'})")
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "answer")
+        page.wait_for_function("() => sent.some(e => e.response?.instructions?.includes('Très bien'))")
+        assert page.evaluate("""sent.filter(e => e.response).every(e =>
+            e.response.instructions && e.response.conversation === 'none' && !e.response.input.length)""")
+        page.evaluate("emit('response.output_audio_transcript.delta',{response_id:'test',delta:'Porte B99'})")
         expect(page.locator("#reply")).to_contain_text("Très bien")
+        expect(page.locator("#reply")).not_to_contain_text("B99")
         page.evaluate("turn('e', 'stop')")
+        assert page.evaluate("!micTrack.enabled && micTrack.readyState === 'live'")
+        expect(captured).to_have_text("Comment allez-vous ?")
+        page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "listening")
+        page.evaluate("turn('after-chat', 'stop')")
         assert page.evaluate("micTrack.readyState === 'ended'")
         page.locator("#mic").click()
         expect(page.locator("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
@@ -724,7 +1286,7 @@ def exercise_near_realtime(page, host):
 
     page.route("**/v2/realtime", unavailable)
     with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test",
-              RIHLA_AUTO_MEDIA="0"), patch.object(proximity, "detect_zone", side_effect=lambda raw: zone), \
+              RIHLA_AUTO_MEDIA="0"), patch.object(proximity, "detect_zone", side_effect=lambda raw, *, framing: zone), \
             patch.object(api, "face_available", return_value=True):
         page.goto(host)
         page.locator("#handsFree").click()
@@ -868,7 +1430,12 @@ def exercise_direct(page, host):
             tracks.every(t => t.enabled && t.readyState === 'live') &&
             document.querySelector('#localVideo')?.srcObject?.getVideoTracks()[0] === tracks[0]""")
 
-    with patch.object(app.state, "protected", True), patch.object(speech, "recognize", side_effect=results):
+    replies = iter(results)
+
+    def decode(raw, lang, *, partial=False):
+        return "" if partial else next(replies)
+
+    with patch.object(app.state, "protected", True), patch.object(speech, "recognize", side_effect=decode):
         page.goto(host)
         expect(ui("#stopVideo")).to_be_visible()
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
@@ -967,8 +1534,11 @@ if __name__ == "__main__":
             ])
             try:
                 errors = []
-                for test in (exercise, exercise_auto, exercise_kits, exercise_courtesy, exercise_device, exercise_interrupt,
-                             exercise_direct, exercise_refusal, exercise_realtime, exercise_early, exercise_languages,
+                for test in (exercise, exercise_focus, exercise_focus_solo, exercise_focus_realtime, exercise_auto,
+                             exercise_kits, exercise_courtesy, exercise_device, exercise_interrupt,
+                             exercise_direct, exercise_refusal, exercise_realtime, exercise_journey, exercise_manual_qr,
+                             exercise_early, exercise_languages,
+                             exercise_confidence, exercise_silent_track,
                              exercise_key_refused, exercise_recovery, exercise_near_realtime, exercise_noisy, exercise_constant_tone):
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
                     page.on("pageerror", lambda error: errors.append(str(error)))

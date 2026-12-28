@@ -1,9 +1,10 @@
 import { label, languages } from "./labels.js";
 import { icon } from "./icons.js";
+import { routeLink } from "./commerce.js";
 
-// Le QR contient le mémo de l'itinéraire validé par le serveur. Aucun lien
-// de session, texte libre ou résultat de reconnaissance n’est ajouté ici.
+// Le serveur fournit un lien temporaire ou un mémo hors ligne, sans session.
 const words = {
+  loading: ["Préparation du QR…", "Preparing QR…", "جارٍ إعداد الرمز…", "Preparando QR…", "كنوجّدو الكود…"],
   thanks: ["Merci !", "Thank you!", "شكرًا لك!", "¡Gracias!", "شكراً ليك!"],
   scan: [
     "Scannez ce code pour garder votre itinéraire.",
@@ -30,12 +31,12 @@ function node(tag, text) {
   return item;
 }
 
-export function createRouteFinish({ request, lang, announce, home, ready }) {
+export function createRouteFinish({ request, lang, announce, home, ready, onComplete, onCancel }) {
   const $ = id => document.getElementById(id);
   const text = key => words[key][languages.indexOf(lang())] || words[key][0];
   let mode, active;
 
-  function cancel() {
+  function cancel(release = true) {
     if (!active) return;
     const current = active;
     active = null;
@@ -43,12 +44,15 @@ export function createRouteFinish({ request, lang, announce, home, ready }) {
     clearTimeout(current.timer);
     clearTimeout(current.countdown);
     clearTimeout(current.retry);
+    clearTimeout(current.load);
     current.panel.remove();
+    if (release) onCancel?.();
   }
 
-  function complete() {
-    cancel();
+  function complete(manual = false) {
+    cancel(false);
     const current = active = { controller: new AbortController(), panel: node("section") };
+    onComplete?.();
     const { panel, controller } = current;
     const valid = () => current === active && ready() && !$("guide").hidden &&
       !$("question").value && !["hearing", "transcribing", "checking"].includes($("mic").dataset.phase);
@@ -64,42 +68,48 @@ export function createRouteFinish({ request, lang, announce, home, ready }) {
     // remercier. Un moteur vocal qui ne termine jamais ne doit pas bloquer le QR.
     function speak(line, remaining = 30) {
       clearTimeout(current.retry);
-      if (valid() && announce(line) === false && remaining > 0)
+      if (valid() && announce(line, panel.dataset.phase) === false && remaining > 0)
         current.retry = setTimeout(() => speak(line, remaining - 1), 150);
     }
 
-    function thanks() {
+    function preparePanel() {
       panel.id = "routeFinish";
       panel.dataset.phase = "thanks";
-      const message = node("strong", text("thanks"));
+      const message = node("strong", text(manual ? "loading" : "thanks"));
       message.setAttribute("role", "status");
       panel.append(message);
       $("wayfinding").after(panel);
-      const image = prepare();
-      speak(text("thanks"), 12);
+      const image = Promise.race([prepare(), new Promise(resolve => {
+        current.load = setTimeout(() => {
+          controller.abort();
+          resolve(null);
+        }, 5000);
+      })]).finally(() => clearTimeout(current.load));
+      if (!manual) speak(text("thanks"), 12);
       later(async () => {
         const qr = await image;
         if (valid()) display(qr);
         else if (current === active) cancel();
-      }, 2000);
+      }, manual ? 0 : 2000);
     }
 
     async function prepare() {
       try {
-        const { image } = await request("route-qr", { lang: lang() }, null, controller.signal);
+        const { image, url } = await request("route-qr", { lang: lang() }, null, controller.signal);
         if (!valid() || !image?.startsWith("data:image/png;base64,")) return;
         const qr = new Image();
         qr.alt = text("qr");
         qr.src = image;
         await qr.decode();
-        return qr;
+        return { qr, link: routeLink(url, lang()) };
       } catch {
         // Jamais de code fabriqué sur le client ni de réemploi du QR précédent.
         return null;
       }
     }
 
-    function display(qr) {
+    function display(result) {
+      const { qr, link } = result || {};
       // Le retour automatique part de l’affichage effectif, après décodage.
       const intro = text(qr ? "scan" : "unavailable");
       const heading = node("strong", intro);
@@ -125,17 +135,19 @@ export function createRouteFinish({ request, lang, announce, home, ready }) {
       panel.dataset.phase = qr ? "qr" : "unavailable";
       panel.replaceChildren(heading, close);
       if (qr) panel.append(qr);
+      if (link) panel.append(link);
       panel.append(controls);
       if (!$("move").hidden) {
         const transfer = node("button", label("move", lang()));
+        transfer.id = "transferAtFinish";
         transfer.className = "plain";
         transfer.onclick = () => $("move").click();
         panel.append(transfer);
       }
 
-      function restart() {
+      function restart(duration = 10000) {
         clearTimeout(current.countdown);
-        const until = performance.now() + 10000;
+        const until = performance.now() + duration;
         function tick() {
           const seconds = Math.ceil((until - performance.now()) / 1000);
           clock.textContent = text("home").replace("{n}", Math.max(0, seconds));
@@ -143,23 +155,23 @@ export function createRouteFinish({ request, lang, announce, home, ready }) {
         }
         tick();
         later(() => {
-          cancel();
+          cancel(false);
           home();
-        }, 10000);
+        }, duration);
       }
-      extra.onclick = restart;
-      panel.addEventListener("focusin", restart);
+      extra.onclick = () => restart();
+      panel.addEventListener("focusin", () => restart());
       panel.onkeydown = event => {
         if (event.key === "Escape") close.click();
       };
       panel.onclick = event => {
         if (!event.target.closest("button") && valid()) restart();
       };
-      restart();
+      restart(8000);
       speak(intro);
     }
 
-    later(thanks, 3000);
+    later(preparePanel, manual ? 0 : 3000);
   }
 
   // La fin du film suit le décodage réel, y compris après pause, reprise
@@ -167,8 +179,8 @@ export function createRouteFinish({ request, lang, announce, home, ready }) {
   $("film").addEventListener("ended", event => {
     if (mode === "film" && event.target.ended) complete();
   }, true);
-  $("film").addEventListener("play", cancel, true);
-  $("question").addEventListener("input", cancel);
+  $("film").addEventListener("play", () => cancel(false), true);
+  $("question").addEventListener("input", () => cancel());
   for (const type of ["touchmove", "wheel"]) {
     document.addEventListener(type, event => {
       if (active && !active.panel.contains(event.target)) cancel();
@@ -177,10 +189,11 @@ export function createRouteFinish({ request, lang, announce, home, ready }) {
   $("tour").addEventListener("routecomplete", () => { if (mode === "tour") complete(); });
   $("map").addEventListener("routecomplete", () => { if (mode === "map") complete(); });
 
-  function view(next) {
+  function view(next, redraw = false) {
     cancel();
     mode = next;
-    if (mode !== "map") return;
+    // Traduire la carte après fermeture du QR ne constitue pas une arrivée.
+    if (mode !== "map" || redraw) return;
     // Si le plan est suivi d’une flèche ou d’un film, seule la dernière
     // présentation doit lancer le décompte. La carte seule est immédiate.
     queueMicrotask(() => {
@@ -188,5 +201,5 @@ export function createRouteFinish({ request, lang, announce, home, ready }) {
           !$("map").classList.contains("tracing")) complete();
     });
   }
-  return { cancel, view, pending: () => !!active };
+  return { cancel, view, open: () => complete(true), pending: () => !!active };
 }

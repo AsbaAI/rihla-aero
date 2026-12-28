@@ -47,6 +47,30 @@ class InteractiveDemo(unittest.TestCase):
         self.assertEqual(result["message"], fixed["message"])
         self.assertEqual(self.lab.get(self.sid).lang, "es")
 
+    @patch.object(speech, "available", return_value=True)
+    @patch.object(speech, "recognize", return_value=speech.UncertainTranscript("Les toilettes"))
+    def test_voice_confidence_reaches_browser(self, *_):
+        response = self.client.post("/v2/transcribe?lang=fr&preview=1", content=b"\0" * 16000,
+                                    headers={"Content-Type": "application/octet-stream"})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["uncertain"])
+        self.assertEqual(response.json()["preview"]["intent"], "toilet")
+
+    def test_local_sensor_assets(self):
+        c = self.client
+        for path in ("/", "/index.html"):
+            policy = c.get(path).headers["content-security-policy"]
+            self.assertIn("script-src 'self' 'wasm-unsafe-eval';", policy)
+            self.assertNotIn("'unsafe-eval'", policy)
+        for path in web_demo.SENSOR_ASSETS:
+            resource = c.head(path)
+            self.assertEqual(resource.status_code, 200, path)
+            self.assertNotIn("wasm-unsafe-eval", resource.headers["content-security-policy"])
+            self.assertIn("private", resource.headers["cache-control"])
+            if path.endswith(".wasm"):
+                self.assertIn("application/wasm", resource.headers["content-type"])
+        self.assertEqual(c.get("/vendor/audio/other.js").status_code, 404)
+
     def test_scope(self):
         c = self.client
         info = c.get("/v2/status")

@@ -18,6 +18,7 @@ _READ = {"/", "/index.html", "/health", "/v2/status", "/tour/tour.js", "/tour/av
          "/demo", "/demo/", "/demo/index.html", "/demo/presentation.css", "/demo/presentation.js", "/demo/pass.svg",
          "/vendor/three.js", "/guide-walk.webp"}
 _WRITE = {"/v2/" + name for name in ("session", "end", "ask", "route", "route-qr", "coupon")}
+SENSOR_ASSETS = {"/vendor/audio/" + name for name in ("rnnoise.wasm", "COPYING", "LICENSE")}
 _ASSET = re.compile(
     r"/(?:tour/cmn/(?:0[1-9]|1[0-2])-[a-z-]+\.webp|"
     r"[a-z0-9-]+\.(?:js|css|svg)|fonts/[a-z-]+\.woff2|portrait/(?:0[1-9]|1[0-3]|1[7-9]|20)\.webp|voice/original/greet-(?:fr|en|ar)\.mp3|voice/[a-zA-Z-]+\.mp3)"
@@ -26,6 +27,8 @@ _ASSET = re.compile(
 
 def allowed(method, path, interactive=False, protected=False):
     if interactive:
+        if method in {"GET", "HEAD"} and path in SENSOR_ASSETS:
+            return True
         if protected and method == "POST" and path in {
             "/v2/transfer", "/v2/resume", "/v2/resume-qr", "/v2/forget",
         }:
@@ -40,6 +43,8 @@ def allowed(method, path, interactive=False, protected=False):
         return path in _WRITE
     if method not in {"GET", "HEAD"}:
         return False
+    if path.startswith("/v2/itinerary/"):
+        return method == "GET" and bool(re.fullmatch(r"/v2/itinerary/[A-Za-z0-9_-]{24}", path))
     if path.startswith("/v2/films/"):
         return path.removeprefix("/v2/films/") in BY_NAME
     return path in _READ or bool(_ASSET.fullmatch(path))

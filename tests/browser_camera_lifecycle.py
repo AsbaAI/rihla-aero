@@ -1,10 +1,21 @@
-"""Real Chromium media tracks, fake hardware and a local demo server."""
+"""Cycle de vie des capteurs virtuels sur Chromium et WebKit mobile."""
 import os
 from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 from browser_directions import demo
-from browser_interactive import api, proximity, shared_input, speech
+from browser_interactive import api, proximity, speech
+
+
+def moving_preview(page):
+    # WebKit peut rester à HAVE_FUTURE_DATA même si la caméra fonctionne.
+    # Vérifier la progression réelle de la vidéo sur les deux moteurs.
+    preview = page.locator("#localVideo")
+    expect(preview).to_be_visible()
+    page.wait_for_function("""start => {
+        const v = document.querySelector('#localVideo');
+        return v && !v.paused && v.videoWidth > 0 && v.readyState >= 2 && v.currentTime > start + .15;
+    }""", arg=preview.evaluate("v => v.currentTime"), timeout=6500)
 
 
 def recover_permissions(page, host):
@@ -33,7 +44,7 @@ def recover_permissions(page, host):
         expect(ui("#retryMedia")).to_be_visible()
         assert page.evaluate("calls.length === 1")
         ui("#retryMedia").click()
-        expect(ui("#localVideo")).to_have_js_property("readyState", 4)
+        moving_preview(page)
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
         expect(ui("#retryMedia")).to_be_hidden()
         expect(ui("#error")).to_be_hidden()
@@ -48,7 +59,7 @@ def recover_permissions(page, host):
         expect(ui("#retryMedia")).to_be_visible()
         assert page.evaluate("calls.length === 3")
         ui("#retryMedia").click()
-        expect(ui("#localVideo")).to_have_js_property("readyState", 4)
+        moving_preview(page)
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
         ui("#end").click()
         assert page.evaluate("calls.length === 4 && mediaTracks.every(t => t.readyState === 'ended')")
@@ -91,11 +102,13 @@ def realtime_only(page, host):
 
 def delayed(page, host):
     from services.main import app
-    shared_input(page)
     page.add_init_script("""{
-        const acquire = navigator.mediaDevices.getUserMedia;
+        const acquire = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        window.calls = 0;
         navigator.mediaDevices.getUserMedia = async constraints => {
+            calls++;
             const stream = await acquire(constraints);
+            window.tracks = stream.getTracks();
             await new Promise(resolve => {window.authorize = resolve; document.body.dataset.testReady = 'yes'});
             return stream;
         };
@@ -105,8 +118,10 @@ def delayed(page, host):
         expect(page.locator('body')).to_have_attribute('data-test-ready', 'yes')
         page.locator('[data-lang=en]').click()
         page.evaluate("authorize()")
-        expect(page.locator('#localVideo')).to_be_visible()
-        assert page.evaluate("calls === 1 && tracks.every(t => t.readyState === 'live')")
+        moving_preview(page)
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        expect(page.locator("html")).to_have_attribute("lang", "en")
+        assert page.evaluate("calls === 1 && tracks.length === 2 && tracks.every(t => t.readyState === 'live')")
         page.locator('#end').click()
         assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
 

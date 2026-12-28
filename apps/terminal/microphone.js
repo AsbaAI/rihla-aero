@@ -1,8 +1,27 @@
 /** Un flux par conversation. Aucun son n'est conservé entre deux tours. */
-import { audioOptions } from "./direct.js";
+import { connectFocus, frontInput, loadPair } from "./voice-focus.js";
+import { captureOptions } from "./direct.js";
 import { api } from "./network.js";
 
 export const LISTEN_MS = 10000;
+
+// Une seule compilation par contexte. Une perte réseau au démarrage ne
+// doit pas bloquer le micro ni forcer un second accès au périphérique.
+const filters = new WeakMap();
+function prepareNoiseFilter(context) {
+  if (!context.audioWorklet || !context.createBiquadFilter || !window.WebAssembly ||
+      ![44100, 48000].includes(context.sampleRate)) return;
+  if (!filters.has(context)) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    filters.set(context, fetch("/vendor/audio/rnnoise.wasm", {
+      signal: controller.signal, credentials: "same-origin", redirect: "error",
+    }).then(async response => {
+      if (response.ok) return WebAssembly.compile(await response.arrayBuffer());
+    }).catch(() => undefined).finally(() => clearTimeout(timer)));
+  }
+  return filters.get(context);
+}
 
 function pcm16(samples, rate) {
   const step = rate / 16000;
@@ -27,11 +46,11 @@ function pcm16(samples, rate) {
 
 // Pendant la veille, seules les 320 dernières millisecondes restent en mémoire.
 // Elles préservent l'attaque des mots courts, y compris « oui » et « non ».
-export function utterance(rate, confirmation, slow, onSpeech, overlapping = () => false, partial, level) {
+export function utterance(rate, confirmation, slow, onSpeech, overlapping = () => false, partial, level, aligned, gated = false) {
   const before = new Float32Array(Math.ceil(0.32 * rate));
   // Le premier aperçu sert aux demandes courtes. Espacer ensuite les
   // reprises pour laisser le décodeur libre pour la phrase finale.
-  const previews = [.92, 2.12, 4.12, 6.92];
+  const previews = [.54, 1.32, 3.12, 6.12];
   let onset = 0, elapsed = 0, nextPreview = 0;
   // Un fond qui augmente pendant la question ne doit pas prolonger la
   // capture jusqu'à la limite. Analyser les niveaux des dernières 520 ms.
@@ -42,13 +61,14 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
   let ambient = 0;
   let levelSamples = 0, loudest = 0;
   let peak = 0, floor = 0, consecutive = 0;
-  let hesitant = false;
+  let hesitant = false, hint, hintAt;
   let samples, offset = 0, voiced = 0, lastVoice = 0, noise = 0.003;
   function tail() {
     if (!samples) return;
     return samples.subarray(0, Math.min(offset, lastVoice + Math.round(0.16 * rate)));
   }
-  function receive(block) {
+  let positive = 0;
+  function receive(block, probability) {
     let energy = 0;
     for (const x of block) energy += x * x;
     const rms = Math.sqrt(energy / block.length);
@@ -74,11 +94,17 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
     const threshold = barge ? Math.max(.016, noise * 2.6) :
       Math.max(confirmation ? .0011 : .0014, samples
         ? Math.max(noise * 1.52, ambient, peak * .105) : noise * 1.78);
-    const loud = rms > threshold;
+    // Une voix faible, seule et synchrone a besoin d'un peu moins de marge
+    // sur le fond. Ne jamais abaisser le seuil d'interruption ou de validation.
+    const assisted = !samples && !barge && !confirmation && aligned?.();
+    const neural = Number.isFinite(probability);
+    const speech = neural && probability > (samples ? .36 : assisted ? .48 : .60);
+    const loud = neural ? speech && rms > (barge ? .011 : .00055) :
+      rms > threshold * (assisted ? .8 : 1);
     if (!samples) {
       onset = (barge ? .14 : confirmation ? .05 : .07) * rate;
       let modulated = false;
-      if (!barge && elapsed > .22 * rate && noise >= .002) {
+      if (!neural && !barge && elapsed > .22 * rate && noise >= .002) {
         recent.push(rms);
         const length = Math.ceil((confirmation ? .12 : .20) / span);
         if (recent.length > length) recent.shift();
@@ -105,7 +131,7 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
       // Le gain de certains téléphones fait apparaître brusquement le
       // bruit du hall après un silence numérique. Observer alors 140 ms
       // en gardant toute l'attaque de la voix dans le tampon de prélecture.
-      if (!confirmation && !barge && noise < .002 && rms > .004 && rms < .019) {
+      if (!neural && !confirmation && !barge && noise < .002 && rms > .004 && rms < .019) {
         levels.push(rms);
         const frames = Math.max(3, Math.round(.14 / span));
         if (levels.length < frames) return;
@@ -119,6 +145,7 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
         }
       } else levels.length = 0;
       if (voiced < onset && !modulated) return;
+      positive = voiced;
       peak = rms;
       samples = new Float32Array(10 * rate);
       const head = offset % before.length;
@@ -149,6 +176,7 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
     }
     if (rms < ambient / 3) ambient *= .8;
     consecutive = loud ? consecutive + block.length : 0;
+    if (loud) positive += block.length;
     if (consecutive >= .035 * rate || loud && rms >= threshold * 1.4) {
       // Un second groupe de mots après une pause laisse plus de temps à la suite.
       if (offset - consecutive - lastVoice >= .16 * rate) hesitant = true;
@@ -159,7 +187,15 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
       nextPreview++;
       partial(samples.subarray(0, offset));
     }
-    const end = slow ? .72 : confirmation && duration < .65 ? .20 :
+    const freshHint = lastVoice - hintAt < .12 * rate ? hint : null;
+    // Une détection sémantique règle la pause, jamais la durée de parole.
+    // Le flux WebRTC décalé de 220 ms doit avoir livré la dernière syllabe.
+    const end = freshHint === "unfinished" ? (slow ? 1.16 : .90) :
+      freshHint === "complete" && !slow && !hesitant ? .32 :
+      gated && confirmation && duration < .65 && !slow ? .34 :
+      gated && !neural && !slow && !hesitant ? .52 :
+      slow ? .72 : neural ? (confirmation && duration < .65 ? .34 :
+      positive < .60 * rate || hesitant ? .64 : .48) : confirmation && duration < .65 ? .20 :
       noise > .005 ? .50 : hesitant ? .56 : duration < .32 ? .46 :
       // Une petite pause entre le salut et la demande n'est pas une fin de tour.
       !confirmation && duration > .85 ? .40 : .32;
@@ -168,6 +204,10 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
   }
   // Un aperçu calculé sur une ancienne syllabe ne doit pas couper une
   // nouvelle proposition arrivée pendant la requête HTTP.
+  receive.hint = value => {
+    hint = value;
+    hintAt = lastVoice;
+  };
   receive.lastVoice = () => lastVoice;
   receive.finish = tail;
   return receive;
@@ -210,6 +250,7 @@ export function microphone(session, lang, progress, result, fail, device) {
     try {
       const Audio = window.AudioContext || window.webkitAudioContext;
       context ??= new Audio();
+      prepareNoiseFilter(context);
       worklet ??= context.audioWorklet?.addModule("/voice-processor.js").then(
         () => true,
         () => false,
@@ -241,11 +282,11 @@ export function microphone(session, lang, progress, result, fail, device) {
     context = null;
   }
 
-  async function start({ confirmation, handsFree, slow, onSpeech, onInterim, locale, duringReply, onLevel,
-                         streamText = false, language = lang, languageMode, monitor } = {}) {
+  async function start({ confirmation, handsFree, focus, paired, slow, onSpeech, onInterim, locale, duringReply, onLevel,
+                         streamText = false, language = lang, languageMode, monitor, transmit, onEvidence, gated, onFilter } = {}) {
     if (closed) return;
     pause();
-    let node, source, filter, lowpass, track, watchdog, sessionReady;
+    let node, source, filter, lowpass, delay, disconnectFocus, track, watchdog, sessionReady;
     let speaking = false, sending = false;
     const current = { controller: new AbortController(), mute };
     turn = current;
@@ -257,7 +298,9 @@ export function microphone(session, lang, progress, result, fail, device) {
         track.onended = track.onmute = null;
         if (!device?.continuous) track.enabled = false;
       }
+      disconnectFocus?.();
       node?.disconnect();
+      delay?.disconnect();
       filter?.disconnect();
       lowpass?.disconnect();
       source?.disconnect();
@@ -270,10 +313,10 @@ export function microphone(session, lang, progress, result, fail, device) {
       } else if (node) node.onaudioprocess = null;
       node = source = null;
     }
-    function finish(text, error = "noSpeech", preview) {
+    function finish(text, error = "noSpeech", preview, uncertain = false) {
       if (turn !== current) return;
       pause();
-      if (text) result(text, preview);
+      if (text) result(text, preview, { uncertain });
       else fail(error);
     }
     const unavailable = () => finish("", "voiceUnavailable");
@@ -289,14 +332,14 @@ export function microphone(session, lang, progress, result, fail, device) {
 
     try {
       // Un moteur local monolingue biaiserait la première phrase.
-      const localEngine = languageMode !== "auto" && !monitor && onInterim && installedRecognizer(locale);
+      const localEngine = languageMode !== "auto" && !monitor && !focus && onInterim && installedRecognizer(locale);
       const mode = languageMode ? "&language_mode=" + languageMode : "";
       const resumed = prime();
       if (!resumed) return unavailable();
       if (!stream || stream.getAudioTracks()[0]?.readyState !== "live") {
         if (device?.shared) return unavailable();
         progress("micPermission");
-        acquisition ??= Promise.resolve(navigator.mediaDevices.getUserMedia({ audio: audioOptions, video: false }))
+        acquisition ??= Promise.resolve(navigator.mediaDevices.getUserMedia({ audio: captureOptions(paired), video: false }))
           .finally(() => { acquisition = null; });
         const media = await acquisition;
         if (turn !== current) {
@@ -309,11 +352,14 @@ export function microphone(session, lang, progress, result, fail, device) {
       track.onended = unavailable;
       watchdog = setTimeout(unavailable, 9000);
       if (!device?.continuous) track.enabled = false;
-      const [running, loaded] = await Promise.all([resumed, worklet]);
+      const [running, loaded, stereo] = await Promise.all([resumed, worklet, loadPair(context, stream, paired)]);
       if (turn !== current) return;
       if (!running || track.readyState !== "live") return unavailable();
       const rate = context.sampleRate;
       if (rate < 16000) return unavailable();
+      const filterReady = loaded && prepareNoiseFilter(context);
+      const module = filterReady && await Promise.race([filterReady, new Promise(done => setTimeout(done, 300))]);
+      if (turn !== current) return;
       // Une nouvelle syllabe invalide un ancien extrait, y compris pendant
       // le trajet réseau de la requête de prévisualisation.
       function marker() {
@@ -323,6 +369,7 @@ export function microphone(session, lang, progress, result, fail, device) {
       let previous = "";
       async function interim(samples) {
         if (!streamText || !onInterim || current.recognizer || current.partial || sending) return;
+        if (typeof streamText === "function" && !streamText()) return;
         const pending = new AbortController();
         const fresh = marker();
         current.partial = pending;
@@ -348,7 +395,8 @@ export function microphone(session, lang, progress, result, fail, device) {
       const detect = utterance(rate, confirmation, slow, () => {
         voiced = true;
         speechStarted();
-      }, () => overlap, interim, onLevel);
+      }, () => overlap, interim, onLevel, () => !focus?.active() && focus?.aligned(), gated);
+      current.hint = detect.hint;
       current.marker = marker;
       let ready = false, announced = false;
       let send;
@@ -367,7 +415,9 @@ export function microphone(session, lang, progress, result, fail, device) {
           // grouper l’interprétation sans effet de bord et la transcription.
           const path = "transcribe?lang=" + language + (confirmation ? "" : "&preview=1") + mode;
           const out = await api(path, data, id, current.controller.signal);
-          finish(out.text?.trim(), "noSpeech", out.preview);
+          // En passant du direct à Whisper en pleine phrase, aucun accord
+          // implicite. L'autre décodeur a pu perdre un mot ou une négation.
+          finish(out.text?.trim(), "noSpeech", out.preview, !!out.uncertain || !!gated);
         } catch (error) {
           const transient = !error.status || [429, 502, 503, 504].includes(error.status);
           finish("", transient && device?.continuous ? "voiceBusy" :
@@ -396,7 +446,8 @@ export function microphone(session, lang, progress, result, fail, device) {
             if (!text) return;
             speechStarted();
             if (turn !== current) return;
-            if (match.isFinal) finish(text);
+            const score = match[0].confidence;
+            if (match.isFinal) finish(text, "noSpeech", undefined, score > 0 && score < .55);
             else onInterim(text, { current: marker() });
           };
           current.recognizer = engine;
@@ -405,7 +456,7 @@ export function microphone(session, lang, progress, result, fail, device) {
           nativeFailed();
         }
       }
-      function receive(input) {
+      function receive(input, probability) {
         if (turn !== current || send) return;
         if (track.muted || context.state !== "running" || !input.length) return;
         clearTimeout(watchdog);
@@ -429,10 +480,17 @@ export function microphone(session, lang, progress, result, fail, device) {
             progress("listening");
             if (turn !== current) return;
             if (!monitor && !device?.shared && !handsFree) current.limit = setTimeout(() => current.finish(), LISTEN_MS);
-            if (localEngine) localEngine.then(local);
+            // Le moteur natif écoute la piste brute et contournerait le filtre.
+            if (localEngine && !Number.isFinite(probability)) localEngine.then(local);
           } else if (track.getSettings?.().echoCancellation === false) return;
         }
-        const samples = detect(input);
+        const neural = Number.isFinite(probability);
+        if (current.neural !== neural) {
+          current.neural = neural;
+          onFilter?.(neural);
+        }
+        onEvidence?.(probability);
+        const samples = detect(input, probability);
         if (samples) submit(samples);
       }
       current.finish = () => submit(detect.finish());
@@ -454,13 +512,26 @@ export function microphone(session, lang, progress, result, fail, device) {
         }
       }
 
-      source = context.createMediaStreamSource(stream);
+      source = frontInput(context, stream, stereo);
       if (loaded) {
-        node = new AudioWorkletNode(context, "rihla-voice");
-        node.port.onmessage = (event) => receive(event.data);
+        try {
+          node = new AudioWorkletNode(context, "rihla-voice", {
+            outputChannelCount: [1], processorOptions: { module, transmit: !!transmit },
+          });
+        } catch {
+          // Certains WebKit ne permettent pas de cloner un WebAssembly.Module.
+          node = new AudioWorkletNode(context, "rihla-voice", {
+            outputChannelCount: [1], processorOptions: { transmit: !!transmit },
+          });
+        }
+        node.port.onmessage = ({data}) => receive(data.samples || data, data.voice);
       } else {
         node = context.createScriptProcessor(1024, 1, 1);
-        node.onaudioprocess = (event) => receive(event.inputBuffer.getChannelData(0));
+        node.onaudioprocess = (event) => {
+          const samples = event.inputBuffer.getChannelData(0);
+          if (transmit) event.outputBuffer.getChannelData(0).set(samples);
+          receive(samples);
+        };
       }
       track.enabled = true;
       // Atténuer les vibrations continues et le souffle de ventilation.
@@ -473,10 +544,18 @@ export function microphone(session, lang, progress, result, fail, device) {
         lowpass.frequency.value = 7200;
         source.connect(filter).connect(lowpass);
       }
-      (lowpass || source).connect(node).connect(context.destination);
+      disconnectFocus = connectFocus(context, lowpass || source, node, focus);
+      if (gated && transmit) {
+        // Le micro brut reste sur l’appareil. Le léger décalage garde l’attaque
+        // des mots même quand la voix n’est confirmée qu’après plusieurs trames.
+        delay = context.createDelay(.3);
+        delay.delayTime.value = .22;
+        node.connect(delay).connect(transmit);
+      } else node.connect(transmit || context.destination);
     } catch {
       unavailable();
     }
   }
-  return { prime, start, pause, abort, marker: () => turn?.marker?.(), finish: () => turn?.finish?.() };
+  return { prime, start, pause, abort, hint: value => turn?.hint?.(value),
+    marker: () => turn?.marker?.(), finish: () => turn?.finish?.() };
 }

@@ -8,3 +8,4 @@
 *.woff2 binary
 # Generated ES bundle includes upstream multiline GLSL strings.
 apps/terminal/vendor/three.js linguist-vendored -whitespace
+apps/terminal/vendor/audio/*.wasm binary

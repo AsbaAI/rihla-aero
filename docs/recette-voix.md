@@ -2,13 +2,82 @@
 
 ## Vérifier la prise de parole et les mots compris
 
-La détection locale tient compte des variations de niveau sur plusieurs syllabes faibles et dispose d’une fenêtre plus courte pour une réponse brève. Le moteur Whisper local filtre le bruit stable et les chocs isolés. Pour Realtime, `gpt-4o-transcribe` reçoit du vocabulaire aéroportuaire multilingue. Au moment de confirmer, la consigne privilégie les mots courts, les négations et les corrections. Si le navigateur suspend le flux, vérifier que le silence seul ne valide pas le trajet.
+Une même piste filtrée alimente le détecteur de parole, WebRTC et le repli Whisper. Les consignes de `gpt-live-transcribe` préservent les changements de langue, les codes de vol et les négations. La borne évite de dicter au modèle une liste de destinations qu’il pourrait réciter dans le bruit. Pour tester l’écoute, contrôler séparément le niveau reçu, les mots affichés, la destination proposée et la confirmation.
 
 1. Tester sur téléphone avec le profil Realtime par défaut (`near_field`). Si le micro est intégré à une borne et éloigné du voyageur, comparer `RIHLA_MIC_PROFILE=far_field` sur les mêmes phrases et aux mêmes distances. Les seuils de détection Realtime sont respectivement 0,45 et 0,52.
 2. Avec des volontaires informés, faire varier les langues, les accents et les distances. Répéter au calme, pendant une annonce et devant des voix concurrentes. Inclure « toilettes », « non, la pharmacie », « oui », des numéros de vol et une demande d’aide. Rejouer chaque fond seul pour vérifier les faux départs.
 3. Relever séparément le taux de paroles détectées, les faux départs par minute, le taux d’erreur sur les mots, les destinations correctes, les corrections ignorées et le délai entre fin de parole et reformulation (médiane et 95e centile). Vérifier aussi les refus et les coupures réseau. Ne pas conserver de voix de voyageurs dans les journaux.
 
 Le test `node tests/microphone.test.mjs` porte sur des signaux synthétiques. Il ne mesure pas la précision des mots en aérogare. Le filtrage logiciel ne garantit pas l’isolement d’une voix parmi plusieurs. Prévoir un micro directionnel et un mode tactile dans le hall.
+
+### Quand la borne demande une confirmation
+
+| Situation | Comportement attendu |
+| --- | --- |
+| Transcription sur une piste silencieuse, annonce typique du terminal ou score très faible | Aucune destination proposée. Une carte déjà ouverte reste disponible sans compte à rebours. |
+| Mot incertain, langue incertaine dans Whisper, fragment sans résultat final ou plusieurs passagers proches | Lire la proposition. Attendre un choix tactile ou une confirmation orale claire, même après trois secondes. |
+| « Oui » incertain ou annonce de fond pendant la confirmation | Garder la proposition. Vérifier qu’aucun trajet ne démarre et qu’un « non » permet toujours de reformuler. |
+| « No quiero la farmacia sino los baños » ou « لا أريد القهوة بل المرحاض » | Proposer les toilettes. Si le segment contenant une possible négation a été écarté par Whisper, redemander la phrase. |
+| « Où est le check-in ? », « Where is the cafeteria? », « Fin kaynin les toilettes ? » en mode Auto | Répondre respectivement en français, en anglais et en darija. Une phrase incompréhensible ne verrouille pas la langue. |
+
+Sur les navigateurs compatibles à 44,1 ou 48 kHz, [RNNoise](../apps/terminal/vendor/README.md#réduction-du-bruit-du-micro) traite des trames de 10 ms dans un AudioWorklet. Le mélange garde 22 % de la piste d’entrée synchronisée pour les consonnes. Si le modèle ne charge pas à temps ou si le navigateur ne le prend pas en charge, les filtres Web Audio et la détection par niveau restent disponibles. Le micro reste ouvert entre les tours d’une conversation continue. Le navigateur ne conserve aucun fichier audio.
+
+Les seuils suivants servent à la mise au point. Ils ne représentent pas un taux de réussite et doivent être réévalués par langue sur site.
+
+- Le modèle continu ne renvoie aucun score de confiance. Les contrôles acoustiques, la cohérence du texte et la confirmation restent indispensables. En compatibilité avec un serveur fournissant des `logprobs`, appliquer les seuils suivants. Hors ponctuation, rejeter si la moyenne est inférieure à −1,15 ou si un jeton descend sous −4. Demander confirmation si la moyenne est inférieure à −0,48 ou un jeton sous −1,65. En l’absence de scores, les contrôles acoustiques et textuels restent actifs. Si le détecteur ne voit aucun début local et moins de deux trames à 0,45 ou plus sur au moins huit paquets, écarter la transcription.
+- Whisper écarte les segments sous 0,35. Si une partie des mots a été écartée, seule une commande isolée de refus ou d’arrêt peut subsister. Sous 0,55 ou en cas d’hésitation sur la langue, le résultat final doit être confirmé. En mode Auto, une meilleure langue prise en charge sous 0,25 ou à moins de 0,07 de la meilleure alternative est incertaine.
+- Quatre paquets consécutifs de 80 ms dont le pic RMS dépasse 0,006 avant la parole ou pendant le compte à rebours imposent une confirmation. Les demandes d’aide identifiées conservent leur parcours prioritaire. Le bouton d’assistance reste nécessaire si le son est inexploitable.
+
+### Rejouer le test de détection
+
+Avec Node et FFmpeg, lancer `node benchmarks/voice-noise.mjs`. Pour un autre bruit, passer en argument le chemin d’un fichier mono PCM flottant 32 bits little-endian à 48 kHz, d’au moins 16 s. Le script compare le détecteur classique et le filtre neuronal hors navigateur, sans traitement matériel. Le fond est à 0,035 RMS. Douze fenêtres de 5 s se chevauchent par pas de 1 s. Les dix extraits du dépôt sont deux annonces par langue, à 0,083 RMS, ajoutées après une seconde du même fond.
+
+| Mesure locale | Détecteur classique | Avec RNNoise |
+| --- | ---: | ---: |
+| Faux départs sur le fond synthétique seul | 12/12 | 0/12 |
+| Faux départs sur le fond du film de démonstration seul | 9/12 | 0/12 |
+| Départs dans les 550 premières ms de l’extrait sur le fond du film | 10/10 | 10/10 |
+
+Le fond du film reste hors dépôt. Ces fenêtres ne sont pas indépendantes. Le banc mesure le début de la parole uniquement. Sur d’autres essais du décodeur Whisper Tiny local, les demandes françaises de toilettes et de prière ont été comprises aux trois niveaux de fond testés. Des échecs persistent sur « Dakar » et en darija. Sur un extrait espagnol très court, « Hola » correctement reconnu avant filtrage a été omis ou transcrit « Fola » après filtrage. Vérifier ces cas avec de nouveaux locuteurs et une connexion Realtime réelle avant d’en déduire une amélioration de la transcription.
+
+## Voix centrale et bruit latéral
+
+Choisir **Mains libres**, autoriser les capteurs et se placer au centre. [Voice Focus Standard](proximite.md#voice-focus-standard) est inclus sans clé ni modèle supplémentaire dans la démo interactive avec YuNet. Le navigateur compare les mouvements des lèvres et les variations d’énergie sonore. Avec des voisins proches clairement latéraux, le système demande une confirmation explicite du trajet. Deux personnes au centre maintiennent l’entrée fermée. Sur téléphone, conserver le profil par défaut et tester l’isolation vocale du système si elle existe. L’aperçu personnel seul ne déclenche aucune analyse de visage.
+
+### Vérifications reproductibles
+
+- `node tests/speaker-sync.test.mjs` vérifie les décalages positifs et négatifs, les mouvements silencieux, la voix faible, les confirmations, le cadrage de secours, le changement de personne et la libération de l’analyseur.
+- `node benchmarks/speaker-sync.mjs` avec FFmpeg mesure la continuité sur dix annonces en français, anglais, espagnol, arabe et darija. Une ouverture de bouche **synthétique** est calculée à partir de l’énergie des mêmes enregistrements toutes les 60 ms. Chaque extrait est joué avec une avance de 80 ms de l’image, sans décalage, avec 80 ms de retard et avec une bouche immobile. La simulation calcule l’énergie du signal transmise et la plus longue coupure continue au-dessus de 0,006 RMS par blocs de 20 ms. Sur le banc local, après réglage, le maximum des coupures avec mouvement est de 40 ms. Avec une bouche immobile, aucune énergie n’est transmise. Ces résultats portent sur la temporisation du filtre. Ils ne mesurent ni la compréhension en conditions réelles ni la séparation de deux voix.
+- `python -B tests/browser_interactive.py` avec Chromium teste la piste PCM et une connexion Realtime simulée. Observer le rejet lorsque les lèvres de la personne au centre sont immobiles, puis quand le son commence 350 ms après leur fermeture. Vérifier qu’une phrase synchrone passe et que le retour au mode solo laisse le micro disponible sans nouvelle demande de permission.
+
+### Essai sur borne
+
+Pour une borne de test équipée de **deux capsules synchronisées** de même gain, placées horizontalement à égale distance du centre, configurer `RIHLA_MIC_PROFILE=front_pair` côté serveur, redémarrer et choisir **Mains libres**. Vérifier `front_pair: true` sur `/v2/status`. Ce champ indique la configuration, pas le matériel détecté. Vérifier aussi que le navigateur livre deux canaux distincts, idéalement à 48 kHz, et que le module `/front-pair.js` se charge. Deux canaux identiques ne donnent aucune information directionnelle. Le mode demande un gain fixe et désactive de préférence l’isolation vocale du système. Un seul canal ou un module indisponible laisse le filtre visuel en service, sans séparation stéréo. Pour arrêter le test, remettre le réglage initial. Ne pas activer ce mode sur un téléphone ou une barre de microphones qui fournit déjà un mixage directionnel.
+
+Le traitement additionne les deux canaux et utilise leur différence pour estimer la composante latérale par un filtre adaptatif. Il ne reconnaît pas les voix. Le test reproductible `node tests/microphone.test.mjs` mélange deux signaux synthétiques à 48 kHz. La cible est en phase et le bruit est décalé de 8 échantillons entre gauche et droite. Sur la seconde moitié du signal, le résidu par rapport à la cible connue diminue de **8,42 dB** face au canal gauche seul. Cette mesure n’évalue ni la compréhension des mots ni un environnement réel.
+
+Pour simuler deux personnes parlant en même temps que la personne centrale, lancer `node benchmarks/front-pair.mjs` avec FFmpeg. Le test mélange trois extraits de parole de la démo à niveau efficace égal sur 3,34 secondes. Les deux voix latérales ont un retard symétrique entre les capsules. Le calcul compare le signal filtré à la voix centrale seule, après compensation du retard du filtre. Les gains sont plus modestes que pour une source unique de bruit.
+
+| Décalage latéral à 48 kHz | Réduction du résidu par rapport au seul micro gauche | Réduction par rapport au mélange mono des deux micros |
+| --- | --- | --- |
+| 0 échantillon | 0 dB | 0 dB |
+| 4 échantillons | 1,18 dB | 1,08 dB |
+| 8 échantillons | 2,04 dB | 1,73 dB |
+| 12 échantillons | 2,47 dB | 1,84 dB |
+
+Aucune réverbération n’est simulée. À retard nul, le filtre ne dispose d’aucun indice spatial. Utiliser une barre de microphones directionnelle avec formation de faisceau intégrée pour un pilote en hall et refaire les essais sur place avant de conclure.
+
+| Essai avec volontaires | Vérification |
+| --- | --- |
+| Une personne seule parle doucement, puis garde la bouche masquée | Si le visage reste détecté, vérifier que les deux demandes sont reçues. Comparer avec le bouton micro manuel. |
+| La cible remue les lèvres en silence, puis un voisin parle après une demi-seconde | Contrôler que le son reste bloqué. Refaire avec un véritable « oui » et « non » synchronisés. |
+| Deux voisins parlent pendant que la personne centrée garde la bouche immobile | Ni transcription ni changement de destination. Refaire en contre-jour et avec un passant hors champ. |
+| Les trois parlent ensemble en proposant des lieux différents | Contrôler la destination reformulée avant de confirmer. Relever chaque confusion avec et sans le filtre stéréo. |
+| Une personne arrive pendant le compte à rebours | Le silence ne déclenche plus le trajet en présence de voisins proches. |
+| Dire « stop » et « gare » pendant le tracé, la flèche, le film puis la visite 3D | La présentation continue sans transcription. Rien ne se déclenche à la reprise. Une nouvelle phrase après la fin est traitée. |
+| Demander de l’aide pendant une présentation | Utiliser le tactile. L’écoute suspendue ignore aussi les demandes vocales d’urgence. Vérifier la visibilité et l’accessibilité physique de l’aide avant tout pilote. |
+
+Le navigateur peut garder le voyant du micro allumé pendant le guidage. La borne déconnecte la capture du traitement vocal et coupe la piste sortante WebRTC en conservant les autorisations. Une pause tactile, la fermeture du QR ou le retour à l’accueil permet la reprise après la voix. La fin de session, la perte de présence et la désactivation des capteurs restent prioritaires. Aucune phrase prononcée pendant le guidage n’est mise en file pour plus tard.
 
 ## Continuité en mains libres
 
@@ -46,10 +115,12 @@ Ouvrir la démo Render privée dans Safari au premier plan. Autoriser le micro e
 | --- | --- |
 | Dire « Mon toilette » pendant l’accueil | La voix s’interrompt. NourIA propose « Les toilettes ? ». Aucun trajet avant la confirmation. |
 | Relire **Vous avez dit**, puis toucher **Corriger** | La validation automatique disparaît. Attendre 4 s. Remplacer les toilettes par « Comment me rendre à la porte A03 ? ». Vérifier qu’une seule carte s’ouvre, vers A03. |
-| Attendre la fin du film | « Merci ! » après 3 s, QR de l’itinéraire encore 2 s plus tard. Après 10 s sans interaction, la carte disparaît et l’avatar revient en grand. Il souhaite bon voyage dans la langue retenue. Le mode muet affiche le texte seul. Poser une autre question sans redemander les capteurs en mode direct. |
+| Demander les toilettes, puis dire « pharmacie » et « stop » pendant le traitement, le merci, le QR et le souhait final | Aucun changement de destination, aucune nouvelle requête et aucune commande différée. Le bouton tactile d’aide reste utilisable. |
+| Ouvrir le QR manuellement pendant un trajet | Le décompte démarre à 8 s. Fermer pour rester sur le plan ou prolonger avec **Rester 10 s**. Vérifier la réouverture de la fiche sur téléphone après le retour. |
+| Attendre la fin du film | « Merci ! » après 3 s, QR de l’itinéraire encore 2 s plus tard. Après 8 s sans interaction à partir de l’affichage du QR, la carte disparaît et l’avatar revient en grand. Il souhaite bon voyage dans la langue retenue. Le mode muet affiche le texte seul. Poser une autre question sans redemander les capteurs en mode direct. |
 | Répondre « Non » | La première proposition est annulée. La nouvelle écoute dure au plus 10 s. Un nouveau besoin stable peut être reformulé après une pause de vérification plus longue. Une correction qui arrive avant la proposition annule le premier choix. |
 | Dire « Pas la pharmacie, plutôt la salle de prière » puis « Oui » | La carte, la direction annoncée et la destination correspondent à la salle de prière. |
-| Dire « Les toilettes », puis rester silencieux | Une fois la question terminée, le compte à rebours de 3 s commence. La prise de parole le suspend. Le guidage démarre une fois. |
+| Seul au calme, dire « Les toilettes », puis rester silencieux | Pour une transcription finale fiable, le compte à rebours de 3 s commence après la question. La prise de parole le suspend. Le guidage démarre une fois. |
 | Dire « Je suis en fauteuil, où sont les toilettes ? » | Le guidage est sans marches. « Je voudrais un fauteuil » propose l’aide du personnel. |
 | Demander deux lieux puis toucher un choix | Seule la destination sélectionnée est ouverte. |
 | Dire « Je fais un malaise » ou « J’ai perdu ma fille » pendant une confirmation | Aide immédiate, carte annulée. La démo ne prévient aucun agent. |
@@ -58,23 +129,39 @@ Ouvrir la démo Render privée dans Safari au premier plan. Autoriser le micro e
 
 ### Démarrage anticipé d’une demande vocale
 
-Les dix secondes plafonnent la capture du tour. Dès qu’un fragment désigne un service, une porte ou un vol, le navigateur prépare une vérification sans engagement avec `/v2/ask` et `preview: true`. Une requête est lancée après 40 ms sans nouvelle révision. Ce délai fait partie de la fenêtre de stabilité. Un autre fragment, la fin de session ou une transcription finale reçue avant la reformulation annule la vérification précédente.
+Le plafond de 10 s limite la prise de son. La présence et le mouvement des lèvres complètent le traitement audio en mains libres. Ils ne permettent ni de lire les mots sur les lèvres, ni de garantir la séparation de deux voix. En mode personnel, le retour vidéo ne sert pas à sélectionner le locuteur.
 
-| Situation | Comportement attendu |
-| --- | --- |
-| « Où récupérer mes bagages ? » sans message de fin du serveur | La borne vérifie le service et propose « Les bagages ? » dès que le texte est stable pendant 180 ms. |
-| « Où est la gare ? » reçu après l’arrêt du son | Le texte reste exploitable pendant la transcription finale. La fenêtre de stabilité est de 110 ms. |
-| Débit lent ou nouvelle demande après un refus | Laisser respectivement 540 ou 720 ms au passager pour compléter sa phrase. |
-| « Les toilettes ou la pharmacie ? », « Pas les toilettes » ou numéro incomplet | Attendre la suite et confier la phrase complète au routeur. |
-| Un « oui » ou un « non » commence une réponse | Demander la transcription finale après 420 ms de stabilité, 720 ms en débit lent. Une validation orale exige un résultat final. |
-| Le bruit empêche la détection de fin de parole | Deux aperçus PCM successifs identiques et reconnus peuvent clore la capture. La transcription de la fin de la phrase a priorité. |
-| Aucun besoin fiable | Conserver le délai maximal de 10 s pour la capture. Les temps de calcul et de transport s’y ajoutent. |
+1. La piste du périphérique reste ouverte après autorisation. Le détecteur travaille par trames de 20 ms. Le mode continu ouvre la transmission du signal filtré au début d’une parole locale. Un décalage de 220 ms préserve les premières syllabes. Le canal WebRTC reste connecté entre les tours.
+2. La transcription arrive progressivement. Pour un lieu ou une référence complète, le terminal lance un calcul sans effet de bord après 40 ms de stabilité. Seule une phrase finale concordante peut réutiliser ce calcul. Aucun deuxième envoi de fragments PCM vers Whisper pendant cette transcription continue.
+3. Un lieu reconnu réduit le silence de clôture à 320 ms hors hésitation. Un connecteur incomplet laisse 900 ms. Le débit lent réserve au moins 720 ms et jusqu’à 1 160 ms pour une phrase inachevée. Une reprise de parole invalide l’indice précédent. Aucune de ces pauses ne doit couper un mot encore prononcé.
+4. Après la fin locale, le navigateur coupe le signal sortant puis demande la transcription finale après une marge de 60 ms pour les derniers paquets. La finale doit correspondre à l’identifiant du tour confirmé. Un fragment isolé ne déclenche ni itinéraire ni confirmation. Sans finale au bout de 1,6 s, utiliser si possible le tampon de ce tour sur le serveur privé. Une panne de connexion ne doit jamais être interprétée comme un accord. Quand Whisper reprend une phrase interrompue en mode continu, montrer la proposition et demander un choix explicite.
+5. Le passager peut corriger la proposition. La lecture d’une réponse validée et le guidage restent protégés. Après une panne réseau en mode personnel, deux tentatives de reconnexion au maximum sont prévues pendant les pauses. Aucun nouvel essai automatique pour un refus de clé ou un problème de facturation.
 
-Le premier aperçu PCM est possible vers 0,92 s de parole, contre 1,36 s auparavant. Une reprise de parole peut invalider un extrait devenu obsolète. La reformulation ouvre la confirmation. Le départ du trajet reste conditionné au choix tactile, au « oui » final ou à trois secondes de silence avec un flux actif. La lecture de billet conserve sa validation explicite.
+### Vérification du secours local
+
+Les dix annonces de test du dépôt couvrent cinq langues, sans bruit ajouté. Sur le banc local, `python benchmarks/voice_languages.py` produit avec Whisper Tiny quatre transcriptions vides sur dix en mode automatique et quatre en langue fixée. Avec `--model local/modeles/ggml-base-q5_1.bin`, les deux annonces en darija restent sans texte dans chaque mode. La présence de texte ne garantit pas sa justesse. Garder le clavier et les boutons de confirmation disponibles. Les mesures ne portent ni sur des passagers ni sur OpenAI Realtime.
+
+### Contrôler sur téléphone
+
+Ouvrir la démo interactive privée avec le paramètre `?voiceDebug=1` puis déplier **Diagnostic vocal local**. Les valeurs restent en mémoire dans la page. Le panneau affiche le filtre réellement observé, les replis, les décisions et les durées des 50 dernières mesures par indicateur. Il ne reçoit aucun son, texte, identifiant ou image. Le délai « fin détectée » démarre après la pause acoustique. L’événement de lecture Realtime ne mesure pas la latence physique du haut-parleur. Recharger la page pour effacer les mesures.
+
+### Mesures reproductibles
+
+Exécuter `node benchmarks/voice.mjs bb565f8` depuis la branche de préproduction. Les entrées sont synthétiques, avec trames de 20 ms et une seconde de parole. Le premier extrait PCM est mesuré au moment où le navigateur peut demander un aperçu au serveur privé.
+
+| Mesure | Précédent | Nouveau |
+| --- | ---: | ---: |
+| Premier extrait PCM | 940 ms | 560 ms |
+| Silence sur une intention complète | 480 ms | 320 ms |
+| Silence sur un fragment inachevé | 480 ms | 900 ms |
+
+Ces durées ne prédisent ni le délai complet de réponse ni la précision des mots sur iPhone. Exécuter `python tests/browser_stream_voice.py` et `python tests/browser_stream_voice.py webkit` pour contrôler les événements désordonnés, le refus oral, le guidage et le maintien des pistes. Le fournisseur est simulé.
+
+Le mode de compatibilité avec une session à VAD distant reste testé séparément. En repli local, les deux premiers aperçus sont désormais possibles à partir de 540 et 1 320 ms de voix estimée.
 
 Les tests `exercise_early` dans `tests/browser_interactive.py` et `tests/browser_webkit.py` chronomètrent la proposition depuis un fragment simulé. `exercise_noisy` injecte un son continu et des résultats de transcription contrôlés pour vérifier que la correction finale est prise en compte. Ces mesures ne comprennent pas la latence réelle du fournisseur de transcription.
 
-Mesures d’une exécution locale au format mobile, en millisecondes. Le premier cas mesure le temps jusqu’au constat du texte par Playwright. Pour les trois suivants, un observateur dans la page mesure le moment où la carte devient visible. Les variations d’ordonnancement du navigateur et de la machine empêchent de déduire une latence garantie.
+Mesures antérieures à l’ajout du filtre et du délai de confirmation de 440 ms, au format mobile, en millisecondes. Le premier cas mesure le temps jusqu’au constat du texte par Playwright. Pour les trois suivants, un observateur dans la page mesure le moment où la carte devient visible. Les variations d’ordonnancement du navigateur et de la machine empêchent de déduire une latence garantie.
 
 | Scénario simulé | Chromium | WebKit |
 | --- | ---: | ---: |
@@ -98,8 +185,8 @@ Pour passer à la vidéo photoréaliste, tester [LiveAvatar en mode LITE](https:
 
 ## Distinguer les modes audio
 
-- **Realtime ✓** confirme que le canal a reçu l’événement de création de session. Vérifier ensuite une transcription, une réponse audible et une interruption. Le modèle vocal est `gpt-realtime`, voix Marin par défaut, associé à `gpt-4o-transcribe`. La conversation générale peut produire du texte libre. Les décisions de trajet et d’aide sont prises par le routeur de NourIA.
-- **Whisper** utilise le serveur privé. Une partie du son peut aussi être traitée par ce serveur pendant la connexion et pour les aperçus. La caméra ne participe pas à la séparation des voix. Le mode mains libres demande une option explicite pour ouvrir Realtime en zone proche. Ne pas la cocher en présence de personnes non informées.
+- **Realtime ✓** confirme que le canal a reçu l’événement de création de session. Vérifier ensuite une transcription, une réponse audible et la reprise de l’écoute une fois celle-ci terminée. Le modèle vocal est `gpt-realtime-2.1`, voix Marin par défaut, associé à `gpt-live-transcribe`. Les réponses sociales utilisent les formulations autorisées. Les décisions de trajet et d’aide sont prises par le routeur de NourIA.
+- **Whisper** utilise le serveur privé. Une partie du son peut aussi être traitée par ce serveur pendant la connexion et pour les aperçus. En mains libres, le filtre audiovisuel décide quand transmettre le son. Deux voix simultanées peuvent rester mélangées. Le mode mains libres demande une option explicite pour ouvrir Realtime en zone proche. Ne pas la cocher en présence de personnes non informées.
 - **Diagnostic après authentification**. Lire `voice_check` sur `/v2/status` ou le message `RIHLA OpenAI` du démarrage dans Render. Le contrôle de modèle et l’ouverture de session sont deux opérations distinctes. Une réponse à `/health` prouve uniquement que le service HTTP fonctionne.
 
 | Indication | Point à vérifier |
@@ -141,7 +228,7 @@ Le test de détection utilise six extraits de 1,15 à 2,41 s et trois fonds sono
 
 Le test Whisper sépare le décodage de la détection. Il rejoue les six extraits déjà découpés à 16 kHz avec 200 ms avant et 160 ms après la parole, avec chacun des trois fonds et sans bruit ajouté. Deux passages en alternant l’ordre, modèle Tiny quantifié chargé sur un seul fil, soit 48 décodages par version. Le coût médian augmente pour mieux reconnaître les demandes brèves. Le routeur corrige notamment « l’étoilette ». Le texte brut reste imparfait, en particulier sur Dakar et les escaliers. La mesure de deux lieux ne donne pas le taux de reconnaissance global.
 
-Dans Chromium au format 390 × 844, une interruption a pris environ 450 ms. Sans événement de fin du serveur, le test a observé la coupure WebRTC entre 9,98 et 10,08 s. Le serveur vocal est simulé dans ces parcours. Les mesures excluent la latence OpenAI réelle et le réveil de Render.
+Lors du banc historique sur Chromium au format 390 × 844, une interruption a pris environ 450 ms. La version actuelle ignore les interruptions vocales pendant une réponse validée. Sans événement de fin du serveur, le test a observé la coupure WebRTC entre 9,98 et 10,08 s. Le serveur vocal est simulé dans ces parcours. Les mesures excluent la latence OpenAI réelle et le réveil de Render.
 
 Pour rejouer les contrôles déterministes depuis la racine du dépôt, avec les dépendances de développement, Chromium et FFmpeg disponibles, utiliser les commandes suivantes.
 
@@ -159,7 +246,7 @@ python -B tests/browser_passenger.py
 
 Sur WebKit sous Linux, le lecteur vidéo de proximité pouvait rester bloqué sans première image malgré une piste caméra active. Le lecteur reste désormais attaché à la page pendant la veille et disparaît à l’arrêt. Le test de régression Chromium contrôle sa présence, ses dimensions et sa suppression.
 
-Le test WebKit complémentaire utilise un écran de 390 × 844, la synthèse vocale simulée, des pistes de test et un serveur local. Il vérifie la correction, le guidage, les changements de distance, le refus de clé, le quota et la durée maximale. Il ne mesure ni la captation physique d’un iPhone ni la disponibilité réelle du fournisseur. Avec les dépendances système de Playwright, exécuter les commandes suivantes depuis la racine du dépôt.
+Le test WebKit complémentaire utilise un écran de 390 × 844, la synthèse vocale simulée, des pistes de test et un serveur local. Il vérifie le filtre audiovisuel avec le profil du téléphone, le retour en solo, la correction, le guidage, les changements de distance, le refus de clé, le quota et la durée maximale. Il ne mesure ni la captation physique d’un iPhone ni la disponibilité réelle du fournisseur. Avec les dépendances système de Playwright, exécuter les commandes suivantes depuis la racine du dépôt.
 
 ```sh
 python -m playwright install webkit

@@ -57,7 +57,7 @@ def exercise(page, host):
             page.screenshot(path=Path(output) / (name + ".png"))
 
     # Le mode sans animation présente directement le plan. Mesurer les délais
-    # réels pour vérifier que le QR reste affiché dix secondes après décodage.
+    # réels pour vérifier que le QR reste affiché huit secondes après décodage.
     ui("#sound").click()
     service("prière")
     expect(finish).to_have_attribute("data-phase", "thanks", timeout=6200)
@@ -75,7 +75,7 @@ def exercise(page, host):
     delays = [round(times[b] - times[a]) for a, b in
               (("route", "thanks"), ("thanks", "qr"), ("qr", "home"))]
     print("Délais de fin de trajet en ms", delays, flush=True)
-    for actual, expected in zip(delays, (3000, 2000, 10000)):
+    for actual, expected in zip(delays, (3000, 2000, 8000)):
         assert expected - 150 <= actual <= expected + 1300, delays
     assert page.evaluate("lines.map(([text])=>text).slice(-3)") == [
         "Merci !", "Scannez ce code pour garder votre itinéraire.", "Bon voyage ! À très bientôt.",
@@ -134,6 +134,24 @@ def exercise(page, host):
     ui("#help").click()
     expect(ui("#modal")).to_be_visible()
     expect(finish).to_have_count(0)
+    ui("#close").click()
+    page.unroute("**/v2/route-qr")
+    with patch.dict(os.environ, NOURIA_ROUTE_HOST="nouria.test"):
+        service("prière")
+        link = read_qr()
+        assert link.startswith("https://nouria.test/v2/itinerary/")
+        expect(finish.locator("a")).to_have_attribute("href", link)
+        expect(finish.locator("a")).to_be_in_viewport(ratio=1)
+        shot("qr-telephone")
+        expect(ui("#home")).to_be_visible(timeout=12000)
+        phone = page.context.browser.new_page(viewport={"width": 390, "height": 844})
+        try:
+            response = phone.goto(link.replace("https://nouria.test", host))
+            assert response.ok
+            expect(phone.locator("li").last).to_contain_text("Salle de prière")
+            expect(phone.locator("video, audio, script")).to_have_count(0)
+        finally:
+            phone.close()
 
 
 if __name__ == "__main__":
@@ -145,5 +163,17 @@ if __name__ == "__main__":
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         exercise(page, url)
+        page.set_viewport_size({"width":1440, "height":900})
+        page.goto(url + "/?view=passenger")
+        page.locator("#question").fill("Toilettes")
+        page.locator("#send").click()
+        expect(page.locator("#routeFinish img")).to_be_visible(timeout=9000)
+        panel = page.locator("#routeFinish").bounding_box()
+        plan = page.locator("#map").bounding_box()
+        assert plan["x"] + plan["width"] <= panel["x"], (plan, panel)
+        expect(page.locator("#move")).to_be_hidden()
+        if page.locator("#transferAtFinish").count():
+            page.locator("#transferAtFinish").click()
+            expect(page.locator("#modal")).to_be_visible()
         assert not errors, errors
         print("NourIA • Fin du trajet, chronométrage, QR décodé, interruption et reprise vérifiés.")

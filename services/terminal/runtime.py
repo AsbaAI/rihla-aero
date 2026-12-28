@@ -118,6 +118,7 @@ class Lab:
         self.handoffs = HandoffStore(path) if path else None
         self.passes = self.handoffs.load(Handoff) if self.handoffs else {}
         self.coupons = {}
+        self.route_links = {}
         self.errors = deque(maxlen=8)
         self.requests = {}
         self.captures = {}
@@ -134,6 +135,9 @@ class Lab:
     def clean(self):
         now = time.monotonic()
         with self.lock:
+            for token, link in list(self.route_links.items()):
+                if link.expires <= now:
+                    del self.route_links[token]
             for ref, coupon in list(self.coupons.items()):
                 if coupon.expired():
                     del self.coupons[ref]

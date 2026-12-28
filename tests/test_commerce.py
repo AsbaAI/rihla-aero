@@ -1,6 +1,7 @@
 """Recette en mémoire du mémo de trajet et du bon famille de démonstration."""
 
 from base64 import b64decode
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 import os
@@ -8,6 +9,7 @@ import secrets
 import time
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -147,6 +149,56 @@ class CommerceTest(unittest.TestCase):
         self.assertIn("Formalités", decode(self.post("route-qr")["image"]))
         self.lab.configure(Settings(alert="paused"))
         self.post("route-qr", expected=409)
+
+    def test_phone_route_is_anonymous_and_survives_return_to_home(self):
+        self.post("route", flight_code="RX101", accessible=True)
+        with patch.dict(os.environ, RENDER_EXTERNAL_HOSTNAME="nouria-test.onrender.com"):
+            result = self.post("route-qr", lang="ar")
+        url = decode(result["image"])
+        self.assertEqual(url, result["url"])
+        self.assertRegex(url, r"^https://nouria-test\.onrender\.com/v2/itinerary/[\w-]{24}$")
+        path = urlsplit(url).path
+        self.post("end")
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertIn("camera=(), microphone=()", response.headers["permissions-policy"])
+        self.assertIn('lang="ar" dir="rtl"', response.text)
+        self.assertIn("A03", response.text)
+        self.assertNotIn("RX101", response.text)
+        self.assertNotIn(self.sid, response.text + url)
+        self.assertNotIn("<script", response.text)
+        self.assertEqual(self.client.get(path + "x").status_code, 410)
+        with patch.object(time, "monotonic", return_value=time.monotonic() + 901):
+            self.lab.clean()
+        self.assertFalse(self.lab.route_links)
+        self.assertEqual(self.client.get(path).status_code, 410)
+
+    def test_phone_route_unavailable_without_trusted_host_or_after_change(self):
+        self.post("route", poi="node.checkin")
+        with patch.dict(os.environ, NOURIA_ROUTE_HOST="nouria.test/other?"):
+            result = self.post("route-qr")
+        self.assertNotIn("url", result)
+        self.assertIn("Formalités", decode(result["image"]))
+        with patch.dict(os.environ, NOURIA_ROUTE_HOST="nouria.test"):
+            path = urlsplit(self.post("route-qr")["url"]).path
+        self.assertEqual(self.client.get(path).status_code, 200)
+        self.lab.configure(Settings(alert="paused"))
+        self.assertEqual(self.client.get(path).status_code, 410)
+
+    def test_fids_change_revokes_the_qr_before_expiration(self):
+        data = deepcopy(api.DEMO)
+        with patch.object(api, "feed", return_value=("fids", data)):
+            for change in ({"gate_id": "gate.B04"}, {"state": "CANCELLED"}, {"id": "later"}):
+                flight = next(f for f in data["flights"] if f["code"] == "RX101")
+                self.post("route", flight_code="RX101")
+                self.post("route-qr")
+                with patch.dict(flight, change):
+                    self.post("route-qr", expected=409)
+                self.post("route-qr", expected=409)
+            self.post("route", flight_code="RX101")
+            with patch.object(api, "feed", return_value=("unavailable", {**data, "flights": []})):
+                self.post("route-qr", expected=409)
 
     def test_compass_matches_the_physical_kiosk(self):
         self.assertEqual([commerce.first_turn("straight", turn) for turn in (0, 90, 180, 270)],

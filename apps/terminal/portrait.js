@@ -76,6 +76,7 @@ export function welcomePortrait(stage) {
       if (frames.length && active()) gesture = setTimeout(() => move(...frames), delay);
     };
     // Une indication conserve le geste du bon côté, même pendant la lecture.
+    if (pose === "point") return move(["13", 1450], ["04"]);
     if (pose === "left" || pose === "right") {
       const left = pose === "left";
       if (!active()) return move([left ? "12" : "13"]);
@@ -96,7 +97,6 @@ export function welcomePortrait(stage) {
       return move([approach === "far" ? "03" : "02"]);
     }
     if (pose === "heart") return move(["02"]);
-    if (pose === "point") return move(["13", 1450], ["04"]);
     if (stage.classList.contains("speaking")) return move(["04"]);
     if (active() && approach === "away") return move(["17"]);
     if (active() && entering && approach === "middle")

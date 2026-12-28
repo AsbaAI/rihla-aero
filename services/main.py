@@ -60,6 +60,7 @@ async def lifespan(app):
         await dialogue.close()
         lab.sessions.clear()
         lab.passes.clear()
+        lab.route_links.clear()
 
 
 app.router.lifespan_context = lifespan
@@ -153,13 +154,20 @@ async def guard(request: Request, call_next):
             "Permissions-Policy": "camera=(self), microphone=(self), geolocation=()",
         }
     )
-    if section == "demo" or (app.state.web_demo and not app.state.interactive):
+    if section == "demo" or path.startswith("/v2/itinerary/") or (app.state.web_demo and not app.state.interactive):
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if app.state.web_demo:
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    # Seuls les fichiers publics du modèle sont réutilisables par le navigateur.
+    if request.url.path in web_demo.SENSOR_ASSETS and response.status_code == 200:
+        response.headers["Cache-Control"] = "private, max-age=86400"
     if request.url.path not in ("/docs", "/redoc", "/docs/oauth2-redirect"):
+        terminal = request.url.path in ("/", "/index.html") and (
+            not app.state.web_demo or app.state.interactive
+        )
+        wasm = " 'wasm-unsafe-eval'" if terminal else ""
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            f"default-src 'self'; script-src 'self'{wasm}; style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; "
             "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         )

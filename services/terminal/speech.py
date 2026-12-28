@@ -74,6 +74,10 @@ def recognize(raw, lang, *, partial=False):
             _final.release()
 
 
+class UncertainTranscript(str):
+    """Transcription à confirmer explicitement, même sans réponse orale."""
+
+
 def _clean(text):
     """Écarter les boucles du décodeur et les annotations de fond sonore."""
     if not text or "�" in text or len(text) > 500 or re.search(r"(.{2,22}?)\1{5,}", text, re.IGNORECASE):
@@ -127,6 +131,7 @@ def _decode(raw, lang, *, partial=False):
         # question de quatre secondes. Prévoir une marge pour les autres.
         seconds = len(samples) / 16_000
         automatic = lang == "auto"
+        language_doubt = False
         if automatic:
             # Le mode auto natif peut choisir parmi une centaine de langues.
             # Sélectionner dans le répertoire de la borne avant le décodage,
@@ -134,6 +139,11 @@ def _decode(raw, lang, *, partial=False):
             # Whisper regroupe l'arabe standard et la darija sous le code ar.
             _, scores = model.auto_detect_language(samples)
             lang = max(("fr", "en", "es", "ar"), key=lambda code: scores.get(code, 0))
+            # Choisir le meilleur candidat de la borne ne suffit pas si un
+            # autre idiome domine, ou si deux candidats sont presque ex æquo.
+            best = scores.get(lang, 0)
+            second = max((value for code, value in scores.items() if code != lang), default=0)
+            language_doubt = best < .25 or best - second < .07
             if partial and _final.locked():
                 return ""
         short_fr = lang == "fr" and 1.2 <= seconds < 1.8
@@ -166,11 +176,18 @@ def _decode(raw, lang, *, partial=False):
         )
         if partial and _final.locked():
             return ""
-        text = " ".join(part.text.strip() for part in parts if part.probability >= 0.35)
-        text = _clean(text)
+        spoken = [part for part in parts if part.text.strip()]
+        retained = [part for part in spoken if part.probability >= 0.35]
+        text = _clean(" ".join(part.text.strip() for part in retained))
+        # Un segment omis peut contenir la négation qui change le sens.
+        if len(retained) < len(spoken) and text.strip(" .!?،؟").casefold() not in {"non", "no", "لا", "stop"}:
+            return ""
         if short_fr and len(text.split()) >= 6 and text.casefold().strip(" .,") in _FR_CONTEXT.casefold():
             return ""
-        return _short_text(text) if brief else text
+        text = _short_text(text) if brief else text
+        if text and (language_doubt or any(part.probability < 0.55 for part in retained)):
+            return "" if partial else UncertainTranscript(text)
+        return text
     except HTTPException:
         raise
     except Exception:

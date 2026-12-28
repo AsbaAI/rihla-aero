@@ -4,6 +4,7 @@ import base64
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import hmac
+from html import escape
 from io import BytesIO
 import os
 import re
@@ -12,6 +13,7 @@ import time
 from typing import Literal
 
 from fastapi import HTTPException
+from fastapi.responses import HTMLResponse
 from pydantic import Field
 import qrcode
 
@@ -219,6 +221,56 @@ def itinerary(lab, req):
         lines.append(f"{label(turn)} · {label(step['to'])} · {step['minutes']} min")
     lab.count("route_qr")
     return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class RouteLink:
+    expires: float
+    revision: int
+    busy: bool
+    lang: str
+    text: str
+
+
+def share(lab, lang, text):
+    # L'origine publique est configurée par l'exploitant, jamais dérivée des
+    # en-têtes HTTP. Sans domaine HTTPS, garder le mémo hors ligne.
+    host = os.getenv("NOURIA_ROUTE_HOST")
+    if host is None:
+        host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "")
+        if not re.fullmatch(r"[a-z0-9-]+\.onrender\.com", host):
+            return None
+    if (len(host) > 253 or not re.fullmatch(
+            r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host)
+            or len(lab.route_links) >= 1024):
+        return None
+    token = secrets.token_urlsafe(18)
+    lab.route_links[token] = RouteLink(time.monotonic() + 900, lab.revision, lab.busy(), lang, text)
+    return f"https://{host}/v2/itinerary/{token}"
+
+
+def phone_page(lab, token):
+    link = lab.route_links.get(token)
+    if (not link or link.expires <= time.monotonic() or link.revision != lab.revision
+            or lab.settings.alert != "off" or link.busy != lab.busy()):
+        lab.route_links.pop(token, None)
+        return HTMLResponse("<meta charset=utf-8><title>NourIA</title><h1>NourIA</h1>"
+                            "<p>Itinéraire indisponible · Route unavailable · المسار غير متاح · Ruta no disponible</p>",
+                            status_code=410)
+    heading, notice, *steps = map(escape, link.text.splitlines())
+    lang = "ar-MA" if link.lang == "ma" else link.lang
+    direction = "rtl" if link.lang in {"ar", "ma"} else "ltr"
+    items = "".join(f"<li>{step}</li>" for step in steps)
+    return f"""<!doctype html>
+<html lang="{lang}" dir="{direction}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>{heading}</title>
+<style>
+body {{background:#faf8f1;color:#103d33;margin:auto;padding:1.3rem;max-width:34rem;font:1.1rem/1.5 system-ui}}
+h1 {{font-size:1.5rem}} p {{color:#745217}} ol {{padding:0;list-style-position:inside}}
+li {{padding:1rem;margin:.75rem 0;background:white;border-radius:1rem;border:1px solid #d5e5de}}
+li::marker {{color:#03644c;font-weight:bold}} li:last-child {{background:#dfefe6;font-weight:bold}}
+</style></head><body><main><h1>{heading}</h1><p>{notice}</p><ol>{items}</ol></main></body></html>"""
 
 
 MERCHANT_PAGE = """<!doctype html>

@@ -15,12 +15,12 @@ _TOILET = (
     r"petit coin|toiletes?|etoilettes?|ouaters?|ve ce|pipi|lavabos?|vespasiennes?|water closets?|les cabinets|petits coins|"
     r"toi lett?es?|(?:me |se |nous )?laver les mains|double (?:ve|v) (?:ce|se|c)|"
     r"me repoudrer|faire pipi|freshen up|loo|wash (?:my|our) hands|lavarme las manos|"
-    r"بيت الماء|بيت الما|بيت الراحة|دار الراحة|الطواليطات|طواليطات|الطواليت|طواليت"
+    r"بيت الماء|بيت الما|بيت الراحة|دار الراحة|الطواليطات|طواليطات|الطواليت|طواليت|twailet|twallet|twalet"
 )
 _PRAYER = (
     r"(?:faire )?(?:mes |ses |les |des )?ablutions?|me recueillir|salle de recueillement|"
     r"salle de culte|salate|salates|mousalla|moussala|msala|wudu|wudhu|"
-    r"abluciones|(?:ال)?وضوء|نتوضا|اتوضا|نصليو|لمصلي"
+    r"abluciones|(?:ال)?وضوء|نتوضا|اتوضا|نصليو|لمصلي|(?:ان|اين|يمكنني|اريد) اصلي"
 )
 _PHARMACY = (
     r"medicaments?|pharmaciens?|pharmaciennes?|acheter (?:des |un )?pansements?|"
@@ -73,6 +73,9 @@ _ALIASES = (
 _PLACE = (
     r"(?:(?:la|le|les|l|de|du|des|un|une|au|aux) )?"
     r"(?:gare|toilettes?|w ?c|sanitaires|(?:salle de )?prieres?|mosquee|cafes?|pharmacies?|"
+    r"restrooms?|washrooms?|bathrooms?|toilets?|coffee|pharmacy|prayer room|train station|"
+    r"aseos?|banos?|cafeteria|farmacia|sala de oracion|estacion de tren|"
+    r"الحمام|المراحيض|دورات المياه|الصيدلية|المصلي|المصلى|المقهي|المقهى|القهوة|الطواليط|الفرماسيان|"
     r"enregistrement|accueil|porte [a-z] ?\d{1,2}|vol [a-z]{2} ?\d{2,4})\b"
 )
 _REFUSAL = re.compile(
@@ -80,17 +83,27 @@ _REFUSAL = re.compile(
     r"(?:j ai|je n ai) (?:pas|plus) (?:dit|demande|besoin)|c est pas|ce n est pas) "
     r"(?:aller a |aller |a |rejoindre |trouver |de |d |d aller a )?" + _PLACE
 )
-_CHANGE = re.compile(r"\b" + _PLACE + r" (?:euh )?(?:(?P<no>non)(?: plutot)?|je voulais dire|plutot)(?: |$)")
+_CHANGE = re.compile(
+    r"\b" + _PLACE + r" (?:(?:euh|uh|um) )?(?:(?P<no>non|no|لا|ماشي)(?: plutot)?|"
+    r"je voulais dire|plutot|i meant|i mean|rather|mejor dicho|quise decir|اقصد|قصدي)(?: |$)"
+)
 _EXCLUSION = re.compile(r" (?:et |mais )?(?:pas|et non) " + _PLACE + r"(?: merci| svp| s il vous plait)?$")
 _PLACE_MENTION = re.compile(r"\b" + _PLACE)
 
 
 def corrected_request(norm: str) -> str:
     """Garder la demande corrigée, ou demander une reformulation si elle manque."""
+    # Ne pas envoyer le voyageur vers le lieu qu'il vient de refuser.
+    if re.match(r"^(?:i (?:don t|do not) (?:want|need)|no (?:quiero|necesito)|"
+                r"لا (?:اريد|احتاج)|ما ?بغيتش|ma ?bghitch)\b", norm):
+        correction = re.split(r"\b(?:but|instead i want|pero|sino|لكن|بل|ولكن)\b", norm, maxsplit=1)
+        return correction[1].strip() if len(correction) == 2 else ""
     # « La pharmacie, non, plutôt les toilettes ». Le dernier lieu doit être
     # explicite, sinon « un café plutôt chaud » perdrait son seul lieu.
     for change in _CHANGE.finditer(norm):
         rest = change.string[change.end():]
+        if re.match(r"^(?:no (?:quiero|necesito)|لا (?:اريد|احتاج)|ما ?بغيتش|not |pas )", rest):
+            return ""
         if _PLACE_MENTION.search(rest):
             norm = rest
         elif change["no"]:

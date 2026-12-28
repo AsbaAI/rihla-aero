@@ -1,14 +1,9 @@
 // Chaque identifiant commercial appartient exclusivement à la session de la borne.
-// Les transactions commerciales restent distinctes du QR de trajet (texte hors ligne).
+// Les transactions commerciales restent distinctes du QR de trajet.
 const $ = (id) => document.getElementById(id);
 const words = {
   guide: ["Itinéraire sur téléphone", "Route on phone", "المسار على هاتفك", "Ruta en el móvil"],
-  memo: [
-    "Scannez pour lire les étapes hors ligne. Vérifiez les écrans avant de partir.",
-    "Scan for offline steps. Check airport screens before leaving.",
-    "امسح الرمز لقراءة المراحل دون اتصال. تحقق من الشاشات قبل المغادرة.",
-    "Escanee para leer los pasos sin conexión. Verifique las pantallas antes de salir.",
-  ],
+  open: ["Ouvrir l’itinéraire", "Open route", "افتح المسار", "Abrir ruta"],
   coffee: ["Café Atlas", "Atlas café", "مقهى أطلس", "Café Atlas"],
   shop: ["Boutique Atlas", "Atlas shop", "متجر أطلس", "Tienda Atlas"],
   bags: [
@@ -54,7 +49,7 @@ const words = {
 };
 const darija = {
   guide: "الطريق فالتليفون",
-  memo: "سكاني الكود باش تشوف الطريق بلا إنترنت. تأكّد من الشاشات قبل ما تمشي.",
+  open: "حل الطريق",
   coffee: "قهوة أطلس",
   shop: "بوتيك أطلس",
   bags: "صاكات وصناعة تقليدية مغربية",
@@ -70,6 +65,17 @@ const darija = {
 };
 const word = (lang, key) =>
   lang === "ma" ? darija[key] : words[key][{ fr: 0, en: 1, es: 3 }[lang] ?? 2];
+
+export function routeLink(url, lang) {
+  if (!/^https:\/\/[a-z0-9.-]+\/v2\/itinerary\/[A-Za-z0-9_-]{24}$/.test(url)) return;
+  const link = document.createElement("a");
+  link.textContent = word(lang, "open");
+  link.className = "routeLink";
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
 let rendered,
   modalNode,
   refused = false,
@@ -185,31 +191,14 @@ async function showCoupon(ctx) {
 function render(ctx) {
   clear();
   rendered = ctx;
-  const { p, request, dialog, content, lang, element, say } = ctx;
+  const { p, lang, element } = ctx;
   options(p);
   if (!refused && p.coupon) showCoupon(ctx);
   const route = element("button", word(lang, "guide") + " · QR", "tab");
   route.id = "routeQr";
   route.type = "button";
   $("planTab").parentElement.append(route);
-  route.onclick = async () => {
-    dialog("plan");
-    const item = element("section", word(lang, "loading"), "passQR");
-    content.append(item);
-    modalNode = item;
-    $("title").textContent = word(lang, "guide");
-    try {
-      const res = await request("route-qr", { lang });
-      if (rendered !== ctx || item !== modalNode) return;
-      const img = element("img");
-      img.src = res.image;
-      img.alt = word(lang, "guide");
-      item.replaceChildren(img, element("p", word(lang, "memo")));
-      say(word(lang, "memo"), "qrVoice");
-    } catch {
-      item.textContent = word(lang, "missing");
-    }
-  };
+  route.onclick = ctx.openRoute;
 }
 export const commerce = {
   clear,

@@ -1,7 +1,88 @@
 // Simule les événements et les niveaux des paquets audio, sans jouer de son.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { microphone, utterance } from "../apps/terminal/microphone.js";
-import { spokenDecision, isNoise } from "../apps/terminal/conversation.js";
+import { spokenDecision, isNoise, pauseHint } from "../apps/terminal/conversation.js";
+import { noiseFilter } from "../apps/terminal/noise-processor.js";
+import { transcriptionOptions, transcriptionRisk } from "../apps/terminal/realtime.js";
+
+const live = { model: "gpt-live-transcribe", prompt: "Hall", delay: "low", language: "fr" };
+for (const [language, languages] of [[null, ["fr", "en", "ar", "es"]], ["ma", ["ar", "fr"]],
+  ["ar", ["ar"]], ["en", ["en"]], ["es", ["es"]], ["fr", ["fr"]]]) {
+  const config = transcriptionOptions(live, language, false);
+  assert.deepEqual(config.languages, languages);
+  assert.ok(!("language" in config || "delay" in config));
+}
+for (const phrase of ["Où sont les toilettes ?", "Where are the restrooms?", "¿Los baños?",
+  "أين دورات المياه؟", "فين الطواليط؟"]) assert.equal(pauseHint(phrase), "complete", phrase);
+for (const phrase of ["Je voudrais…", "The pharmacy but", "Busco la…", "أريد", "بغيت", "La gare… non…"])
+  assert.equal(pauseHint(phrase), "unfinished", phrase);
+
+function endpoint(hint, { slow, continuing } = {}) {
+  const vad = utterance(48000, false, slow, () => {}, undefined, null, null, null, true);
+  const block = (speaking) => vad(new Float32Array(960).fill(speaking ? .08 : .001), speaking ? .98 : .01);
+  for (let i = 0; i < 40; i++) block(false);
+  for (let i = 0; i < 44; i++) block(true);
+  vad.hint(hint);
+  if (continuing) for (let i = 0; i < 25; i++) assert.equal(block(true), undefined);
+  for (let i = 1; i <= 70; i++) if (block(false)) return 20 * i;
+}
+assert.equal(endpoint("complete"), 320);
+assert.equal(endpoint("complete", { continuing: true }), 480);
+assert.equal(endpoint("unfinished"), 900);
+assert.equal(endpoint("complete", { slow: true }), 720);
+assert.equal(endpoint("unfinished", { slow: true }), 1160);
+
+const base = { model: "gpt-4o-transcribe", prompt: "Voix au premier plan", language: "fr" };
+assert.equal(transcriptionOptions(base, null, false).language, undefined);
+for (const lang of ["fr", "ma", "ar", "es", "en"]) {
+  const settings = transcriptionOptions(base, lang, true);
+  assert.equal(settings.language, lang === "ma" ? "ar" : lang);
+  assert.match(settings.prompt, /négations/);
+}
+assert.notEqual(transcriptionOptions(base, "ma").prompt, transcriptionOptions(base, "ar").prompt);
+assert.equal(base.language, "fr");
+assert.equal(transcriptionRisk(undefined), "unknown");
+assert.equal(transcriptionRisk([{ token: " ", logprob: -5 }]), "unknown");
+assert.equal(transcriptionRisk([{ token: "نعم", logprob: -.09 }, { token: "!", logprob: -6 }]), "clear");
+assert.equal(transcriptionRisk([{ token: "oui", logprob: -.65 }]), "check");
+assert.equal(transcriptionRisk([{ token: "oui", logprob: -2 }]), "poor");
+const strong = Array(16).fill({ token: "mot", logprob: -.01 });
+assert.equal(transcriptionRisk([...strong, { token: "pas", logprob: -2.25 }]), "check");
+assert.equal(transcriptionRisk([...strong, { token: "no", logprob: -4.5 }]), "poor");
+
+const wasm = new WebAssembly.Module(readFileSync(new URL("../apps/terminal/vendor/audio/rnnoise.wasm", import.meta.url)));
+for (const rate of [44100, 48000]) {
+  const filter = noiseFilter(wasm, rate);
+  let seed = 17, energy = 0, residue = 0;
+  const out = new Float32Array(128);
+  for (let n = 0; n < 420; n++) {
+    const input = Float32Array.from(out, () => ((seed = seed * 16807 % 2147483647) / 2147483647 - .5) * .04);
+    filter.process(input, out);
+    if (n < 150) continue;
+    energy += input.reduce((sum, x) => sum + x * x, 0);
+    residue += out.reduce((sum, x) => sum + x * x, 0);
+  }
+  assert.ok(residue < energy && residue > 0);
+  assert.ok(filter.probability() < .36);
+  filter.close();
+
+  // Un bruit fort ne doit pas masquer la voix faible qui lui succède.
+  let starts = 0, result;
+  const detect = utterance(rate, false, false, () => starts++);
+  const send = (count, rms, p) => {
+    for (let i = 0; i < count && !result; i++) result = detect(new Float32Array(rate / 50).fill(rms), p);
+  };
+  send(55, .04, .04);
+  assert.equal(starts, 0);
+  send(20, .001, .9);
+  assert.equal(starts, 1);
+  send(26, .02, .08);
+  assert.equal(result, undefined, "laisser le temps de finir une demande brève");
+  send(14, .002, .9);
+  send(40, .03, .05);
+  assert.ok(result?.length);
+}
 
 for (const yes of ["Oui, c’est bien !", "oui c'est bon", "Oui, c’est bien ça", "¡Sí!", "أجل", "واخا", "Yes, please"]) {
   assert.equal(spokenDecision(yes), "yes", yes);
@@ -51,9 +132,13 @@ for (const [expected, confirmation, signal] of [
   assert.equal(starts, Number(expected));
   assert.equal(!!end, expected);
 }
-for (const text of ["[bruit de fond]", "ضجيج", "(ruido de fondo)", "airport noise"])
+for (const text of ["[bruit de fond]", "ضجيج", "(ruido de fondo)", "airport noise",
+  "Última llamada para el vuelo RX102", "Merci, merci, merci !", "شكرا على المشاهدة",
+  "Dernier appel pour Dakar", "Last boarding call for RX103", "يرجى من الركاب التوجه إلى البوابة",
+  "Sous-titres réalisés par la communauté", "Gracias por ver este vídeo."])
   assert.ok(isNoise(text));
-for (const text of ["Où sont les toilettes ?", "non", "no, la farmacia", "ضجيج عند البوابة"])
+for (const text of ["Où sont les toilettes ?", "non", "no, la farmacia", "ضجيج عند البوابة",
+  "When is the last call for my flight?", "J'ai entendu le dernier appel pour Dakar", "Help help help"])
   assert.ok(!isNoise(text));
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -368,3 +453,46 @@ feed(speech, 15, 0);
 for (elapsed = 20; elapsed <= 8000; elapsed += 20) feed(speech, 1, .045);
 assert.equal(previews.length, 4);
 assert.ok(previews[0] < 1000 && previews[1] < 2300 && previews.at(-1) < 7200);
+
+// L'indice visuel n'est pas une détection de parole à lui seul.
+const { mouthMotion, validFrame, loadPair } = await import("../apps/terminal/voice-focus.js");
+const { FrontPair } = await import("../apps/terminal/front-pair.js");
+const { captureOptions } = await import("../apps/terminal/direct.js");
+assert.ok(validFrame([.4, .4, .2, .2]));
+for (const frame of [null, [.1, .3, .2, .2], [.4, .9, .2, .2], [.4, .4, NaN, .2]])
+  assert.ok(!validFrame(frame));
+const face = Uint8Array.from({length:1600}, (_, i) => 45 + i % 91);
+const shifted = face.map((_, i) => face[i-1] + 10);
+assert.ok(!mouthMotion(face, shifted));
+assert.ok(!mouthMotion(face, face.map(x => x + 20)));
+for (let y = 28; y < 32; y++) shifted.fill(15, 40*y + 12, 40*y + 28);
+assert.ok(mouthMotion(face, shifted));
+assert.equal(captureOptions(false).channelCount, 1);
+assert.equal(captureOptions(true).channelCount.ideal, 2);
+const mono = {getAudioTracks: () => [{getSettings: () => ({channelCount:1})}]};
+assert.equal(await loadPair({audioWorklet:{}}, mono, true), false);
+
+// Banc reproductible, deux canaux à 48 kHz. La source centrale est en
+// phase, le bruit latéral arrive huit échantillons plus tard à droite.
+const rate = 48000;
+let seed = 7;
+const noise = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - .5;
+const side = Float32Array.from({length: 2 * rate + 8}, noise);
+const front = Float32Array.from({length: 2 * rate}, () => .10 * noise());
+const left = front.map((x, i) => x + .22 * side[i]);
+const right = front.map((x, i) => x + .22 * side[i + 8]);
+const output = new Float32Array(front.length);
+const pair = new FrontPair(rate);
+for (let i = 0; i < output.length; i += 128)
+  pair.filter(left.subarray(i, i+128), right.subarray(i, i+128), output.subarray(i, i+128));
+let original = 0, residual = 0, projection = 0, reference = 0;
+for (let i = rate; i < output.length; i++) {
+  const j = i - pair.delay;
+  residual += (output[i] - front[j]) ** 2;
+  original += (left[j] - front[j]) ** 2;
+  projection += output[i] * front[j];
+  reference += front[j] ** 2;
+}
+const reduction = 10 * Math.log10(original / residual);
+assert.ok(reduction > 6 && Math.abs(projection / reference - 1) < .05);
+console.log("Banc stéréo synthétique, réduction du résidu face au canal gauche (dB)", reduction.toFixed(2));

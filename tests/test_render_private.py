@@ -76,7 +76,8 @@ with patch.object(preparer_render, "YOLO", Path("preparer_render.py")), \\
         assert c.get('/', headers={'host':'other.onrender.com'}).status_code == 400
         assert c.get('/', headers={'x-forwarded-proto':'http'}).status_code == 403
         assert c.get('/', auth=('rihla','errone')).status_code == 401
-        for path in ('/', '/terminal.js', '/v2/status', '/v2/ticket/RX101.png', '/admin/'):
+        for path in ('/', '/terminal.js', '/v2/status', '/v2/ticket/RX101.png', '/admin/',
+                     '/v2/itinerary/' + 'a' * 24):
             result = c.get(path)
             assert result.status_code == 401 and result.headers['www-authenticate'].startswith('Basic ')
             assert result.headers['cache-control'] == 'no-store'

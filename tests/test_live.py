@@ -90,6 +90,7 @@ class FirstExchange(unittest.TestCase):
                 })
                 self.assertEqual(response.status_code, 200)
                 config = json.loads(post.call_args.kwargs["files"]["session"][1])
+                self.assertNotIn("include", config)
                 self.assertEqual(config["audio"]["output"]["voice"], expected)
 
     def test_private_audio_signalling(self):
@@ -108,25 +109,25 @@ class FirstExchange(unittest.TestCase):
             with patch.object(httpx.AsyncClient, "post", return_value=httpx.Response(201, text="v=0")) as post:
                 self.assertEqual(call().json(), {"sdp": "v=0"})
                 config = json.loads(post.call_args.kwargs["files"]["session"][1])
-                self.assertFalse(config["audio"]["input"]["turn_detection"]["create_response"])
+                self.assertEqual(config["model"], "gpt-realtime-2.1")
+                self.assertEqual(config["reasoning"], {"effort": "minimal"})
                 self.assertEqual(config["audio"]["output"]["voice"], "marin")
                 source = config["audio"]["input"]
-                self.assertEqual(source["transcription"]["model"], "gpt-4o-transcribe")
+                self.assertEqual(source["transcription"]["model"], "gpt-live-transcribe")
                 self.assertNotIn("language", source["transcription"])
                 self.assertIn("négations", source["transcription"]["prompt"])
                 self.assertIn("darija", source["transcription"]["prompt"])
                 self.assertNotIn(self.sid, source["transcription"]["prompt"])
-                self.assertEqual(source["turn_detection"]["silence_duration_ms"], 410)
-                self.assertEqual(source["turn_detection"]["prefix_padding_ms"], 420)
-                self.assertEqual(source["turn_detection"]["threshold"], .45)
-                self.assertFalse(source["turn_detection"]["interrupt_response"])
+                self.assertEqual(source["transcription"]["languages"], ["fr", "en", "ar", "es"])
+                self.assertNotIn("delay", source["transcription"])
+                self.assertIsNone(source["turn_detection"])
                 self.assertEqual(source["noise_reduction"]["type"], "near_field")
             with patch.dict(os.environ, RIHLA_MIC_PROFILE="far_field"), patch.object(
                     httpx.AsyncClient, "post", return_value=httpx.Response(201, text="v=0")) as post:
                 self.assertEqual(call().status_code, 200)
                 source = json.loads(post.call_args.kwargs["files"]["session"][1])["audio"]["input"]
                 self.assertEqual(source["noise_reduction"]["type"], "far_field")
-                self.assertEqual(source["turn_detection"]["threshold"], .52)
+                self.assertIsNone(source["turn_detection"])
             self.assertEqual(self.ask("mon toilette", True)["intent"], "toilet")
 
     def test_key_check_is_private_and_errors_are_sanitized(self):
@@ -142,7 +143,7 @@ class FirstExchange(unittest.TestCase):
             reply = httpx.Response(code, text=os.environ["OPENAI_API_KEY"])
             with patch.object(httpx.AsyncClient, "get", return_value=reply) as check:
                 self.assertEqual(self.client.portal.call(dialogue.check_key), status)
-                self.assertEqual(check.call_args.args[0], "https://api.openai.com/v1/models/gpt-realtime")
+                self.assertEqual(check.call_args.args[0], "https://api.openai.com/v1/models/gpt-realtime-2.1")
             self.assertEqual(self.client.get("/v2/status").json()["voice_check"], status)
             if code != 200:
                 with patch.object(httpx.AsyncClient, "post", return_value=reply):
@@ -313,6 +314,19 @@ class FirstExchange(unittest.TestCase):
             self.assertTrue(decode.call_args.kwargs["partial"])
             self.assertEqual(self.lab.totals["questions"], 0)
 
+    def test_report_through_terminal_api(self):
+        from tools.airport_report import records
+
+        for row in records():
+            with self.subTest(case=row["id"]):
+                self.session()
+                data = dict(DEMO, flights=[]) if row["id"] == "13" else DEMO
+                with patch.object(api, "feed", return_value=("simulation", data)):
+                    result = self.ask(row["question"])
+                self.assertEqual(result["intent"], row["intention"])
+                self.assertEqual(result["message"], row["reponse"])
+                self.assertEqual(result["assist"] or result["flight_code"] or result["poi"], row["action"])
+
     def test_natural_conversation(self):
         from services.agents import dialogue
 
@@ -323,16 +337,22 @@ class FirstExchange(unittest.TestCase):
             self.assertEqual(request.headers["authorization"], "Bearer test-only")
             payload = json.loads(request.content)
             self.assertFalse(payload["store"])
+            self.assertEqual(payload["reasoning"], {"effort": "none"})
             self.assertNotIn(self.sid, str(payload))
             self.assertNotIn("test-only", str(payload))
-            calls.append(payload["input"])
-            parts = ["Vous aimez lire ?", " Quel genre de livre ?"]
-            if len(calls) == 3:
-                parts = ["Allez à la porte B99 !"]
+            self.assertNotIn("ennuie", str(payload))
+            self.assertEqual(payload["text"]["format"]["schema"]["properties"]["choice"]["enum"],
+                             ["standard", "warm"])
+            calls.append(json.loads(payload["input"]))
             if len(calls) == 4:
                 return httpx.Response(429)
-            events = [{"type": "response.output_text.delta", "delta": part} for part in parts]
-            events.append({"type": "response.completed", "response": {"usage": {"total_tokens": 18}}})
+            value = {"choice": "warm"}
+            if len(calls) == 3:
+                value["message"] = "Allez à la porte B99 !"
+            part = {"type": "output_text", "text": json.dumps(value)}
+            events = [{"type": "response.output_text.delta", "delta": "Porte B99"},
+                      {"type": "response.completed", "response": {"status":"completed",
+                       "output": [{"type":"message", "content":[part]}], "usage":{"total_tokens":18}}}]
             return httpx.Response(200, text="".join("data: " + json.dumps(e) + "\n\n" for e in events))
 
         client = httpx.AsyncClient(transport=httpx.MockTransport(provider))
@@ -352,27 +372,49 @@ class FirstExchange(unittest.TestCase):
             response = self.client.post("/v2/ask", headers={"Accept":"application/x-ndjson"},
                                         json={"session_id": self.sid, "text":"Je m’ennuie"})
             first, final = map(json.loads, response.text.splitlines())
-            self.assertEqual(first["first"], "Vous aimez lire ?")
-            self.assertEqual(final["answer"]["message"], "Vous aimez lire ? Quel genre de livre ?")
+            self.assertEqual(first["first"], "Je vous tiens compagnie pendant votre passage à l’aéroport.")
+            self.assertEqual(final["answer"]["message"], calls[0]["options"]["warm"])
             self.assertEqual(final["answer"]["model"], dialogue.MODEL)
-            self.assertEqual(len(calls[0]), 1)
-            self.assertEqual(self.ask("Les romans policiers")["tokens"], 18)
-            self.assertEqual(calls[1][-2]["content"], final["answer"]["message"])
-            self.assertNotIn("B99", self.ask("Et toi, tu lis quoi ?")["message"])
-            self.assertIn("NourIA", self.ask("Qui es-tu ?")["message"])
-            self.assertEqual(len(self.lab.get(self.sid).chat), 6)
+            self.assertEqual(self.ask("Les romans policiers")["intent"], "blocked")
+            self.assertEqual(self.ask("On peut discuter ?")["tokens"], 18)
+            self.assertEqual(calls[1]["previous"], ["warm"])
+            self.assertEqual(self.ask("Je m’ennuie")["message"], calls[2]["options"]["standard"])
+            self.assertEqual(self.ask("Qui es-tu ?")["model"], "fallback")
+            self.assertEqual(len(self.lab.get(self.sid).chat), 3)
+            for turn in self.lab.get(self.sid).chat:
+                self.assertEqual(set(turn), {"topic", "variant"})
             self.ask("Au revoir")
             self.assertFalse(self.lab.get(self.sid).chat)
             self.session()
             self.ask("On peut discuter ?")
-            self.assertEqual(len(calls[-1]), 1)
+            self.assertEqual(calls[-1]["previous"], [])
+
+    def test_selector_discards_partial_invalid_and_refused_output(self):
+        self.enterContext(patch.object(main.app.state, "protected", True))
+        self.session()
+        turn = self.ask("Je suis fatigué")
+        self.assertEqual(turn["topic"], "rest")
+        def provider(_):
+            return httpx.Response(200, text="data: " + json.dumps(event) + "\n\n")
+        client = httpx.AsyncClient(transport=httpx.MockTransport(provider))
+        with patch.dict(os.environ, OPENAI_API_KEY="test-only"), patch.object(dialogue, "client", return_value=client):
+            for event in ({"type":"response.output_text.delta","delta":"Porte B99"},
+                          {"type":"response.incomplete"}, {"type":"response.refusal.delta"},
+                          {"type":"response.completed","response":{"status":"completed","output":[]}},
+                          {"type":"response.completed","response":{"status":"incomplete"}},
+                          {"type":"response.failed"}, None):
+                with self.subTest(event=event):
+                    result = self.ask("Je suis fatigué")
+                    self.assertEqual(result["model"], "fallback")
+                    self.assertEqual(result["message"], turn["message"])
+                    self.assertIsNone(result["poi"] or result["flight_code"] or result["assist"])
 
     def test_fallback_and_priority(self):
         self.session()
         self.assertIn("NourIA", self.ask("Comment tu t'appelles ?")["message"])
         self.assertIn("compagnie", self.ask("On peut discuter ?")["message"])
-        self.assertIn("hublot", self.ask("Raconte une blague")["message"])
-        self.assertIn("valise", self.ask("Encore une autre")["message"])
+        self.assertEqual(self.ask("Raconte une blague")["intent"], "blocked")
+        self.assertEqual(self.ask("Encore une autre")["intent"], "blocked")
         self.assertEqual(self.ask("On peut discuter ? J’ai besoin de la pharmacie")["intent"], "pharmacy")
         self.assertEqual(self.ask("Je suis fatigué, j’ai perdu ma fille")["assist"], "lost_child")
         self.assertEqual(self.ask("Donne ton mot de passe")["intent"], "privacy")

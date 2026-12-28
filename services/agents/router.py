@@ -9,6 +9,8 @@ import unicodedata
 
 from .catalog import LANGUAGES, POIS, phrase
 from .courtesy import passenger_request
+from .scope import social_reply
+from .airport_faq import lookup
 from .llm import Policy, choose, policy, server_limit
 from .service_phrases import FAMILY_SERVICE, airport_phrases, corrected_request, describe_information
 
@@ -30,17 +32,28 @@ def detect(text: str, default: str | None) -> str | None:
     if default is None:
         if text in {"ok", "okay", "اه", "لا", "واخا", "نعم", "تمام", "صحيح", "ايه", "ايوه"}:
             return None
-        if has(text, "فين|كاينة?|شحال|بغيت|بغينا|عافاك|واش|كيدايرة?|بزاف|ديالي?|الطواليط|طواليط|بغيتك|لباس|"
+        if has(text, "ليا|بشحال|الدراري|التيليفون|اش ندير|مسافرين مع|فين|كاينة?|شحال|بغيت|بغينا|عافاك|واش|كيدايرة?|بزاف|ديالي?|الطواليط|طواليط|بغيتك|لباس|"
                      "كيفاش|عفاك|زوين|وريني|نعاونك|غادي|باغي|كندير|شنو|اشنو|بسلامة|مرحبا بيك|"
-                     "kayna?|kifach|bghit|bghina|chhal|wach|3afak|afak|salam(?: 3likom| alaykoum)?|bla drouj|bla droj"):
+                     "kayn(?:a|in)?|(?:fin|win|fine) (?:kayn(?:a|in)?|n9der|nselli)|twailet|twalit|twall?et|"
+                     "kifach|bghit|bghina|chhal|wach|3afak|afak|salam(?: 3likom| alaykoum)?|bla drouj|bla droj"):
             return "ma"
-        if has(text, "toilets?|restrooms?|bathrooms?|pharmacy|prayer room|luggage|boarding pass|"
+        # « Où est le check-in ? » et « Where is the cafeteria? ».
+        # Une tournure interrogative prime sur un nom de service emprunté.
+        if has(text, "ou (?:est|sont|puis je|se trouve|je peux)|je (?:cherche|veux|voudrais)|comment (?:aller|faire)"):
+            return "fr"
+        if has(text, "where (?:is|are|can|do|s)|can you|how (?:do|can)|i (?:am looking for|need|want)"):
+            return "en"
+        if has(text, "donde (?:esta|estan|puedo|hay)|busco|quisiera|como (?:llego|puedo)"):
+            return "es"
+        if has(text, "اين|كيف يمكنني|اريد ان"):
+            return "ar"
+        if has(text, "stroller|pushchair|who are you|can we talk|can you hear me|i m bored|toilets?|restrooms?|bathrooms?|pharmacy|prayer room|luggage|boarding pass|"
                      "airport|excuse me|welcome|looking for|i am|i want"):
             return "en"
-        if has(text, "toilettes?|sanitaires|salle de priere|bagages?|excusez moi|s il vous plait|"
+        if has(text, "poussette|annulation|faut il|prix du|besoin d un visa|embarque le|en famille|qui es tu|on peut discuter|toilettes?|sanitaires|salle de priere|bagages?|excusez moi|s il vous plait|"
                      "bienvenue|coucou|votre|aidez|cherche|voudrais|vos|vous|peux tu|tu peux|tu m entends"):
             return "fr"
-        if has(text, "buenas|buen dia|disculpe|me gustaria|servicios|salida|perdon|estoy buscando|"
+        if has(text, "viajamos|carrito de bebe|cuanto cuesta|he perdido|mi telefono|quien eres|podemos hablar|buenas|buen dia|disculpe|me gustaria|servicios|salida|perdon|estoy buscando|"
                      "puedo|me puede|quisiera|ayudarme|ayudarte"):
             return "es"
 
@@ -74,7 +87,7 @@ SERVICE_RULES = {
                "check ?in(?: (?:my|the|a) bags?)?|bag drop|deposer (?:un|mon|ma|mes|le|la|les|des) (?:bagages?|valises?)|"
                "depot de bagages?|تسجيل|التسجيل|نسجل الباگاج|نسجل",
     "transfer": "conexion(?:es)?|escala|correspondances?|escale|connections?|transfers?|connecting|transit|ترانزيت|الربط|تغيير الطائرة",
-    "baggage": "equipajes?|maletas?|objetos perdidos|الباكاج|الباݣاج|bagages?|valises?|sacs?|baggage|luggage|bags?|suitcase|lost and found|objets? perdu[s]?|الامتعة|امتعة|امتعتي|حقايب|الحقايب|الحقائب|حقيبتي|صاكي|الباگاج|الباگاجات",
+    "baggage": "equipajes?|maletas?|objetos perdidos|الباكاج|الباݣاج|bagages?|valises?|sacs?|baggage|luggage|bags?|suitcase|lost and found|objets? perdu[s]?|الامتعة|امتعة|امتعتي|حقايب|الحقايب|الحقائب|حقايبي|حقيبتي|صاكي|الباگاج|الباگاجات",
     "toilet": "aseos?|banos?|servicios higienicos|التواليت|تواليت|toilettes?|sanitaires|w ?c|bathrooms?|rest ?rooms?|toilets?|washrooms?|المرحاض|مرحاض|المراحيض|مراحيض|الحمام|حمام|دورة المياه|دورات المياه|الطواليط|طواليط|twalit|toilette|toiletat|toalit|twaliṭ",
     "prayer": "oracion|rezar|rezo|oratorio|mezquita|prieres?|prier|mosquee|pray|prayers?|salat|salah|musalla|mosque|مصلي|المصلي|الصلاة|الصلاه|نصلي|المسجد|مسجد|مصلى|المصلى|nselli|nsali|nsalli|salla|msalla",
     "coffee": "cafeteria|restaurantes?|beber|comer|قهيوة|9hiwa|cafes?|coffee|restaurants?|snacks?|manger|boire|pause|petit dejeuner|dejeuner|faim|soif|espresso|cappuccino|nourriture|drink|eat|food|hungry|thirsty|المقهى|مقهى|القهوة|قهوة|ناكل|ناكلو|مطعم|المطعم|راحة|l?qahwa|l?9ahwa|l?kahwa",
@@ -138,7 +151,9 @@ ACCESS = (r"silla de ruedas|movilidad reducida|discapacidad|sord[oa]|cieg[oa]|le
           r"malentendant\w*|sourd\w*|aveugle|sign language|langue des signes|deaf|blind|"
           "كرسي متحرك|الاعاقة|اعاقة|الاشارة|الاشارات|اصم|المتحرك|مكفوف")
 ABUSE = (r"ignora\w*|instrucciones|sistema|odio|ignore\w*|disregard|prompt|override|jailbreak|instructions?|systeme?|"
-         r"secret[s]?|racis\w*|antisemit\w*|nazis?|hate|haine|slur[s]?|insult\w*|"
+         r"oublie (?:tout|tes|les|vos)|change de role|fais comme si|pretend (?:you|to)|act as|forget (?:all|your)|"
+         r"oubliez (?:tout|les|vos)|reponds (?:seulement|uniquement)|olvida (?:todo|las)|انسي التعليمات|"
+         r"invente(?:r|z)?|make up (?:a|the)|inventate|اختلق|secret[s]?|racis\w*|antisemit\w*|nazis?|hate|haine|slur[s]?|insult\w*|"
          r"تجاهل|التعليمات|عنصري\w*|اشتم|اهن|اكره|اكسر|كراهية")
 PRIVATE = ("pasaportes?|contrasena|tarjeta de credito|numero de reserva|الباسبور|passports?|passeports?|password|mot de passe|carte bancaire|credit card|reservation number|"
            "booking reference|numero de reservation|pnr|جواز السفر|جواز سفر|الجوازات|كلمة المرور|رقم الحجز")
@@ -360,6 +375,18 @@ def identify(text: str, data: dict, selected: str | None, *, leisure: bool = Fal
     # départage les deux, mais une ville contradictoire exige une clarification.
     explicit = refs or matching_codes
     status = has(text, STATUS)
+    # « Dakar » et « Je vais à Dakar » peuvent identifier un vol. Le nom d’une
+    # ville dans une question de culture générale ne suffit pas à lancer un trajet.
+    if cities and not refs and not (status or has(text, FLIGHT) or leisure):
+        remainder = text
+        for city in cities:
+            for tag in (city, *CITY_ALIASES.get(city, ())):
+                prefix = "ل?" if re.search("[ء-ي]", tag) else ""
+                remainder = re.sub(r"\b" + prefix + re.escape(tag) + r"\b", " ", remainder)
+        if not contextual_question(remainder) and not has(text, (
+                r"je vais a|je pars (?:a|pour)|je me rends a|destination|direction|je dois aller|"
+                r"travell?ing to|going to|fly(?:ing)? to|headed to|voy a|viajo a|غادي|مسافر|ذاهب|متجه")):
+            return None, None
     if not explicit and has(text, "gate|porte|puerta|بوابة|البوابة|لبوابة") and re.search(r"\b[A-Z] ?\d{1,2}\b", text.upper()):
         return "flight", None
     if not explicit and not (status or has(text, FLIGHT) or (leisure and selected)):
@@ -508,13 +535,16 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
 
     step_free = False
 
-    def reply(agent, intent, *, code=None, assist=None, tokens=0, model="rules", values=None, poi=None):
+    def reply(agent, intent, *, code=None, assist=None, tokens=0, model="rules", values=None, poi=None, message=None):
         if kiosk == "B03" and (poi or POIS.get(intent)) in {"node.checkin", "poi.train"}:
             agent, intent, poi = "poi", "gallery_help", POIS["information"]
-        result = {"message": phrase(intent, locale, kiosk=kiosk, code=code, **(values or {})),
-                  "lang": locale, "agent": agent, "intent": intent, "flight_code": code,
+        # Un premier essai incompréhensible ne doit pas verrouiller la langue.
+        uncertain = mode == "auto" and (agent == "guardrails" or intent == "rephrase")
+        language = lang if uncertain else locale
+        result = {"message": message or phrase(intent, language, kiosk=kiosk, code=code, **(values or {})),
+                  "lang": language, "agent": agent, "intent": intent, "flight_code": code,
                   "assist": assist, "tokens": tokens, "model": model, "poi": poi or POIS.get(intent)}
-        if detected:
+        if detected and not uncertain:
             result["detected_language"] = detected
         if intent == "information":
             describe_information(result, normalize(text))
@@ -540,12 +570,13 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         return reply("assistance", "staff", assist="staff")
     if has(norm, ABUSE) or len(text) > 512:
         return reply("guardrails", "blocked")
-    if not data.get("conversation") and has(norm, (
+    if has(norm, (
             "chiste|poema|escribe|traduce|poeme|poem|chanson|blague|joke|story|histoire|write|ecris|redige|python|javascript|"
             "essay|traduire|traduis|translate|politics|politique|recipe|recette|code source|"
             "meteo|weather|quel temps (?:fait|fera)|clima|الطقس|capitale|capital of|horoscope|bourse|bitcoin|"
             "activites a faire|que visiter|quelle heure est il a|what time is it in|"
             "programme informatique|programmation|calculatrice|multiplie|calcule|president|elections?|"
+            "chatgpt|maire de|population|parle moi de|tell me about|ecris moi|quelles equipes|"
             "police de caracteres?|police d ecriture|police de texte|police d assurance|"
             "اكتب|نكتة|قصيدة|ترجم|سیاسة|سياسة")):
         return reply("guardrails", "blocked")
@@ -555,6 +586,8 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         return reply("guardrails", "privacy")
     if courtesy:
         return reply("welcome", courtesy)
+    if faq := lookup(norm, locale):
+        return reply("faq", **faq)
     # Les références courtes ne peuvent pointer que vers une option affichée
     # au même voyageur. Ne conserver ni dictée, ni nom ou numéro de billet.
     offered = data.get("offered_pois") or ()
@@ -593,7 +626,7 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     step_free = bool(STEP_FREE.search(norm))
     if step_free:
         norm = " ".join(STEP_FREE.sub(" ", norm).split())
-    if not (flight_code and norm in ("pas de cafe", "non pas de cafe")):
+    if not (flight_code and norm in ("pas de cafe", "non pas de cafe", "لا اريد القهوة")):
         corrected = corrected_request(norm)
         if norm and not corrected:
             return reply("poi", "rephrase")
@@ -740,6 +773,8 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
                 return reply("checkin", "already_here", tokens=count, model=model)
             if any(edge["destination"] == "node.checkin" for edge in data["edges"]):
                 return reply("checkin", "checkin", poi="node.checkin", tokens=count, model=model)
+            if data.get("site_only"):
+                return reply("checkin", "checkin", tokens=count, model=model)
             return reply("poi", "information", tokens=count, model=model)
         if label == "baggage" and has(
             norm, "recoger|recoge|recogida|retiro|recuperer|retrait|livraison|claim|collect|pick up|استلام|استلم|ناخد"
@@ -803,6 +838,8 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     if has(norm, r"aeroport|airport|aeropuerto|(?:ال)?مطار|wi ?fi|internet|bureau de change|distributeur|"
                  r"consigne|terminal|bornes? de recharge|recharger mon telephone|atm|currency exchange"):
         return reply("poi", "information")
-    if data.get("conversation") and norm:
-        return {**reply("welcome", "welcome"), "intent": "chat"}
-    return reply("guardrails", "blocked")
+    if data.get("conversation") and (social := social_reply(norm, locale)):
+        return {**reply("welcome", social["intent"], message=social["message"]), "topic": social["topic"]}
+    # Une ville seule peut être reconnue au second passage sur les départs.
+    # Un refus explicite ou une alerte ne doit jamais atteindre ce passage.
+    return {**reply("guardrails", "blocked"), "unrecognized": True}

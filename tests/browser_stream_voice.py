@@ -1,0 +1,185 @@
+"""Flux WebRTC simulé, vrais graphes micro, VAD, interface et routeur de la borne."""
+import os
+import sys
+from unittest.mock import patch
+
+from playwright.sync_api import expect, sync_playwright
+
+from browser_interactive import demo, mock_realtime, speech
+from browser_webkit import INPUTS, resume_if_needed
+
+
+SIGNAL = """
+  window.manualSpeech = true;
+  window.captures = 0;
+  window.commits = () => sent.filter(x => x.type === 'input_audio_buffer.commit').length;
+  window.delta = (item_id,delta) => emit("conversation.item.input_audio_transcription.delta",{item_id,delta});
+  window.done = (item_id,transcript) => emit("conversation.item.input_audio_transcription.completed",{item_id,transcript});
+  window.ack = item_id => emit("input_audio_buffer.committed",{item_id});
+  window.endAudio = () => emit('output_audio_buffer.stopped',{response_id:'test'});
+  const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async ({video,audio}) => {
+    const stream = await capture({video});
+    if (!audio) throw Error("Acquisition micro attendue");
+    captures++;
+    const ctx = window.sourceContext = new AudioContext();
+    const dest = ctx.createMediaStreamDestination();
+    stream.addTrack(dest.stream.getAudioTracks()[0]);
+    window.sourceStream = stream;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(dest);
+    const osc = ctx.createOscillator();
+    osc.connect(gain);
+    osc.start();
+    window.speak = async ms => {
+      await ctx.resume();
+      gain.gain.setValueAtTime(.09,ctx.currentTime);
+      gain.gain.setValueAtTime(0,ctx.currentTime+ms/1000);
+    };
+    return stream;
+  };
+  document.addEventListener("touchend", () => window.sourceContext?.resume());
+  document.addEventListener("click", () => window.sourceContext?.resume());
+"""
+
+
+def exercise(page, host, recovery=False):
+    requests = []
+    posts = []
+    page.context.add_init_script(INPUTS)
+    page.add_init_script(SIGNAL)
+    page.add_locator_handler(page.locator("#resumeAudio"), resume_if_needed, no_wait_after=True)
+    page.route("**/vendor/audio/rnnoise.wasm", lambda r: r.abort())  # Signal pur pour mesurer le seuil de repli
+    page.on("request", lambda req: requests.append(req.post_data_json) if req.url.endswith("/v2/ask")
+            else posts.append("audio") if "/v2/transcribe" in req.url else None)
+    mock_realtime(page)
+    page.goto(host + "/?voiceDebug=1")
+    ui = page.locator
+
+    def wait(signal, *, timeout):
+        ok = page.evaluate("""async ([key, ms]) => {
+          const deadline = performance.now() + ms;
+          while (performance.now() < deadline) {
+            if (key === "mic" ? micTrack.enabled : commits() === key) return true;
+            await new Promise(done => setTimeout(done, 10));
+          }
+          return false;
+        }""", [signal, timeout])
+        assert ok, page.evaluate("[mic.dataset.phase,sourceContext.state,micTrack.enabled,commits(),sent.map(e => e.type)]")
+
+    expect(ui("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
+    page.evaluate("endAudio()")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    if page.evaluate("sourceContext.state !== 'running'"):
+        ui("#webNotice").tap()
+    page.wait_for_timeout(350)
+    assert page.evaluate("!micTrack.enabled && commits() === 0")
+    page.evaluate("turn('parasite','La pharmacie')")
+    expect(ui("#checkRequest")).to_be_hidden()
+    # La phrase complète est déjà connue mais la personne continue de parler.
+    if recovery:
+        # Un commit sans finale bascule sur le tampon de ce seul tour.
+        # Le service de secours renvoie volontairement un autre lieu.
+        page.route("**/v2/transcribe?**", lambda r: r.fulfill(json={
+            "text": "Les toilettes" if len(posts) == 1 else "non"}))
+        page.evaluate("speak(470)")
+        wait("mic", timeout=2000)
+        page.evaluate("delta('slow', 'La pharmacie')")
+        wait(1, timeout=2300)
+        page.evaluate("ack('slow')")
+        expect(ui("#intentTitle")).to_contain_text("toilettes", timeout=5000)
+        page.evaluate("() => { done('slow','La pharmacie'); endAudio(); }")
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        expect(ui("#voiceClock")).to_be_hidden()
+        expect(ui("#intentTitle")).to_contain_text("toilettes")
+        assert len(posts) == 1 and page.evaluate("!micTrack.enabled")
+        # Une coupure pendant le refus ne vaut jamais acceptation.
+        page.evaluate("speak(350)")
+        wait("mic", timeout=1800)
+        page.evaluate("channel.onerror()")
+        expect(ui("#webNotice")).to_have_attribute("data-engine", "fallback")
+        expect(ui("#guide")).to_be_hidden()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=5000)
+        expect(ui("#webNotice")).to_have_attribute("data-engine", "live", timeout=8500)
+        assert page.evaluate("captures === 1 && sourceStream.getTracks().every(t => t.readyState === 'live')")
+        expect(ui("#guide")).to_be_hidden()
+        return
+    page.evaluate("speak(1200)")
+    wait("mic", timeout=2200)
+    page.evaluate("delta('a','Les toilettes')")
+    expect(ui("#capturedText")).to_have_text("Les toilettes")
+    page.wait_for_timeout(400)
+    assert page.evaluate("micTrack.enabled && commits() === 0")
+    expect(ui("#checkRequest")).to_be_hidden()
+    page.evaluate("delta('a','… non, la pharmacie')")
+    wait(1, timeout=2600)
+    assert page.evaluate("!micTrack.enabled")
+    # La finale arrive avant la notification de commit.
+    page.evaluate("""() => {
+        done("retard","Les toilettes"); done("a","La pharmacie");
+        ack("a"); done("a","Les toilettes"); done("retard","Les toilettes");
+    }""")
+    expect(ui("#intentTitle")).to_contain_text("harmacie")
+    expect(ui("#guide")).to_be_hidden()
+    page.evaluate("endAudio()")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    # Un « oui » qui se transforme en « non » ne doit pas lancer le parcours.
+    page.evaluate("speak(820)")
+    wait("mic", timeout=1800)
+    page.evaluate("delta('b','oui')")
+    page.wait_for_timeout(460)
+    assert page.evaluate("commits() === 1")
+    wait(2, timeout=2100)
+    page.evaluate("() => { ack('b'); done('a','oui'); done('b','non'); }")
+    expect(ui("#checkRequest")).to_be_hidden()
+    expect(ui("#guide")).to_be_hidden()
+    page.evaluate("endAudio()")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    requests.clear()
+    page.evaluate("speak(620)")
+    wait("mic", timeout=1800)
+    page.evaluate("delta('c','Les toilettes')")
+    wait(3, timeout=2500)
+    page.evaluate("() => { ack('c'); done('c','Les toilettes ?'); }")
+    expect(ui("#intentTitle")).to_contain_text("toilettes")
+    assert sum(req.get("preview") is True for req in requests) == 1, requests
+    page.evaluate("endAudio()")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    page.evaluate("speak(225)")
+    wait(4, timeout=2450)
+    page.evaluate("() => { ack('d'); done('d','oui'); }")
+    expect(ui("#guide")).to_be_visible()
+    page.evaluate("speak(700)")
+    page.wait_for_timeout(1360)
+    assert page.evaluate("""captures === 1 && commits() === 4 && !micTrack.enabled &&
+        sourceStream.getTracks().every(t => t.readyState === "live" && t.enabled)""")
+    assert not posts, posts
+    ui("#voiceMetrics").evaluate("el => el.open = true")
+    expect(ui("#voiceMetrics")).to_contain_text("Fin détectée → texte final")
+    expect(ui("#voiceMetrics")).to_contain_text("Calculs réutilisés 1")
+    expect(ui("#voiceMetrics")).not_to_contain_text("toilettes")
+
+
+if __name__ == "__main__":
+    engine = sys.argv[1] if len(sys.argv) > 1 else "chromium"
+    options = ({"executable_path": os.getenv("RIHLA_WEBKIT")} if engine == "webkit" else
+               {"executable_path": os.getenv("RIHLA_BROWSER"), "args": ["--disable-webgl"]})
+    with patch.dict(os.environ, RIHLA_INTERACTIVE="1", OPENAI_API_KEY=""), demo() as host, \
+            sync_playwright() as p, patch.object(speech, "available", return_value=True), \
+            getattr(p, engine).launch(**options) as browser:
+        from services.main import app
+        with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test"), \
+                patch("services.terminal.api.social_options", return_value=None):
+            for recovery in (False, True):
+                page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True,
+                                        has_touch=True, reduced_motion="reduce")
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                try:
+                    exercise(page, host, recovery)
+                finally:
+                    page.close()
+                    assert not errors, errors
+                print(engine, "OK", "secours et reconnexion" if recovery else
+                      "4 tours, un seul micro, correction, finale anticipée, guidage protégé", flush=True)

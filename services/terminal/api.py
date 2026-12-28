@@ -3,9 +3,8 @@
 import json
 import os
 import secrets
-import threading
 import time
-from datetime import UTC, datetime
+from datetime import datetime
 from functools import lru_cache
 from io import BytesIO
 from shutil import which
@@ -16,8 +15,10 @@ from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, HTMLResponse, StreamingResponse
 
 from preparer_visage import verify as verify_face
-from services.agents import FeedError, answer, dialogue, display_flights, live, load_dataset
+from services.agents.feed import FeedCache
+from services.agents import answer, dialogue, display_flights, live, load_dataset
 from services.agents.llm import policy
+from services.agents.scope import options as social_options, remember
 from services.agents.router import normalize, probe_llm
 from services.core.app import DEMO
 
@@ -51,69 +52,14 @@ ALERTS = {
     "staff": "EXERCICE · Suivez les consignes du personnel sur place. / DRILL · Follow staff instructions. / تمرين · اتبع تعليمات الموظفين",
     "paused": "EXERCICE · Guidage suspendu. / DRILL · Guidance paused. / تمرين · التوجيه متوقف",
 }
-_feed_lock = threading.Lock()
-_cache = {}
-
-
-def _unavailable():
-    # L'horloge des services du plan continue même quand le FIDS ne répond plus.
-    return "unavailable", {
-        **DEMO,
-        "flights": [],
-        "clock": datetime.now(UTC).isoformat(),
-    }
+_departures = FeedCache()
+_feed_lock, _cache = _departures.lock, _departures.cache
 
 
 def feed():
-    url = os.environ.get("RIHLA_FIDS_URL")
-    if not url:
+    if not os.environ.get("RIHLA_FIDS_URL"):
         return "simulation", DEMO
-    with _feed_lock:
-        if _cache.get("url", url) != url:
-            _cache.clear()
-        now = datetime.now(UTC)
-        if _cache.get("until", 0) > time.monotonic():
-            data = _cache.get("data")
-            if not data:
-                return _unavailable()
-            if (
-                -5
-                <= (now - datetime.fromisoformat(data["feed_as_of"])).total_seconds()
-                <= 60
-            ):
-                return "fids", {**data, "clock": now.isoformat()}
-        try:
-            data = load_dataset(DEMO)
-            previous = _cache.get("accepted")
-            if previous and _older_or_conflicting(data, previous):
-                raise FeedError
-        except FeedError:
-            # Conserver le dernier repère valide, même après une panne.
-            _cache.update(url=url, until=time.monotonic() + 3, data=None)
-            return _unavailable()
-        _cache.update(url=url, until=time.monotonic() + 5, data=data, accepted=data)
-        return "fids", data
-
-
-def _older_or_conflicting(data, previous):
-    stamp = datetime.fromisoformat(data["feed_as_of"])
-    last_stamp = datetime.fromisoformat(previous["feed_as_of"])
-    if stamp < last_stamp:
-        return True
-    # Une révision explicite et une révision déduite de l'heure ne se
-    # comparent pas. Un flux versionné doit continuer à fournir sa révision.
-    revision = data["feed_revision"]
-    last_revision = previous["feed_revision"]
-    if last_revision is not None:
-        if revision is None or revision < last_revision:
-            return True
-        same_version = revision == last_revision
-    else:
-        same_version = stamp == last_stamp
-    if not same_version or data["flights"] == previous["flights"]:
-        return False
-    # Le tri du tableau n'affecte pas le contenu des départs.
-    return {f["id"]: f for f in data["flights"]} != {f["id"]: f for f in previous["flights"]}
+    return _departures.read(DEMO, load_dataset)
 
 
 def admin(authorization: str | None = Header(None)):
@@ -206,6 +152,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "present": bool(monitor and monitor.read(kiosk) == "present"),
         "presence_ms": c.presence_ms,
         "vision": c.vision,
+        "front_pair": interactive and os.getenv("RIHLA_MIC_PROFILE") == "front_pair",
         "proximity": interactive and c.vision and c.alert == "off" and face_available(),
         "attention": c.vision and not interactive and face_available(),
         "jersey_camera": jersey_camera,
@@ -341,12 +288,11 @@ async def ask_http(req: Ask, request: Request):
     # de session doivent être produites avant l’envoi des premiers octets.
     result, finish, history, seq = await run_in_threadpool(_prepare, req)
     use_cloud = (request.app.state.protected and dialogue.enabled() and
-                 result["agent"] == "welcome" and result["intent"] not in {"welcome", "goodbye", "thanks"}
-                 and dialogue.suitable(req.text))
+                 not lab.settings.llm and social_options(result) is not None)
 
     async def generate():
         if use_cloud:
-            async for sentence in dialogue.stream(req.text, result["lang"], history, result):
+            async for sentence in dialogue.stream(history, result):
                 with lab.lock:
                     running()
                     if lab.get(req.session_id).chat_turn != seq:
@@ -406,7 +352,8 @@ def _prepare(req: Ask):
     # Traiter les alertes humaines sans attendre la source des vols.
     selected = previous[0]
     result = answer(req.text, req.lang, {**DEMO, **context, "flights": []}, selected)
-    if result["agent"] not in {"assistance", "welcome", "scanner"}:
+    if (result["agent"] not in {"assistance", "welcome", "scanner", "faq", "guardrails"}
+            or result.get("unrecognized")):
         source, data = feed()
         if source == "simulation":
             data = advance_demo(data, s.demo_minutes)
@@ -429,9 +376,6 @@ def _prepare(req: Ask):
         # Ne pas reposer exactement la même question deux fois de suite.
         result["message"] = live.ALTERNATIVES.get(last_social, result["message"])
 
-    if result["intent"] == "chat":
-        result["message"] = dialogue.local_reply(req.text, result["lang"], history[-1]["content"] if history else None)
-
     def finish():
         if s.interactive and not req.preview and result["model"] == "rules" and (not c.llm or live.enabled()):
             live.refine(result, req.text, bool(previous[0] or previous_poi), c)
@@ -445,12 +389,8 @@ def _prepare(req: Ask):
                 raise HTTPException(409, "SUPERSEDED")
             s.lang = result["lang"]
             if result["agent"] == "welcome":
-                if result["intent"] == "goodbye":
-                    s.chat = ()
-                elif s.interactive and dialogue.suitable(req.text):
-                    # Trois échanges maximum, aucun transfert vers une autre borne.
-                    s.chat = (*history[-4:], {"role": "user", "content": req.text},
-                              {"role": "assistant", "content": result["message"]})
+                if s.interactive:
+                    s.chat = remember(history, result)
                 s.last_social = None if result["intent"] == last_social else result["intent"]
             elif result["intent"] == "service_choice":
                 s.offered_pois = tuple(result["choices"])
@@ -737,6 +677,8 @@ async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | No
     # Regrouper la transcription et la lecture sans engagement. Les commandes
     # du micro ne passent jamais par le moteur de dialogue.
     result = {"text": text}
+    if isinstance(text, speech.UncertainTranscript):
+        result["uncertain"] = True
     if preview and 0 < len(text.strip()) <= 500 and normalize(text) not in {
         "stop", "arrete", "arretez", "arreter", "terminer", "fin de conversation",
         "fin de la conversation", "stop listening", "parar", "توقف", "حبس",
@@ -748,7 +690,7 @@ async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | No
 
 
 @router.post("/vision/proximity")
-async def proximity(request: Request, kits: str | None = None):
+async def proximity(request: Request, kits: str | None = None, framing: bool = False):
     """Veille distincte du comptage et indépendante des sessions voyageurs."""
     if not request.app.state.interactive:
         raise HTTPException(404)
@@ -765,12 +707,14 @@ async def proximity(request: Request, kits: str | None = None):
     from services.vision.proximity import detect_zone
 
     try:
+        options = {"framing": True} if framing else {}
         if kits is not None:
             if not kits or len(kits) > 7:
                 raise ValueError
-            result = await run_in_threadpool(detect_zone, bytes(raw), kits)
+            result = await run_in_threadpool(detect_zone, bytes(raw), kits, **options)
         else:
-            result = {"zone": await run_in_threadpool(detect_zone, bytes(raw))}
+            zone = await run_in_threadpool(detect_zone, bytes(raw), **options)
+            result = zone if isinstance(zone, dict) else {"zone": zone}
     except BlockingIOError:
         raise HTTPException(429, "FRAME_PENDING") from None
     except ValueError:
@@ -835,8 +779,35 @@ ops = APIRouter(prefix="/admin", dependencies=[Depends(admin)])
 def route_qr(req: commerce.Memo):
     with lab.lock:
         running()
+        session = lab.get(req.session_id)
+        route = commerce.current(lab, session)
+        verify_flight = session.flight_id and not session.simulated_route
+    # Ne pas bloquer l'assistance pendant une requête FIDS.
+    if verify_flight:
+        source, data = feed()
+    with lab.lock:
+        running()
+        session = lab.get(req.session_id)
+        if commerce.current(lab, session) is not route:
+            raise HTTPException(409, "ROUTE_CHANGED")
+        if verify_flight:
+            matches = [f for f in display_flights(data) if f["code"] == session.flight_code]
+            if (source != "fids" or len(matches) != 1 or matches[0]["state"] != "PLANNED"
+                    or matches[0]["id"] != route["flight_id"] or matches[0]["gate_id"] != route["gate_id"]
+                    or datetime.fromisoformat(matches[0]["boarding_at"]) != datetime.fromisoformat(route["boarding_at"])):
+                session.route_memo = None
+                raise HTTPException(409, "ROUTE_CHANGED")
         text = commerce.itinerary(lab, req)
+        link = commerce.share(lab, req.lang, text) if not verify_flight else None
+    if link:
+        return {"image": commerce.png(link), "url": link}
     return {"image": commerce.png(text)}
+
+
+@router.get("/itinerary/{token}", response_class=HTMLResponse)
+def phone_itinerary(token: str):
+    with lab.lock:
+        return commerce.phone_page(lab, token)
 
 
 @router.post("/coupon")

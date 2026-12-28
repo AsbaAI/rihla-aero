@@ -42,9 +42,9 @@ const $ = (id) => document.getElementById(id);
 // La fin doit désigner une seule demande. Le routeur vérifie ensuite le
 // catalogue, la langue et le contexte avant toute reformulation.
 const endings = {
-  toilet: /(?:^| )(?:toilettes?|toiletes?|etoilettes?|sanitaires|w ?c|petit coin|toilets?|rest ?rooms?|washrooms?|bathrooms?|aseos?|banos?|الطواليط|التواليت|تواليت|الحمام|المرحاض|المراحيض|دورات المياه)$/u,
-  prayer: /(?:^| )(?:prieres?|prier|mosquee|prayer room|pray|mosque|oracion|rezar|mezquita|المصلي|المصلى|المسجد|الصلاة|نصلي)$/u,
-  pharmacy: /(?:^| )(?:pharmacie|pharmacy|farmacia|الصيدلية|الفرماسيان)$/u,
+  toilet: /(?:^| )(?:toilettes?|toiletes?|etoilettes?|sanitaires|w ?c|petit coin|toilets?|rest ?rooms?|washrooms?|bathrooms?|aseos?|banos?|twailet|twalit|twall?et|(?:ال)?(?:طواليط|طواليت|تواليت)|الحمام|المرحاض|المراحيض|دورات المياه)$/u,
+  prayer: /(?:^| )(?:prieres?|prier|mosquee|prayer room|pray|mosque|oracion|rezar|mezquita|المصلي|المصلى|المسجد|الصلاة|نصلي|اصلي|nselli|nsalli)$/u,
+  pharmacy: /(?:^| )(?:pharmacie|pharmacy|farmacia|الصيدلية|الفرماسيان|الفارماسي)$/u,
   coffee: /(?:^| )(?:cafe|coffee|cafeteria|espresso|restaurant|قهوة|القهوة|المقهى)$/u,
   rail: /(?:^| )(?:gare|train|railway station|estacion de tren|القطار|التران)$/u,
   checkin: /(?:^| )(?:enregistrement|m enregistrer|check ?in|bag drop|facturacion|facturar|التسجيل|نسجل)$/u,
@@ -59,10 +59,10 @@ const endings = {
 function requestEnding(text) {
   const phrase = text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  if (!phrase || phrase.length > 105) return "";
+  if (!phrase || phrase.length > 105 || isNoise(text)) return "";
   // Ne pas confondre « Où puis-je… » et « … ou la pharmacie ».
   const request = phrase.replace(/^(?:(?:bonjour|excusez moi|svp) )?(?:ou |comment )?(?:puis je )?/u, "");
-  if (/(?:^| )(?:pas|non|sauf|sans|plutot|no|not|without|ni|mais|et|ou|puis|ensuite|avant|apres|and|or|then|but|pero|sin|y|o|لا|ماشي|ثم|او)(?: |$)/u.test(request)) return "";
+  if (/(?:^| )(?:pas|non|sauf|sans|plutot|no|not|don t|without|ni|mais|et|ou|puis|ensuite|avant|apres|and|or|then|but|pero|sin|y|o|لا|ماشي|ما ?بغيتش|ma ?bghitch|ثم|او)(?: |$)/u.test(request)) return "";
   return phrase.replace(/(?: (?:svp|s il (?:vous|te) plait|merci|please|thanks|por favor|gracias|من فضلك|عفاك))+$/u, "");
 }
 function matchesEnding(end) {
@@ -81,12 +81,31 @@ export function completeRequest(text, answer) {
 }
 
 export function isNoise(text) {
-  const clean = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const clean = text.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  // Sorties parasites courantes des décodeurs et annonces de terminal.
+  // Ne jamais utiliser une liste de mots-clés isolés pour éliminer une demande.
+  const words = clean.normalize("NFD").replace(/\p{M}/gu, "");
+  if (/^(?:thank you for watching|gracias por (?:ver|mirar) (?:el|este) video|شكرا (?:جزيلا )?عل[يى] المشاهدة|اشتركوا في القناة|sous titres? (?:par|realises)|subtitles by|subtitulos (?:de|por)|transcription (?:by|par)|amara org|bruits? de (?:pas|ventilation|foule)|background (?:music|chatter)|sonido ambiente|ضجيج الخلفية)(?: |$)/u.test(words)) return true;
+  if (/^(?:votre attention (?:s il vous plait|svp)|dernier appel (?:pour|aux)|les passagers (?:du|a destination)|attention please|last (?:boarding )?call for|passengers (?:on|for) flight|atencion por favor|ultima llamada (?:para|a)|senores pasajeros|نداء (?:اخير|الصعود)|يرج[يى] من (?:المسافرين|الركاب))(?: |$)/u.test(words)) return true;
+  if (/^(.{2,32}?)(?: \1){2,}$/u.test(words) &&
+      /^(?:merci|thanks|thank you|gracias|شكرا|oui|yes|si|نعم|واخا|bonjour|hello|hola)(?: |$)/u.test(words)) return true;
   return !clean || /^(?:ruido(?: de fondo)?|música|silencio|inaudible|aplausos|موسيقى|ضوضاء|ضجيج|صمت|غير مسموع|crowd noise|airport noise|unintelligible|bruit de fond|bruit de foule|annonce sonore)$/u.test(clean) ||
     /^(?:bruits?(?: ambiants?)?|brouhaha|musique|applaudissements|silence|inaudible|music|noise|background noise|murmures?|sous titres?)$/u.test(clean) ||
     clean.split(" ").every(word => /^(?:euh+|hum+|hmm+|heu+|uh+|mhm|bruits?|ambiants?|noise|music|musique|background|applaudissements|silence)$/u.test(word)) ||
     /^(?:merci d['’]avoir (?:regardé|visionné) (?:cette|la) vidéo|thanks for watching|sous-titres (?:réalisés|par)|amara\.org)/iu.test(text);
 }
+
+// Un connecteur en fin de fragment laisse au passager le temps de compléter
+// sa demande. Une simple proximité de mots ne vaut jamais une validation.
+export function pauseHint(text, confirmation) {
+  const words = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  if (confirmation && spokenDecision(text) !== "other") return "complete";
+  if (/(?:^| )(?:euh+|heu+|hum+|uh+|um+|je cherche|je voudrais|plutot|en fait|sans|mais|ou|et|a la|les|le|la|non|not|and|but|instead|looking for|the|quiero|busco|pero|sin|y|o|no|بغيت|ماشي|فين|اين|اريد|بدون|او|و|من فضلكم|bghit|fin|machi)$/u.test(words))
+    return "unfinished";
+  return matchesEnding(requestEnding(text)) ? "complete" : null;
+}
+const samePhrase = text => text.normalize("NFC").trim().replace(/\s+/gu, " ").replace(/[.!?؟]+$/u, "").trim();
 
 const WAIT = 3000;
 // Laisser passer le dernier paquet AudioWorklet avant de conclure au silence.
@@ -94,21 +113,39 @@ const DRAIN = 120;
 
 export function createConversation({
   session, lang, locale, slow, ready, speaking, say, silence, capture, preview, execute,
-  interrupt, onRequest, onEnd, interact, continuous, handsFree, windowState, initialDevice, voiceUI, allowRealtime = !handsFree,
+  interrupt, onRequest, onEnd, interact, continuous, handsFree, focus, paired, windowState, initialDevice, voiceUI, allowRealtime = !handsFree,
 }) {
   const t = (key) => label(key, lang());
+  const metric = voiceUI.metric;
   const persistent = handsFree || !!initialDevice?.shared;
   let input, clock, pending, stopped = false, phase = "idle";
-  let checking = false, response, awaiting = false, correcting = false;
+  let checking = false, response, correcting = false;
   let limit, partialTimer, candidate, partialVersion = 0, turnID = 0;
+  let resolving;
   let failure, quiet = 0, silentInput = false;
-  let lastPacket = 0;
+  let lastPacket = 0, resumeTimer, noisyPackets = 0, noisyTurn = false;
+  function requireConfirmation() {
+    if (!pending) return;
+    pending.explicit = true;
+    disarm();
+    $("checkHint").textContent = t("repeatConfirm");
+  }
+  const protectedTurn = () => phase === "guiding" || phase === "held";
+  const receiving = () => !stopped && !protectedTurn() && phase !== "checking" && phase !== "answer";
   // Un bloc de zéros délivré par iOS n'est pas une phrase incomprise.
   function level(rms) {
     lastPacket = performance.now();
     const mic = $("mic");
     const gain = Math.max(0, Math.min(1, (Math.log10(Math.max(.0001, rms)) + 4) / 2.8));
     mic.style.setProperty("--mic-level", gain.toFixed(2));
+    // Quatre paquets de 80 ms de fond soutenu ne valent pas un silence.
+    if (phase === "listening") {
+      noisyPackets = rms > .006 ? noisyPackets + 1 : 0;
+      if (noisyPackets === 4) {
+        noisyTurn = true;
+        requireConfirmation();
+      }
+    }
     if (phase !== "listening" || pending || failure || handsFree) return;
     quiet = rms < .00004 ? quiet + 1 : 0;
     if (quiet >= 36 && !silentInput) {
@@ -122,11 +159,14 @@ export function createConversation({
   function invalidate() {
     partialVersion++;
     clearTimeout(partialTimer);
-    candidate?.abort();
+    candidate?.controller.abort();
     candidate = null;
   }
   function clearTurn() {
+    clearTimeout(resumeTimer);
     turnID++;
+    resolving?.abort();
+    resolving = null;
     invalidate();
     clearTimeout(limit);
     limit = null;
@@ -175,9 +215,18 @@ export function createConversation({
     capture(false);
     disarm();
   }
+  let heardInGroup = false;
+  const unsubscribe = focus?.subscribe(() => {
+    // Même une présence latérale brève pendant les trois secondes rend
+    // la validation silencieuse incertaine. Demander un choix explicite.
+    if (!focus.active()) return;
+    if (phase === "hearing" || phase === "transcribing" || checking) heardInGroup = true;
+    requireConfirmation();
+  });
   function stop(reason) {
     if (stopped) return;
     stopped = true;
+    unsubscribe?.();
     clearTurn();
     cancel.abort();
     response?.abort();
@@ -200,8 +249,15 @@ export function createConversation({
     $("mic").dataset.phase = next;
   }
   function fail(key) {
-    if (stopped) return;
-    if (pending && (key === "noSpeech" || key === "voiceBusy")) return correct();
+    if (stopped || protectedTurn()) return;
+    metric?.("reject");
+    if (pending && (key === "noSpeech" || key === "voiceBusy")) {
+      // L'annonce d'un vol ou un « oui » douteux n'est ni un accord ni un refus.
+      pause();
+      requireConfirmation();
+      listen();
+      return;
+    }
     if (persistent && ["noSpeech", "voiceBusy", "offline"].includes(key) && active()) {
       pause();
       correcting = false;
@@ -216,9 +272,11 @@ export function createConversation({
     status(t(key || "voiceUnavailable"), true);
   }
   function onVoice() {
-    if (stopped) return;
+    if (!receiving()) return;
+    if (focus?.active()) heardInGroup = true;
     disarm();
     if (phase !== "hearing") {
+      metric?.("speech");
       if (persistent && !correcting) {
         clearTimeout(limit);
         limit = null;
@@ -228,7 +286,6 @@ export function createConversation({
       if (!pending) voiceUI.transcript();
       status(t("hearing"));
       response?.abort();
-      awaiting = false;
       if (phase === "reply" || speaking()) silence();
       interrupt();
       setPhase("hearing");
@@ -237,13 +294,14 @@ export function createConversation({
     interact();
   }
   function progress(key) {
-    if (stopped || (key === "micPermission" && phase === "reply")) return;
+    if (!receiving() || (key === "micPermission" && phase === "reply")) return;
     if (key === "listening") {
       if (phase === "hearing" || phase === "transcribing") return;
       disarm();
       setPhase("listening");
       armLimit();
-      if (pending) {
+      if (pending && (pending.explicit || focus?.active())) $("checkHint").textContent = t("repeatConfirm");
+      if (pending && !pending.explicit && !focus?.active()) {
         $("checkHint").textContent = t("checkSilence");
         $("voiceClock").hidden = false;
         const activeTurn = turnID;
@@ -251,7 +309,7 @@ export function createConversation({
           if (activeTurn !== turnID || !pending || phase !== "listening" || stopped) return;
           // Un navigateur suspendu ou une piste gelée ne prouvent pas le silence.
           // Une confirmation tactile reste possible sans exécuter le mauvais trajet.
-          if (document.hidden || !lastPacket || performance.now() - lastPacket > 550) {
+          if (pending.explicit || focus?.active() || document.hidden || !lastPacket || performance.now() - lastPacket > 550) {
             disarm();
             $("checkHint").textContent = t("repeatConfirm");
             return;
@@ -260,6 +318,7 @@ export function createConversation({
         }, WAIT + DRAIN);
       }
     } else if (key === "transcribing") {
+      metric?.("end");
       clearTimeout(limit);
       limit = null;
       $("mic").style.removeProperty("--mic-level");
@@ -276,7 +335,7 @@ export function createConversation({
       const local = (device, events = {}) => microphone(session, lang(), events.progress || progress,
         result, events.fail || fail, { ...device, continuous });
       input = allowRealtime && continuous && windowState()?.realtime && window.RTCPeerConnection
-        ? realtime(session, initialDevice, local, progress, result, voiceUI, fail)
+        ? realtime(session, initialDevice, local, progress, result, { ...voiceUI, focus, paired }, fail)
         : local(initialDevice);
       initialDevice = null;
     }
@@ -284,10 +343,15 @@ export function createConversation({
   }
   // La vérification et le délai de stabilité se chevauchent. Un nouvel
   // énoncé, le résultat final ou l'arrêt invalident les deux ensemble.
-  function interim(text, { current = () => true, repeated = false, secondary = false } = {}) {
+  function interim(text, { current = () => true, repeated = false, secondary = false,
+                           realtime = false, doubtful = false } = {}) {
+    if (!receiving()) return;
     invalidate();
-    if (isNoise(text)) return;
+    input?.hint?.(null);
+    if (isNoise(text) || doubtful) return;
+    if (current()) input?.hint?.(pauseHint(text, !!pending));
     if (phase !== "transcribing") onVoice();
+    metric?.("delta");
     const version = partialVersion;
     const valid = () => !stopped && version === partialVersion &&
       (phase === "hearing" || phase === "transcribing") && (current() || repeated);
@@ -297,7 +361,7 @@ export function createConversation({
       const replacement = requestEnding(text.replace(/^(?:non|no|لا)[\s,.،!]+/iu, ""));
       if (spokenDecision(text) !== "other" || matchesEnding(replacement)) {
         partialTimer = setTimeout(() => {
-          if (valid() && phase === "hearing" && active()) input.finish();
+          if (valid() && phase === "hearing" && active()) input.finish({ decision: true });
         }, slow() ? 720 : 420);
       }
       return;
@@ -307,9 +371,11 @@ export function createConversation({
     const since = performance.now();
     partialTimer = setTimeout(async () => {
       if (!valid()) return;
-      const request = candidate = new AbortController();
+      const controller = new AbortController();
       try {
-        const answer = await preview(text, request.signal);
+        const promise = preview(text, controller.signal);
+        candidate = { controller, promise, phrase: samePhrase(text) };
+        const answer = await promise;
         if (!valid() || !completeRequest(text, answer)) return;
         const stable = correcting ? 720 : slow() ? 540 : phase === "transcribing" ? 110 : 180;
         const propose = () => {
@@ -321,26 +387,34 @@ export function createConversation({
             if (phase === "hearing") input.finish();
             return;
           }
-          result(text, answer);
+          // Le fragment peut préparer la carte, jamais la valider en silence.
+          // La finale garde la priorité, notamment sur les négations tardives.
+          if (realtime) return input.finish({ text, preview: answer });
+          input.finish();
         };
         partialTimer = setTimeout(propose, Math.max(0, stable - (performance.now() - since)));
       } catch { /* Le résultat final garde la priorité en cas d’échec réseau. */ }
     }, 40);
   }
   function listen(duringReply) {
-    if (!active()) return;
+    if (phase === "guiding" || !active()) return;
+    heardInGroup = false;
+    noisyPackets = 0;
+    noisyTurn = false;
     if (!duringReply) {
       setPhase("starting");
       capture(true);
     }
     clearTurn();
     const id = turnID;
+    const language = pending?.expected.lang || lang();
     try {
       device().start({
-        confirmation: !!pending, handsFree, duringReply, streamText: !pending,
+        confirmation: !!pending, handsFree, focus, paired, duringReply, streamText: !pending,
+        onFilter: neural => metric?.(neural ? "rnnoise" : "browser"),
         onLevel: rms => { if (!stopped && id === turnID) level(rms); },
         languageMode: voiceUI.language?.() || pending ? "fixed" : "auto",
-        slow: slow() || correcting, language: lang(), locale: locale(), onSpeech: () => {
+        slow: slow() || correcting, language, locale: locale(language), onSpeech: () => {
           if (id !== turnID) return;
           invalidate();
           onVoice();
@@ -354,15 +428,15 @@ export function createConversation({
     }
   }
   function afterReply(maxDuration = 14500) {
-    if (!active()) return;
+    if (protectedTurn() || !active()) return;
     setPhase("reply");
-    // La piste est réutilisée. Pendant la réponse, un signal vocal soutenu
-    // prend la parole. Le compte à rebours ne commence qu'après la voix.
+    // Le salut et les demandes de confirmation acceptent la parole.
+    // Le compte à rebours ne commence qu'après la voix.
     const until = performance.now() + (pending ? 5500 : maxDuration);
     let tail;
     listen(() => {
       const now = performance.now();
-      if ((speaking() || awaiting) && now < until) return true;
+      if (speaking() && now < until) return true;
       if (speaking()) silence();
       tail ??= now + 60;
       return now < tail;
@@ -378,49 +452,43 @@ export function createConversation({
     say(t("correctVoice"));
     afterReply();
   }
-  async function accept(question, freeText = false, expected) {
+  async function accept(question, expected) {
     if (!active()) return;
-    status("");
+    metric?.("action");
+    // La piste reste ouverte, mais la dictée est suspendue de la validation
+    // jusqu’à la fin effective de la réponse, y compris entre deux fragments.
     setPhase("answer");
+    status(t("waiting"));
     const current = response = new AbortController();
-    let started = false;
-    // Autoriser une correction pendant le temps de réflexion de la discussion.
-    if (continuous && windowState()?.cloud_chat && freeText) {
-      started = awaiting = true;
-      status(t("waiting"));
-      afterReply();
-    }
+    const valid = () => phase === "answer" && !current.signal.aborted && active();
     await execute(question, current.signal, () => {
-      if (!continuous || !active() || current.signal.aborted) return;
-      status(t("speakingNow"));
-      if (!started) {
-        started = awaiting = true;
-        afterReply();
-      }
+      if (valid()) status(t("speakingNow"));
     }, expected);
-    if (phase === "held" || !active() || current.signal.aborted) return;
-    awaiting = false;
-    if (started) {
-      if (speaking()) status(t("speakingNow"));
-      return;
-    }
+    if (!valid()) return;
     if (!continuous) return stop();
     if (speaking()) status(t("speakingNow"));
-    afterReply();
+    resumeAfterAudio("answer");
   }
   function decide(yes) {
     if (!active() || !pending) return;
     if (!yes) return correct();
     const { question, expected } = pending;
+    if (!voiceUI.language?.()) voiceUI.recognized?.(expected, question);
     pause();
     hideCard();
     silence();
     interact();
-    return accept(question, false, expected);
+    return accept(question, expected);
   }
-  async function result(text, included) {
-    if (!active()) return;
+  async function result(text, included, { uncertain = false } = {}) {
+    if (!receiving() || !active()) return;
+    // Réutiliser uniquement le calcul sans effet de bord de ce tour. Une
+    // correction, même d'un seul chiffre, invalide le calcul précédent.
+    metric?.("final");
+    const reuse = !pending && !included && !uncertain && candidate?.phrase === samePhrase(text) ? candidate : null;
+    if (reuse) candidate = null;
     pause();
+    resolving = reuse?.controller;
     interact();
     correcting = false;
     failure = null;
@@ -431,9 +499,11 @@ export function createConversation({
     if (!pending || decision === "other") voiceUI.transcript(text);
     const refusal = /^(?:non|no|لا)(?:[\s,.،!]|$)/iu.test(text);
     if (pending) {
+      if (uncertain && decision === "yes") return fail("noSpeech");
       if (decision !== "other") return decide(decision === "yes");
       // « Non, la salle de prière » remplace la proposition, sans accepter la première.
-      text = text.replace(/^(?:non|no|لا)[\s,.،!]+/iu, "").trim();
+      if (!/^(?:no\s+(?:quiero|necesito)\b|لا\s+(?:أريد|اريد|أحتاج|احتاج))/iu.test(text))
+        text = text.replace(/^(?:non|no|لا)[\s,.،!]+/iu, "").trim();
       if (!text) return correct();
     }
     const wasCorrection = !!pending;
@@ -443,45 +513,56 @@ export function createConversation({
     setPhase("checking");
     status(t("waiting"));
     checking = true;
+    const id = turnID;
     try {
-      const answer = await preview(text, cancel.signal, wasCorrection ? null : included);
-      if (!active()) return;
+      let answer;
+      if (reuse) {
+        try { answer = await reuse.promise; } catch { /* Reprendre sur le texte final. */ }
+        if (id !== turnID || !active()) return;
+        resolving = null;
+        if (answer && !completeRequest(text, answer)) answer = null;
+        if (answer) metric?.("reuse");
+      }
+      answer ??= await preview(text, cancel.signal, wasCorrection ? null : included);
+      if (id !== turnID || !active()) return;
       checking = false;
       // Ne retenir la langue que sur une transcription acceptée, jamais
       // sur un fragment de préécoute périmé ou sur un oui/non.
-      const intro = voiceUI.recognized?.(answer, text);
       if (answer.intent === "rephrase") return correct();
       if (wasCorrection && !answer.assist && (answer.intent === "blocked" ||
           (answer.intent === "chat" && (refusal || /^(?:pas|non|euh|c.est pas|je (?:ne )?veux pas|no |لا)/iu.test(text)))))
         return correct();
-      if (answer.agent === "welcome" && !answer.assist && !answer.choices?.length &&
-          !["goodbye", "welcome"].includes(answer.intent) && input?.chat?.(!!intro)) {
-        status(t("speakingNow"));
-        afterReply();
-        return;
-      }
       const title = shortRequest(answer, windowState());
+      if (uncertain && !title && !answer.assist) return fail("noSpeech");
+      const intro = !uncertain && !noisyTurn && voiceUI.recognized?.(answer, text);
       // Aide immédiate, questions imprécises, refus et salutations n'attendent pas un oui.
-      if (!title) return accept(text, answer.agent === "welcome" && answer.intent !== "goodbye");
+      if (!title) return accept(text);
       onRequest?.();
-      pending = { question: text, expected: answer };
-      const prompt = (answer.lang === "es" ? "¿" : "") + title +
+      // Un autre lieu ne peut pas être accepté par le seul silence.
+      const alternative = answer.intent === "pharmacy" && answer.poi === "poi.help";
+      pending = { question: text, expected: answer, explicit: uncertain || noisyTurn || alternative || heardInGroup || focus?.active() };
+      const prompt = alternative ? answer.message : (answer.lang === "es" ? "¿" : "") + title +
         (["ar", "ma"].includes(answer.lang) ? "؟" : answer.lang === "fr" ? " ?" : "?");
       if (wasCorrection && previousTitle === prompt && (refusal || /^(?:pas |je (?:ne )?veux pas)/iu.test(text)))
         return correct();
       status("");
       $("intentTitle").textContent = prompt;
       $("checkHint").textContent = t("repeatConfirm");
+      metric?.("card");
       card.hidden = false;
       say(intro ? intro + " " + prompt : prompt, answer.lang);
       afterReply();
     } catch (error) {
-      if (!stopped) fail(error.status === 410 ? "expired" : "offline");
+      if (id === turnID && !stopped) fail(error.status === 410 ? "expired" : "offline");
     }
   }
   function start(greet, message, duringReply) {
     $("mic").dataset.conversation = "";
-    if (duringReply) return afterReply();
+    if (duringReply) {
+      setPhase("answer");
+      status(t("speakingNow"));
+      return resumeAfterAudio("answer");
+    }
     if (greet) {
       device();
       status(message || t("greet"));
@@ -489,19 +570,61 @@ export function createConversation({
       afterReply(8000);
     } else listen();
   }
+  // Pendant une présentation, suspendre les DEUX entrées (locale et
+  // WebRTC) sans fermer la session, ni toucher au son de la borne.
+  function protect() {
+    if (stopped) return;
+    clearTimeout(resumeTimer);
+    if (phase === "guiding") return;
+    setPhase("guiding");
+    pause();
+    hideCard();
+    checking = correcting = false;
+    failure = null;
+    status(t("guideQuiet"));
+  }
+  function release() {
+    if (stopped || phase !== "guiding") return;
+    resumeAfterAudio("guiding");
+  }
+  function resumeAfterAudio(expectedPhase) {
+    clearTimeout(resumeTimer);
+    const deadline = performance.now() + 16000;
+    // Les derniers paquets peuvent encore sortir du haut-parleur après
+    // la dernière image. Une voix bloquée ne doit pas condamner le micro.
+    let tail;
+    function check() {
+      if (stopped || phase !== expectedPhase) return;
+      if (speaking() && performance.now() < deadline) {
+        tail = performance.now() + 180;
+        resumeTimer = setTimeout(check, 80);
+        return;
+      }
+      if (speaking()) silence();
+      if (tail > performance.now()) {
+        resumeTimer = setTimeout(check, 100);
+        return;
+      }
+      if (!continuous) return stop();
+      setPhase("held");
+      resume();
+    }
+    resumeTimer = setTimeout(check, 180);
+  }
   // Annoncer un virage entre deux questions, sans couper une dictée en cours.
   function guide(announce) {
-    if (phase !== "listening" || pending || checking || correcting || !active() || speaking()) return false;
-    pause();
+    if (stopped || !["listening", "guiding"].includes(phase) || pending || checking || correcting || speaking()) return false;
+    const standalone = phase === "listening";
+    if (standalone) protect();
     announce();
-    afterReply(8500);
+    if (standalone) release();
     return true;
   }
   // Une sélection tactile suspend la transmission mais conserve la voix WebRTC.
   // Ne jamais mettre en attente une confirmation ou une phrase inachevée.
   function hold(changingLanguage = false) {
     if (phase === "held") return true;
-    if (!["listening", "reply", "answer"].includes(phase) || checking || awaiting || stopped) return false;
+    if (!["listening", "reply", "answer", "guiding"].includes(phase) || checking || stopped) return false;
     if (changingLanguage) {
       // Invalider l'ancienne proposition sans recréer la connexion audio.
       hideCard();
@@ -515,15 +638,19 @@ export function createConversation({
   }
   function resume() {
     if (phase !== "held" || !active()) return;
-    if (speaking()) afterReply();
-    else listen();
+    setPhase("starting");
+    if (speaking()) {
+      setPhase("answer");
+      status(t("speakingNow"));
+      resumeAfterAudio("answer");
+    } else listen();
   }
   function farewell(text, done) {
     const release = input?.farewell?.(text, done);
     if (release) input = null;
     return release;
   }
-  return { stop, start, decide, guide, hold, resume, farewell, held: () => phase === "held",
+  return { stop, start, decide, guide, hold, resume, protect, release, farewell, held: () => phase === "held",
     speak: (text, fallback) => input?.speak?.(text, fallback),
     speaking: () => input?.speaking?.(),
     cancelSpeech: () => input?.cancelSpeech?.(),

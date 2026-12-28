@@ -43,6 +43,22 @@
   margin: .25rem auto;
   image-rendering: pixelated;
 }
+.routeLink {
+  display: inline-block;
+  padding: .65rem;
+  color: var(--primary);
+  font-weight: 700;
+  text-underline-offset: .2em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #routeFinish[data-phase="qr"] img, #guide:has(#routeFinish[data-phase="qr"]) #routeQr {
+    animation: routeHighlight 1.15s ease-out 2;
+  }
+  @keyframes routeHighlight {
+    from { box-shadow: 0 0 0 2px #bf8d35; }
+    to { box-shadow: 0 0 0 12px #bf8d3500; }
+  }
+}
 #guide #hideRouteQr {
   position: absolute;
   inset-block-start: .2rem;
@@ -80,4 +96,25 @@
 /* Sur un téléphone portrait, conserver l’avatar et le nom du lieu au-dessus du QR. */
 @media (max-width: 600px) and (min-height: 750px) {
   #routeFinish:not([data-phase="thanks"]) { top: 54%; max-height: calc(100svh - 21rem); }
+}
+
+#guide:has(#transferAtFinish) #move { display: none; }
+@media (min-width: 1200px) and (min-height: 740px) {
+  body[data-ui="passenger"] #guide .plan:has(#map:not([hidden])):has(#routeFinish[data-phase="qr"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(21vw, 20rem);
+    align-content: start;
+    column-gap: 1rem;
+  }
+  .plan:has(#routeFinish[data-phase="qr"]) > :is(.row, #wayfinding, #steps) { grid-column: 1 / -1; }
+  body[data-ui="passenger"] #guide .plan:has(#map:not([hidden])) #routeFinish[data-phase="qr"] {
+    position: relative;
+    grid-column: 2;
+    grid-row: 3;
+    width: 100%;
+    top: auto;
+    transform: none;
+    align-self: center;
+  }
+  .plan:has(#routeFinish[data-phase="qr"]) > #map { grid-column: 1; grid-row: 3; align-self: center; }
 }

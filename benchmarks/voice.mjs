@@ -12,8 +12,24 @@ const sources = [execFileSync("git", ["show", before + ":" + file], { encoding: 
 for (const [i, source] of sources.entries()) {
   const code = source.replace('"./network.js"', JSON.stringify(pathToFileURL(resolve("apps/terminal/network.js")).href))
     .replace('"./direct.js"', JSON.stringify(pathToFileURL(resolve("apps/terminal/direct.js")).href))
+    .replace('"./voice-focus.js"', JSON.stringify(pathToFileURL(resolve("apps/terminal/voice-focus.js")).href))
     .replace(/^function utterance/m, "export function utterance");
   const { utterance } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+  // Même séquence de trames et même hypothèse de texte pour chaque version.
+  for (const semantic of ["complete", "unfinished"]) {
+    let first, end, time = 0;
+    const sample = utterance(48000, false, false, () => {}, undefined, () => { first ??= time; });
+    for (let i = -25; i < 115; i++) {
+      const active = i >= 0 && i < 50;
+      time = (i + 1) * 20;
+      if (sample(new Float32Array(960).fill(active ? .08 : .001), active ? .96 : .01)) {
+        end = time - 1000;
+        break;
+      }
+      if (i === 49) sample.hint?.(semantic);
+    }
+    console.log(i ? "après" : "avant", semantic, "aperçu PCM", first, "ms · silence", end, "ms");
+  }
   for (const [name, background, confirmation, lengths, level] of [
     ["phrase", .002, false, [800], .04],
     ["oui", .002, true, [260], .04],

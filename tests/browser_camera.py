@@ -142,7 +142,7 @@ def exercise_proximity(page):
             onStop: () => approach.stops++,
             api: async (path, jpeg, id, signal) => {
                 const bitmap = await createImageBitmap(jpeg);
-                if (id || path !== 'vision/proximity' || bitmap.width !== 448 ||
+                if (id || path !== 'vision/proximity?framing=1' || bitmap.width !== 448 ||
                     bitmap.height !== 448 || jpeg.type !== 'image/jpeg') throw Error('format');
                 bitmap.close();
                 approach.calls++;

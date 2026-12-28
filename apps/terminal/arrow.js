@@ -23,7 +23,7 @@ function element(tag, name) {
   return item;
 }
 
-export function createGuideCue({ robot, t, say, view, canSpeak }) {
+export function createGuideCue({ robot, t, say, view, onStart, canSpeak }) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const stage = $("stage");
   const overlay = element("div", "turnCue");
@@ -68,7 +68,10 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
   }
   overlay.onclick = () => finish?.();
   reduced.addEventListener("change", () => {
-    if (reduced.matches) stop();
+    if (reduced.matches && (!overlay.hidden || $("map").classList.contains("tracing"))) {
+      stop();
+      $("map").dispatchEvent(new Event("routecomplete"));
+    }
   });
   document.addEventListener("keydown", (e) => {
     if (!overlay.hidden && e.key === "Escape") finish?.();
@@ -127,6 +130,7 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
 
     replay.onclick = () => {
       if (!replayEnabled()) return;
+      onStart?.();
       view("map");
       show(true);
     };
@@ -134,6 +138,7 @@ export function createGuideCue({ robot, t, say, view, canSpeak }) {
       view(preferred || (autoFilm() ? "film" : "map"), resume);
       return;
     }
+    onStart?.();
     view("map");
     // Laisser le plan entier visible après le tracé, avant le geste.
     const delay = urgent ? 1800 : Math.min(7000, 4000 + 600 * (plan.steps.length - 1));

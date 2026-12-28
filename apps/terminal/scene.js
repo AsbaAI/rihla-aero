@@ -88,7 +88,7 @@ export function scene(stage) {
     stage.dataset.pose = next;
     portrait.update();
     avatar?.setState(next);
-    if (next === "wave" || ["left", "right", "cheer", "clap", "present", "heart"].includes(next)) {
+    if (next === "wave" || ["left", "right", "cheer", "clap", "present", "point", "heart"].includes(next)) {
       gestureEnd = setTimeout(() => act("idle"), next === "wave" ? 2250 : holdMs);
     }
   }

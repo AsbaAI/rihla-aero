@@ -107,11 +107,25 @@ class SpeechTests(unittest.TestCase):
         engine = model.return_value
         engine.auto_detect_language.return_value = (("lv", .35), {"lv": .35, "ar": .32, "en": .09})
         engine.transcribe.return_value = [SimpleNamespace(text="فين كاينة الصيدلية", probability=.7)]
-        self.assertEqual(speech.recognize(capture(2), "auto"), "فين كاينة الصيدلية")
+        text = speech.recognize(capture(2), "auto")
+        self.assertEqual(text, "فين كاينة الصيدلية")
+        self.assertIsInstance(text, speech.UncertainTranscript)
         self.assertEqual(engine.transcribe.call_args.kwargs["language"], "ar")
         speech.recognize(capture(2), "es")
         engine.auto_detect_language.assert_called_once()
         self.assertEqual(engine.transcribe.call_args.kwargs["language"], "es")
+
+    @patch.dict(os.environ, RIHLA_WHISPER_MODEL="/demo.bin")
+    @patch.object(speech, "available", return_value=True)
+    @patch.object(speech, "_model")
+    def test_uncertain_words_cannot_validate_a_route(self, model, _):
+        raw = capture(2)
+        parts = [SimpleNamespace(text="la pharmacie", probability=.48)]
+        model.return_value.transcribe.return_value = parts
+        self.assertIsInstance(speech.recognize(raw, "fr"), speech.UncertainTranscript)
+        self.assertEqual(speech.recognize(raw, "fr", partial=True), "")
+        parts.insert(0, SimpleNamespace(text="pas", probability=.18))
+        self.assertEqual(speech.recognize(raw, "fr"), "")
 
     @patch.dict(os.environ, RIHLA_WHISPER_MODEL="/demo.bin")
     @patch.object(speech, "available", return_value=True)
@@ -186,4 +200,9 @@ class SpeechTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "Node.js nécessaire pour la capture simulée")
     def test_microphone(self):
         subprocess.run(["node", str(Path(__file__).with_name("microphone.test.mjs"))],
+                       check=True, timeout=20)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js nécessaire pour la synchronisation simulée")
+    def test_speaker_sync(self):
+        subprocess.run(["node", str(Path(__file__).with_name("speaker-sync.test.mjs"))],
                        check=True, timeout=20)

@@ -52,8 +52,9 @@
     </header>
     <div id="locationBar" hidden>
       <b><i data-i="pin"></i><bdi id="kioskLocation"></bdi></b>
-      <span data-t="pilotNotice"></span>
+      <span id="pilotNotice"></span>
     </div>
+    <div id="feedNotice" hidden role="status"></div>
     <main>
       <section id="alert" hidden role="alert">
         <i data-i="alert"></i>
@@ -150,6 +151,7 @@
             <span id="attentionState"></span>
             <progress id="hold" max="4000" value="0" aria-label="4 s"></progress>
           </div>
+          <button id="groupAccess" hidden class="minor" data-t="groupAccess"></button>
           <div id="comfortOffer" hidden>
             <p id="comfortText" data-t="comfortText"></p>
             <div>

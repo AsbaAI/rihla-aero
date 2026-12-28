@@ -188,8 +188,9 @@ def exercise_noisy(page, host, *, constant=False):
             window.tone = audioInput.createOscillator();
             tone.frequency.value = 450;
             const volume = audioInput.createGain();
-            // Maintenir un signal modulé jusqu'au deuxième fragment. Un sinus
-            // pur peut être reconnu comme ventilation stable selon le matériel.
+            // Avec RNNoise, la tonalité est le bruit de fond, pas le passager.
+            // Superposer une vraie voix puis laisser le fond seul après la phrase.
+            // Le repli sans RNNoise garde le signal modulé sur deux aperçus.
             volume.gain.value = .07;
             const pulse = audioInput.createOscillator(), depth = audioInput.createGain();
             pulse.frequency.value = 5;
@@ -199,13 +200,14 @@ def exercise_noisy(page, host, *, constant=False):
             tone.connect(volume).connect(dest);
             window.startedTone = performance.now();
             tone.start();
+            if (constant) talk();
         }""", constant)
         expect(ui("#intentTitle")).to_contain_text("prière", timeout=7000)
         elapsed = page.evaluate("tone.stop(); Math.round(performance.now() - startedTone)")
         print("Fond continu, durée avant reformulation (ms)", elapsed, samples, flush=True)
         if constant:
-            # Sur une tonalité plate, la détection de fond peut conclure avant
-            # le second aperçu. Le dernier résultat doit toujours avoir priorité.
+            # Le bruit continue après la voix. Le résultat final doit primer,
+            # même si le filtre a permis de conclure dès le premier aperçu.
             assert elapsed < 6800 and samples and not samples[-1][0]
             assert all(part for part, _ in samples[:-1])
         else:

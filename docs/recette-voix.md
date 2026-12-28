@@ -157,7 +157,7 @@ Exécuter `node benchmarks/voice.mjs bb565f8` depuis la branche de préproductio
 
 Ces durées ne prédisent ni le délai complet de réponse ni la précision des mots sur iPhone. Exécuter `python tests/browser_stream_voice.py` et `python tests/browser_stream_voice.py webkit` pour contrôler les événements désordonnés, le refus oral, le guidage et le maintien des pistes. Le fournisseur est simulé.
 
-Le mode de compatibilité avec une session à VAD distant reste testé séparément. En repli local, les deux premiers aperçus sont désormais possibles à partir de 540 et 1 320 ms de voix estimée.
+Le mode de compatibilité avec une session à VAD distant reste testé séparément. En repli local, les deux premiers extraits sont possibles à partir de 540 et 1 320 ms de voix estimée. Quand la langue est inconnue, le serveur ignore les aperçus de moins d’une seconde pour éviter une détection de langue non interruptible juste avant le résultat final. Ce filtre ne concerne jamais la phrase finale, même très courte. Une phrase qui se termine par un connecteur comme « la salle de prière ou la… » exige un accord explicite.
 
 Les tests `exercise_early` dans `tests/browser_interactive.py` et `tests/browser_webkit.py` chronomètrent la proposition depuis un fragment simulé. `exercise_noisy` injecte un son continu et des résultats de transcription contrôlés pour vérifier que la correction finale est prise en compte. Ces mesures ne comprennent pas la latence réelle du fournisseur de transcription.
 

@@ -52,6 +52,16 @@ class SpeechTests(unittest.TestCase):
         self.assertTrue(cancelled.is_set())
         self.assertEqual(results, [""])
 
+    @patch.object(speech, "_decode", return_value="Oui")
+    def test_short_auto_preview_cannot_delay_final(self, decoder):
+        raw = capture(.8)
+        self.assertEqual(speech.recognize(raw, "auto", partial=True), "")
+        decoder.assert_not_called()
+        self.assertEqual(speech.recognize(raw, "auto"), "Oui")
+        self.assertEqual(speech.recognize(raw, "fr", partial=True), "Oui")
+        self.assertEqual(speech.recognize(capture(1.2), "auto", partial=True), "Oui")
+        self.assertEqual(decoder.call_count, 3)
+
     def test_silent(self):
         with patch.object(speech, "_model") as model:
             for value in (0, 230, -230):

@@ -101,7 +101,7 @@ export function pauseHint(text, confirmation) {
   const words = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   if (confirmation && spokenDecision(text) !== "other") return "complete";
-  if (/(?:^| )(?:euh+|heu+|hum+|uh+|um+|je cherche|je voudrais|plutot|en fait|sans|mais|ou|et|a la|les|le|la|non|not|and|but|instead|looking for|the|quiero|busco|pero|sin|y|o|no|بغيت|ماشي|فين|اين|اريد|بدون|او|و|من فضلكم|bghit|fin|machi)$/u.test(words))
+  if (/(?:^| )(?:euh+|heu+|hum+|uh+|um+|je cherche|je voudrais|plutot|en fait|sans|mais|ou|et|a la|les|le|la|non|not|and|or|but|instead|looking for|the|quiero|busco|pero|sin|y|o|no|بغيت|ماشي|فين|اين|اريد|بدون|او|و|bghit|fin|machi)$/u.test(words))
     return "unfinished";
   return matchesEnding(requestEnding(text)) ? "complete" : null;
 }
@@ -495,6 +495,9 @@ export function createConversation({
     text = text.trim();
     if (isNoise(text)) return fail("noSpeech");
     const decision = spokenDecision(text);
+    // Même une finale du décodeur peut être incomplète (« la salle de
+    // prière ou la… »). Ne pas déduire l'accord du silence qui suit.
+    if (decision === "other" && pauseHint(text) === "unfinished") uncertain = true;
     if (decision === "stop") { silence(); return stop("stop"); }
     if (!pending || decision === "other") voiceUI.transcript(text);
     const refusal = /^(?:non|no|لا)(?:[\s,.،!]|$)/iu.test(text);

@@ -15,7 +15,8 @@ for (const [language, languages] of [[null, ["fr", "en", "ar", "es"]], ["ma", ["
 }
 for (const phrase of ["Où sont les toilettes ?", "Where are the restrooms?", "¿Los baños?",
   "أين دورات المياه؟", "فين الطواليط؟"]) assert.equal(pauseHint(phrase), "complete", phrase);
-for (const phrase of ["Je voudrais…", "The pharmacy but", "Busco la…", "أريد", "بغيت", "La gare… non…"])
+for (const phrase of ["Je voudrais…", "La salle de prière ou la…", "The pharmacy or…", "The pharmacy but", "Busco la…",
+  "Los baños o…", "أريد", "الصيدلية أو…", "بغيت", "La gare… non…"])
   assert.equal(pauseHint(phrase), "unfinished", phrase);
 
 function endpoint(hint, { slow, continuing } = {}) {

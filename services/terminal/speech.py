@@ -57,6 +57,11 @@ def prewarm():
 
 
 def recognize(raw, lang, *, partial=False):
+    # Un aperçu très court en langue inconnue lancerait toute l’identification
+    # de langue, non interruptible, juste avant la vraie requête. Laisser
+    # passer les commandes courtes finales et tous les aperçus à langue fixée.
+    if partial and lang == "auto" and len(raw) < 32_000:
+        return ""
     if partial:
         if _final.locked() or not _lock.acquire(blocking=False):
             return ""

@@ -105,15 +105,30 @@ def exercise(page, host, recovery=False):
         assert page.evaluate("captures === 1 && sourceStream.getTracks().every(t => t.readyState === 'live')")
         expect(ui("#guide")).to_be_hidden()
         return
+    # Une transcription finale interrompue attend un choix explicite.
+    page.evaluate("speak(490)")
+    wait("mic", timeout=2200)
+    wait(1, timeout=2100)
+    page.evaluate("() => { ack('unfinished'); done('unfinished','La salle de prière ou la…'); }")
+    expect(ui("#intentTitle")).to_contain_text("prière")
+    page.evaluate("endAudio()")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    expect(ui("#voiceClock")).to_be_hidden()
+    page.wait_for_timeout(3300)
+    expect(ui("#guide")).to_be_hidden()
+    ui("#checkNo").click()
+    expect(ui("#checkRequest")).to_be_hidden()
+    page.evaluate("endAudio()")
+    expect(ui("#mic")).to_have_attribute("data-phase", "listening")
     page.evaluate("speak(1200)")
     wait("mic", timeout=2200)
     page.evaluate("delta('a','Les toilettes')")
     expect(ui("#capturedText")).to_have_text("Les toilettes")
     page.wait_for_timeout(400)
-    assert page.evaluate("micTrack.enabled && commits() === 0")
+    assert page.evaluate("micTrack.enabled && commits() === 1")
     expect(ui("#checkRequest")).to_be_hidden()
     page.evaluate("delta('a','… non, la pharmacie')")
-    wait(1, timeout=2600)
+    wait(2, timeout=2600)
     assert page.evaluate("!micTrack.enabled")
     # La finale arrive avant la notification de commit.
     page.evaluate("""() => {
@@ -129,8 +144,8 @@ def exercise(page, host, recovery=False):
     wait("mic", timeout=1800)
     page.evaluate("delta('b','oui')")
     page.wait_for_timeout(460)
-    assert page.evaluate("commits() === 1")
-    wait(2, timeout=2100)
+    assert page.evaluate("commits() === 2")
+    wait(3, timeout=2100)
     page.evaluate("() => { ack('b'); done('a','oui'); done('b','non'); }")
     expect(ui("#checkRequest")).to_be_hidden()
     expect(ui("#guide")).to_be_hidden()
@@ -140,19 +155,19 @@ def exercise(page, host, recovery=False):
     page.evaluate("speak(620)")
     wait("mic", timeout=1800)
     page.evaluate("delta('c','Les toilettes')")
-    wait(3, timeout=2500)
+    wait(4, timeout=2500)
     page.evaluate("() => { ack('c'); done('c','Les toilettes ?'); }")
     expect(ui("#intentTitle")).to_contain_text("toilettes")
     assert sum(req.get("preview") is True for req in requests) == 1, requests
     page.evaluate("endAudio()")
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")
     page.evaluate("speak(225)")
-    wait(4, timeout=2450)
+    wait(5, timeout=2450)
     page.evaluate("() => { ack('d'); done('d','oui'); }")
     expect(ui("#guide")).to_be_visible()
     page.evaluate("speak(700)")
     page.wait_for_timeout(1360)
-    assert page.evaluate("""captures === 1 && commits() === 4 && !micTrack.enabled &&
+    assert page.evaluate("""captures === 1 && commits() === 5 && !micTrack.enabled &&
         sourceStream.getTracks().every(t => t.readyState === "live" && t.enabled)""")
     assert not posts, posts
     ui("#voiceMetrics").evaluate("el => el.open = true")
@@ -182,4 +197,4 @@ if __name__ == "__main__":
                     page.close()
                     assert not errors, errors
                 print(engine, "OK", "secours et reconnexion" if recovery else
-                      "4 tours, un seul micro, correction, finale anticipée, guidage protégé", flush=True)
+                      "5 tours, un seul micro, correction, finale anticipée, guidage protégé", flush=True)

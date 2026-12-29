@@ -16,7 +16,7 @@ for (const [i, source] of sources.entries()) {
     .replace(/^function utterance/m, "export function utterance");
   const { utterance } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
   // Même séquence de trames et même hypothèse de texte pour chaque version.
-  for (const semantic of ["complete", "unfinished"]) {
+  for (const semantic of ["complete", "unfinished", "sans indice"]) {
     let first, end, time = 0;
     const sample = utterance(48000, false, false, () => {}, undefined, () => { first ??= time; });
     for (let i = -25; i < 115; i++) {
@@ -26,10 +26,21 @@ for (const [i, source] of sources.entries()) {
         end = time - 1000;
         break;
       }
-      if (i === 49) sample.hint?.(semantic);
+      if (i === 49 && semantic !== "sans indice") sample.hint?.(semantic);
     }
     console.log(i ? "après" : "avant", semantic, "aperçu PCM", first, "ms · silence", end, "ms");
   }
+  // Le serveur refuse les extraits Auto de moins d'une seconde de PCM.
+  // Le pré-roll compte pour la durée reçue, mais pas pour le délai perçu.
+  const auto = [];
+  let ms = 0;
+  const segment = utterance(48000, false, false, () => {}, undefined,
+    pcm => auto.push({ ms, valid: pcm.length >= 48000 }), null, null, false, true);
+  for (ms = -480; ms <= 1800; ms += 20) {
+    segment(new Float32Array(960).fill(ms > 0 ? .08 : .001), ms > 0 ? .96 : .01);
+  }
+  console.log(i ? "après" : "avant", "Auto · premier aperçu exploitable", auto.find(a => a.valid)?.ms,
+              "ms · extraits trop courts", auto.filter(a => !a.valid).length);
   for (const [name, background, confirmation, lengths, level] of [
     ["phrase", .002, false, [800], .04],
     ["oui", .002, true, [260], .04],

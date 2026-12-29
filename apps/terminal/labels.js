@@ -160,6 +160,11 @@ const words = {
     "El dispositivo compara el movimiento de los labios con el ritmo del habla. En grupo, mira al centro y confirma con un sí o un toque. Otras voces pueden seguir oyéndose.",
     "الجهاز كيقارن حركة الشفايف مع إيقاع الهضرة. إلا كنتو مجموعين، هضر مقابل الوسط وأكّد بواخّا ولا بضغطة. يقدر يبقى يسمع اللي حدّاك.",
   ],
+  voiceCameraBusy: ["Écoute en pause · Caméra occupée", "Listening paused · Camera in use", "الاستماع متوقف مؤقتًا · الكاميرا مشغولة", "Escucha en pausa · Cámara en uso", "السمع موقوف شوية · الكاميرا خدامة"],
+  voiceCameraFailed: ["Filtre vidéo indisponible · Fermez l’aperçu pour parler sans caméra", "Video filter unavailable · Close preview to speak without the camera", "تعذر تحليل الصورة · أغلق المعاينة للتحدث بدون كاميرا", "Filtro de vídeo no disponible · Cierra la vista previa para hablar sin cámara", "الفلتر ما خدامش · سدّ الصورة باش تهضر بلا كاميرا"],
+  voiceApproach: ["Face à la caméra, à 1 m environ", "Face the camera from about 1 m", "واجه الكاميرا على بُعد متر تقريبًا", "Mira a la cámara a un metro de distancia", "قابل الكاميرا من شي متر"],
+  voiceMasked: ["Masque détecté · Parlez normalement", "Mask detected · Speak normally", "تم رصد كمامة · تكلّم بشكل طبيعي", "Mascarilla detectada · Habla con normalidad", "بانت الكمامة · هضر عادي"],
+  voiceFacing: ["Micro prêt · Parlez face à la caméra", "Mic ready · Speak facing the camera", "الميكروفون جاهز · تكلّم وأنت تواجه الكاميرا", "Micrófono listo · Habla de frente a la cámara", "الميكرو واجد · هضر مقابل الكاميرا"],
   zoneFocus: ["Plusieurs personnes · Parlez face à l’écran", "Several people · Speak facing the screen", "عدة أشخاص · تحدّث أمام الشاشة", "Varias personas · Habla de frente a la pantalla", "كاينين عدة أشخاص · هضر مقابل الشاشة"],
   zoneNear: ["Mains libres · Caméra active", "Hands-free · Camera on", "دون لمس · الكاميرا تعمل", "Manos libres · Cámara activa", "بلا لمس · الكاميرا شاعلة"],
   zonePaused: ["Accueil en pause", "Greeting paused", "الترحيب متوقف مؤقتاً", "Saludo en pausa", "الترحيب واقف شوية"],
@@ -410,8 +415,8 @@ const words = {
   boarding: ["Embarquement", "Boarding", "الصعود"],
   margin: ["Marge nette", "Time buffer", "الوقت المتاح"],
   reserve: ["Réserve incluse", "Buffer included", "الاحتياط محسوب"],
-  min: ["min", "min", "د"],
-  addCoffee: ["Un café · 10 min", "Coffee · 10 min", "قهوة · 10 د"],
+  min: ["min", "min", "دقيقة"],
+  addCoffee: ["Un café · 10 min", "Coffee · 10 min", "قهوة · 10 دقائق"],
   removeCoffee: ["Retirer la pause", "Skip the break", "ألغ الاستراحة"],
   stay: ["Attendre ici", "Wait here", "أنتظر هنا"],
   changeMind: ["Revoir les choix", "See options", "عرض الخيارات"],
@@ -743,4 +748,25 @@ export function label(key, lang) {
     extraLabel(key, lang) ??
     (Object.hasOwn(words, key) ? (words[key][languages.indexOf(lang)] ?? words[key][0]) : key)
   );
+}
+
+// Même accord que le mémo du QR dans services/terminal/commerce.py.
+export function routeMinutes(n, lang) {
+  if (lang !== "ar" && lang !== "ma") return n + " " + label("min", lang);
+  const count = Math.abs(n);
+  const prefix = n < 0 ? "-" : "";
+  if (count === 1) return prefix + "دقيقة";
+  if (count === 2) return prefix + (lang === "ma" ? "جوج دقايق" : "دقيقتان");
+  const plural = count % 100 >= 3 && count % 100 <= 10;
+  return n + " " + (plural ? (lang === "ma" ? "دقايق" : "دقائق") : "دقيقة");
+}
+
+// Les voix système n'accordent pas toutes les petits nombres au féminin.
+const minuteNumbers = {
+  ar: ["ثلاث", "أربع", "خمس", "ست", "سبع", "ثماني", "تسع", "عشر"],
+  ma: ["ثلاث", "ربع", "خمس", "ست", "سبع", "تمن", "تسع", "عشر"],
+};
+export function spokenMinutes(text, lang) {
+  if (lang !== "ar" && lang !== "ma") return text;
+  return text.replace(/\b([3-9]|10)(?= (?:دقائق|دقايق))/gu, (_, n) => minuteNumbers[lang][n - 3]);
 }

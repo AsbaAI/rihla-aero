@@ -146,7 +146,7 @@ export function createConversation({
         requireConfirmation();
       }
     }
-    if (phase !== "listening" || pending || failure || handsFree) return;
+    if (phase !== "listening" || pending || failure || handsFree || focus?.guarded()) return;
     quiet = rms < .00004 ? quiet + 1 : 0;
     if (quiet >= 36 && !silentInput) {
       silentInput = true;
@@ -180,7 +180,7 @@ export function createConversation({
     limit = null;
     correcting = false;
     input?.standby?.();
-    if (!silentInput && !failure) status(t("micReady"));
+    if (!silentInput && !failure) status(t(prompt()));
   }
   function armLimit() {
     if (limit || stopped) return;
@@ -216,7 +216,16 @@ export function createConversation({
     disarm();
   }
   let heardInGroup = false;
+  const prompt = () => ({ wait: "voiceApproach", mask: "voiceMasked", solo: "voiceFacing",
+    unavailable: "voiceCameraFailed", paused: "voiceCameraBusy",
+    group: "zoneFocus" })[focus?.mode()] || (persistent ? "micReady" : "listening");
+  let lastMode;
   const unsubscribe = focus?.subscribe(() => {
+    if (lastMode === focus.mode()) return;
+    lastMode = focus.mode();
+    silentInput = false;
+    quiet = 0;
+    if (phase === "listening" && !pending && !failure && !correcting) status(t(prompt()));
     // Même une présence latérale brève pendant les trois secondes rend
     // la validation silencieuse incertaine. Demander un choix explicite.
     if (!focus.active()) return;
@@ -328,7 +337,7 @@ export function createConversation({
     capture(true, key);
     if (key !== "listening") return status(t(key));
     if (failure) return status(t(failure), true);
-    status(t(correcting ? "listenAgain" : persistent ? "micReady" : "listening"));
+    status(t(correcting ? "listenAgain" : prompt()));
   }
   function device() {
     if (!input) {

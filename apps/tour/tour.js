@@ -1,5 +1,14 @@
 const tourLanguages = ["fr", "en", "ar", "es", "ary-MA"];
 
+// Ces repères appartiennent uniquement au décor de démonstration. La galerie
+// est réfléchie sur les virages à gauche, indépendamment de la langue.
+function landmark(leg) {
+  if (leg.turn !== "straight")
+    return leg.to.startsWith("gate.") || ["poi.cafe", "node.east", "node.checkin"].includes(leg.to) ? null : "cafe";
+  if (leg.from === "node.b01" && leg.to === "poi.help") return "cross";
+  return leg.to === "node.checkin" ? null : "crafts";
+}
+
 // Cadres sur une grille de 836 × 470. Ne pas réutiliser les textes et codes
 // de porte illustratifs des références pour guider (notamment E3 sur la 03).
 const cafe = ["02-galerie", 647, 112, 189, 160];
@@ -114,7 +123,7 @@ function columnTexture() {
 }
 
 // Maquette fictive. Projection perspective de surfaces 3D sur une toile 1120 × 490.
-function renderLeg(canvas, leg, locale, rtl, captions = true) {
+function renderLeg(canvas, leg, locale, rtl, captions = true, marker = null) {
   const gate = leg.to.slice(5),
     departure = leg.to.startsWith("gate.");
   const left = leg.turn === "left",
@@ -325,7 +334,7 @@ function renderLeg(canvas, leg, locale, rtl, captions = true) {
   function facadeTexture({ style, index }) {
     const shop = style === "shop", exit = style === "exit";
     const scenery = [crops.lounge, crops.palm, crops.tarmac][index % 3];
-    const crop = shop ? (index % 2 ? crops.cafe : crops.counter) : exit ? crops.destination : scenery;
+    const crop = shop ? (index === 3 ? crops.cafe : crops.counter) : exit ? crops.destination : scenery;
     const key = shop ? index + ":" + rtl + ":" + crop[0] : exit ? style : scenery;
     // Les façades déjà chargées sont communes à plusieurs étapes. La grande
     // vue d'arrivée et les solutions de repli restent propres à ce tronçon.
@@ -423,6 +432,18 @@ function renderLeg(canvas, leg, locale, rtl, captions = true) {
     );
   }
   sign(approach, 0, 20, 0, !straight, 6.7);
+  // En simulation, suspendre à gauche le pictogramme du plan. Ce repère
+  // ne change ni le trajet ni sa destination (le guichet Information).
+  if (marker === "cross") {
+    const suspended = batch(approach, -4.25, 20);
+    const panel = (x, y, w, h, color) => suspended(
+      [[x, y, 20], [x + w, y, 20], [x + w, y + h, 20], [x, y + h, 20]], color);
+    panel(-4.29, 3.9, .08, 1.4, "#193535");
+    panel(-5.05, 2.35, 1.6, 1.6, "#006345");
+    panel(-4.96, 2.44, 1.42, 1.42, "#fffaf1");
+    panel(-4.45, 2.55, .4, 1.2, "#006345");
+    panel(-4.85, 2.95, 1.2, .4, "#006345");
+  }
   if (straight) sign(arrivalSign, 0, 34.45, 0, false, 5.1);
   else {
     sign(afterTurn, 19, 29, 1, false, 6.7);
@@ -699,7 +720,7 @@ function cameraAt(legs, timeline, index, frame) {
 
 // Chaque tronçon est une scène pédagogique indépendante. La maquette ne décrit
 // ni les distances réelles ni le plan d'un aéroport existant.
-export function mountTour(container, payload, lang = "fr", onStep = () => {}, resume) {
+export function mountTour(container, payload, lang = "fr", onStep = () => {}, resume, simulated = false) {
   const code = lang === "ma" || lang === "ary" ? "ary-MA" : lang;
   const i = Math.max(0, tourLanguages.indexOf(code));
   const rtl = code === "ar" || code === "ary-MA";
@@ -778,7 +799,7 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}, re
   }
   function report() {
     const current = t * (timeline.durations[index] - 1);
-    reportFrame(steps, timeline, index, current, playing, onStep);
+    reportFrame(steps, timeline, index, current, playing, onStep, simulated, i);
   }
   function show(n, progress = 0) {
     index = n;
@@ -787,7 +808,7 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}, re
     const leg = steps[index],
       name = namesById[leg.to]?.[i] || leg.to.slice(5);
     readout.textContent = index + 1 + " / " + steps.length + " · " + name;
-    paint = renderLeg(canvas, leg, i, rtl);
+    paint = renderLeg(canvas, leg, i, rtl, true, simulated ? landmark(leg) : null);
     paint(cameraAt(steps, timeline, index, t * (timeline.durations[index] - 1)));
     sync();
   }
@@ -826,19 +847,21 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}, re
 }
 
 // Même seuil de sortie du virage et même arrêt que dans tools/guidage/footer.js.
-function reportFrame(steps, timeline, index, frame, playing, onStep) {
+function reportFrame(steps, timeline, index, frame, playing, onStep, simulated, locale) {
   const leg = steps[index].turn;
   const camera = cameraAt(steps, timeline, index, frame);
   const remaining = timeline.durations[index] - 1 - frame;
   const arrival = index === steps.length - 1 && remaining <= timeline.arrival - 1
     ? Math.max(0, 1 - remaining / (timeline.arrival - 1)) : null;
   const turn = arrival !== null ? "arrival" : camera > .5 ? "straight" : leg;
-  onStep(index, turn, playing, { leg, camera, frame: Math.floor(frame), arrival });
+  const marker = simulated && turn === leg ? landmark(steps[index]) : null;
+  const sign = simulated ? namesById[steps[index].to]?.[locale] : null;
+  onStep(index, turn, playing, { leg, camera, frame: Math.floor(frame), arrival, marker, sign });
 }
 
 // Les films de la maquette sont exportés à 24 i/s. Les films opérateur n'ont
 // pas de repères temporels vérifiés et ne doivent jamais employer cette horloge.
-export function filmCues(steps, onStep, holder, lang = "fr") {
+export function filmCues(steps, onStep, holder, lang = "fr", simulated = false) {
   const timeline = routeTimeline(steps, 24);
   // Remplacer le seul cadre central de la simulation, en conservant les
   // bandeaux et la synchronisation de la vidéo. Aucun film opérateur ici.
@@ -849,12 +872,13 @@ export function filmCues(steps, onStep, holder, lang = "fr") {
     let frame = Math.min(timeline.total - 1, Math.floor(seconds * 24 + .0001));
     let index = 0;
     while (frame >= timeline.durations[index]) frame -= timeline.durations[index++];
-    reportFrame(steps, timeline, index, frame, playing, onStep);
+    reportFrame(steps, timeline, index, frame, playing, onStep, simulated, locale);
     if (!canvas || (lastIndex === index && lastFrame === frame)) return;
     if (lastIndex !== index) {
       if (!canvas.parentNode) holder.querySelector(".walkLayer")?.prepend(canvas);
       canvas.className = "tourView";
-      paint = renderLeg(canvas, steps[index], locale, locale === 2 || locale === 4, false);
+      paint = renderLeg(canvas, steps[index], locale, locale === 2 || locale === 4, false,
+        simulated ? landmark(steps[index]) : null);
       lastIndex = index;
     }
     lastFrame = frame;

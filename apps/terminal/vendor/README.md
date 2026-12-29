@@ -28,3 +28,9 @@ Le code de liaison dans `../noise-processor.js` est propre à NOURIA.
 - Extraire `package/dist/rnnoise.wasm` sans modification sous `audio/rnnoise.wasm`. Vérifier le SHA-256 `8b60a2ab88fdae2d1a9f940249d0eb072f28ba8e796f7304347b4e07839c8853`.
 - [Licence Apache 2.0 du paquet](audio/LICENSE), copyright 2021 Takeru Ohta (auteur original) et Shiguredo Inc.
 - [RNNoise](https://github.com/xiph/rnnoise) est fourni avec sa [licence BSD à trois clauses](audio/COPYING). Conserver les deux notices à la redistribution.
+
+## YuNet sur téléphone
+
+Le navigateur charge `vision/yunet-2023mar.bin` (212 416 octets), sans CDN ni service externe. Les 53 convolutions et leurs biais en float32 viennent du [modèle YuNet 2023mar d’OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet), sous [licence MIT](vision/LICENSE). Le graphe fixe pour image carrée est implémenté dans `../yunet.js`.
+
+Pour le reproduire, depuis la racine du dépôt, exécuter `python preparer_visage.py`, puis dans un environnement de développement avec `onnx==1.24.0`, lancer `python -B -m tools.export_mobile_yunet`. Le script vérifie le modèle d’origine avant l’export. Le SHA-256 du résultat est `8d7aad4a3a8d576f27cbd98c662832a3adb2ece5f78ba91f18ef575c6b7ed6d6`.

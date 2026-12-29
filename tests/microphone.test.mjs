@@ -19,17 +19,26 @@ for (const phrase of ["Je voudrais…", "La salle de prière ou la…", "The pha
   "Los baños o…", "أريد", "الصيدلية أو…", "بغيت", "La gare… non…"])
   assert.equal(pauseHint(phrase), "unfinished", phrase);
 
-function endpoint(hint, { slow, continuing } = {}) {
-  const vad = utterance(48000, false, slow, () => {}, undefined, null, null, null, true);
-  const block = (speaking) => vad(new Float32Array(960).fill(speaking ? .08 : .001), speaking ? .98 : .01);
+function endpoint(hint, { slow, continuing, pause, confirmation, floor = .01, frames = 44 } = {}) {
+  const vad = utterance(48000, confirmation, slow, () => {}, undefined, null, null, null, true);
+  const block = (speaking) => vad(new Float32Array(960).fill(speaking ? .08 : .001), speaking ? .98 : floor);
   for (let i = 0; i < 40; i++) block(false);
-  for (let i = 0; i < 44; i++) block(true);
+  for (let i = 0; i < frames; i++) block(true);
   vad.hint(hint);
+  if (pause) for (let i = 0; i < pause / 20; i++) assert.equal(block(false), undefined);
   if (continuing) for (let i = 0; i < 25; i++) assert.equal(block(true), undefined);
   for (let i = 1; i <= 70; i++) if (block(false)) return 20 * i;
 }
-assert.equal(endpoint("complete"), 320);
-assert.equal(endpoint("complete", { continuing: true }), 480);
+// 220 ms de décalage WebRTC, puis au moins trois trames de marge.
+assert.equal(endpoint("complete"), 280);
+assert.equal(endpoint("complete", { continuing: true }), 400);
+assert.equal(endpoint("complete", { floor: .29 }), 320);
+assert.equal(endpoint("complete", { frames: 12 }), 320);
+assert.equal(endpoint(undefined, { floor: .29 }), 480);
+assert.equal(endpoint(undefined, { frames: 23 }), 640);
+assert.equal(endpoint(undefined, { frames: 13, confirmation: true }), 340);
+assert.equal(endpoint("complete", { pause: 260, continuing: true }), 640);
+assert.equal(endpoint("unfinished", { pause: 860, continuing: true }), 640);
 assert.equal(endpoint("unfinished"), 900);
 assert.equal(endpoint("complete", { slow: true }), 720);
 assert.equal(endpoint("unfinished", { slow: true }), 1160);
@@ -454,6 +463,29 @@ feed(speech, 15, 0);
 for (elapsed = 20; elapsed <= 8000; elapsed += 20) feed(speech, 1, .045);
 assert.equal(previews.length, 4);
 assert.ok(previews[0] < 1000 && previews[1] < 2300 && previews.at(-1) < 7200);
+
+// Une demande Auto très courte part directement en transcription finale.
+// Une phrase plus longue envoie le premier extrait dès 1 s de PCM disponible.
+for (const rate of [44100, 48000]) {
+  for (const duration of [480, 1800]) {
+    const clips = [];
+    const detect = utterance(rate, false, false, () => {}, undefined,
+      samples => clips.push(samples.length), null, null, false, true);
+    const packet = new Float32Array(rate / 50);
+    for (let t = -500; t < duration; t += 20) {
+      assert.equal(detect(packet.fill(t < 0 ? 0 : .045)), undefined);
+    }
+    if (duration < 500) assert.deepEqual(clips, []);
+    else {
+      assert.equal(clips.length, 2);
+      assert.equal(clips[0], rate);
+      assert.ok(clips[1] > clips[0]);
+    }
+    let tail;
+    for (let i = 0; i < 40 && !tail; i++) tail = detect(packet.fill(0));
+    assert.ok(tail?.length >= duration / 1000 * rate);
+  }
+}
 
 // L'indice visuel n'est pas une détection de parole à lui seul.
 const { mouthMotion, validFrame, loadPair } = await import("../apps/terminal/voice-focus.js");

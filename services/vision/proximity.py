@@ -6,12 +6,16 @@ from threading import Lock
 import os
 
 import cv2 as cv
+import numpy as np
 
 from preparer_visage import verify
 from .engine import decode_jpeg
 from .kits import colours
 
 _lock = Lock()
+
+# Portée de la parole estimée à partir du réglage à 1 m (+10 % de marge).
+_SPEECH_RANGE = 1.10
 
 
 @lru_cache(maxsize=1)
@@ -34,18 +38,17 @@ def _reference():
     raise RuntimeError("Étalonnage de la caméra invalide")
 
 
-def _foreground(faces, width, height):
+def _foreground(faces, width, height, scale):
     """Repérer un interlocuteur ou une scène ambiguë, sans identifier les personnes."""
     if faces is None:
-        return "away", None
+        return "away", None, []
     frontal = []
     nearby = []
-    scale = _reference() * max(width, height)
     for face in faces:
         # YuNet fournit une boîte, cinq points et une confiance. Une scène
         # mal formée ne doit pas autoriser le micro, même avec un autre visage.
         if len(face) not in (8, 15) or not all(isfinite(float(n)) for n in face):
-            return "away", None
+            return "away", None, []
         x, y, w, h, lx, ly, rx, ry = map(float, face[:8])
         cx, cy = (x + w / 2) / width, (y + h / 2) / height
         if not (0 < w <= width and 0 < h <= height and .10 <= cy <= .90):
@@ -68,6 +71,11 @@ def _foreground(faces, width, height):
                 continue
         frontal.append((w, (round(x) + round(w) / 2) / width, face))
     if len(nearby) > 1:
+        # Le navigateur peut comparer plusieurs bouches au même instant.
+        # Le tri spatial évite de changer leur ordre avec le score de YuNet.
+        close = [face for w, _, face in frontal if w * _SPEECH_RANGE >= scale]
+        close.sort(key=lambda f: abs(f[0] + f[2]/2 - width/2))
+        candidates = sorted(close[:3], key=lambda f: f[0] + f[2]/2)
         # Une seule cible frontale au centre. Les personnes latérales doivent
         # être bien séparées et ne pas occuper le premier plan à sa place.
         central = [(w, face) for w, centre, face in frontal if w >= scale / 1.5
@@ -75,24 +83,24 @@ def _foreground(faces, width, height):
         lateral = [w for cx, w in nearby if abs(cx - .5) >= .24]
         if (len(central) == 1 and len(lateral) == len(nearby) - 1
                 and max(lateral) <= 1.10 * central[0][0]):
-            return "focus", central[0][1]
-        return "group", None
+            return "focus", central[0][1], candidates
+        return "group", None, candidates
     if not frontal:
-        return "away", None
+        return "away", None, []
     closest, _, face = max(frontal, key=lambda candidate: candidate[0])
     if nearby and closest < scale / 1.75:
         # Le seul visage proche est de profil ou hors de l'axe.
-        return "away", None
+        return "away", None, []
     distance = scale / closest
     if distance <= 1.5:
-        return "near", face if len(faces) == 1 else None
+        return "near", face, []
     if distance <= 2:
-        return "middle", None
-    return ("far" if distance <= 3 else "away"), None
+        return "middle", None, []
+    return ("far" if distance <= 3 else "away"), None, []
 
 
 def _zone(faces, width, height):
-    return _foreground(faces, width, height)[0]
+    return _foreground(faces, width, height, _reference() * max(width, height))[0]
 
 
 def _mouth_window(face):
@@ -115,6 +123,67 @@ def _mouth_window(face):
     return [(2 * col - columns) / 40, (2 * row - 5) / 40, columns / 20, .25]
 
 
+def _covered(frame, face):
+    """Indice d'occultation du nez et de la bouche, à confirmer sur plusieurs vues.
+
+    YuNet fournit des repères même sur un masque. Leur absence ou le simple
+    manque de mouvement ne suffisent donc jamais à autoriser l'écoute audio.
+    """
+    if len(face) != 15:
+        return False
+    x, y, w, h = map(round, face[:4])
+    if min(w, h) < 40:
+        return False
+    eyes = round(((float(face[5]) + float(face[7])) / 2 - y) * 48 / h)
+    nose = round((float(face[9]) - y) * 48 / h)
+    lips = round(((float(face[11]) + float(face[13])) / 2 - y) * 48 / h)
+    if not (12 <= eyes <= 24 and eyes + 4 <= nose <= lips - 3 and 29 <= lips <= 41):
+        return False
+    # Comparaison relative au même visage, sans référence de couleur de peau.
+    roi = cv.resize(frame[y:y+h, x:x+w], (48, 48), interpolation=cv.INTER_AREA)
+    color = cv.cvtColor(cv.GaussianBlur(roi, (3, 3), 0), cv.COLOR_BGR2YCrCb).astype(np.float32)
+    color[:, :, 1:] *= 2  # Donner moins de poids aux ombres et à l'éclairage.
+    mouth = color[lips-4:lips+5, 10:38]
+    reference = np.median(mouth, axis=(0, 1))
+    # Un simple changement d'éclairage conserve approximativement la teinte.
+    # La référence haute évite aussi de prendre des lunettes pour un masque.
+    brow = color[eyes-10:eyes-6, 14:34].mean(axis=(0, 1))
+
+    def chroma(pixel):
+        return (pixel[1:] - 256) * 80 / max(60, pixel[0])
+
+    if np.linalg.norm(chroma(brow) - chroma(reference)) < 14:
+        return False
+    # Rejeter une zone présentant le contraste typique des lèvres ou une
+    # texture trop complexe pour décider (moustache, plis marqués, flou).
+    if (np.linalg.norm(mouth - reference, axis=2) > 29).mean() > .15:
+        return False
+    # Chercher un bord large entre les yeux et le nez. Les deux joues et
+    # l'arête du nez doivent toutes rejoindre la même surface en dessous.
+    strips = np.stack([color[:, i:i+6].mean(axis=1) for i in (9, 21, 33)], axis=1)
+    distance = np.linalg.norm(strips - reference, axis=2)
+    if distance[nose, 1] > 28:
+        return False  # Une barbe ou une écharpe sous le nez ne suffit pas.
+    start, end = eyes + 1, min(nose, lips - 7)
+    before, after = distance[start:end], distance[start+5:end+5]
+    edges = np.where(after < 25, before - after, 0).max(axis=0, initial=0)
+    return bool(edges.min() > 39 and np.median(edges) > 55)
+
+
+def _framing(frame, face, scale):
+    """Informations minimales nécessaires au filtre, relatives à la vignette."""
+    height, width = frame.shape[:2]
+    close = float(face[2]) * _SPEECH_RANGE >= scale
+    info = {
+        "frame": [round(float(n) / dim, 4) for n, dim in zip(face[:4], (width, height, width, height))],
+        "close": close,
+        "covered": close and _covered(frame, face),
+    }
+    if mouth := _mouth_window(face):
+        info["mouth"] = mouth
+    return info
+
+
 def detect_zone(raw, kits=None, *, framing=False):
     """Refuser les anciennes images. Le mode maillot demande un accord distinct."""
     palette = colours(kits) if kits else None
@@ -128,22 +197,29 @@ def detect_zone(raw, kits=None, *, framing=False):
         detector = _detector()
         detector.setInputSize((width, height))
         _, faces = detector.detect(frame)
-        zone, face = _foreground(faces, width, height)
+        scale = _reference() * max(width, height)
+        zone, face, candidates = _foreground(faces, width, height, scale)
         box = tuple(round(float(n)) for n in face[:4]) if face is not None else None
         extra = {}
         if palette or zone == "focus":
             extra["side"] = None
-            if zone == "near" and box:
+            if zone == "near" and box and len(faces) == 1:
                 from .jersey import jersey_side
                 extra["side"] = jersey_side(frame, box, palette)
-        if box and (framing or zone == "focus"):
+        if framing:
+            principal = _framing(frame, face, scale) if box else {}
+            extra.update(principal)
+            if zone in ("focus", "group"):
+                extra["candidates"] = [
+                    principal if candidate is face else _framing(frame, candidate, scale)
+                    for candidate in candidates
+                ]
+        elif zone == "focus":
             # Coordonnées normalisées de cadrage, jamais d'image de retour,
             # de points de visage ou d'identifiant.
             x, y, w, h = box
             extra["frame"] = [round(n / dim, 4) for n, dim in
                               ((x, width), (y, height), (w, width), (h, height))]
-            if framing and (mouth := _mouth_window(face)):
-                extra["mouth"] = mouth
         return {"zone": zone, **extra} if extra else zone
     except cv.error as exc:
         raise RuntimeError("Détection indisponible") from exc

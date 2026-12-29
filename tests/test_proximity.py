@@ -2,6 +2,8 @@
 
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -26,6 +28,18 @@ def blank(size=300):
 
 
 class Proximity(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node.js nécessaire pour la caméra locale")
+    def test_mobile_framing(self):
+        # La même image de démo sans masque puis avec une occultation simulée.
+        source = Path(__file__).resolve().parents[1] / "apps/terminal/portrait/01.webp"
+        image = cv.resize(cv.imread(str(source)), (224, 280))[:224]
+        frame = cv.cvtColor(image, cv.COLOR_BGR2RGBA)
+        clear = frame.tobytes()
+        mask = np.array([[93, 83], [114, 78], [135, 83], [132, 102], [114, 109], [96, 102]])
+        cv.fillConvexPoly(frame, mask, (90, 175, 205, 255))
+        subprocess.run(["node", str(Path(__file__).with_name("local-framing.test.mjs")), "--fixtures"],
+                       input=clear + frame.tobytes(), check=True, timeout=20)
+
     @patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.20")
     def test_distances_and_calibration(self):
         # À 1 m sur une vignette carrée de 300 pixels, le visage mesure 60 px.
@@ -79,18 +93,19 @@ class Proximity(unittest.TestCase):
         front = face(60) + [150, 157, 140, 169, 160, 170, .93]
         bystander = face(53, cx=50) + [50, 156, 38, 162, 62, 162, .97]
         raw = blank()
-        crop = {"frame": [.4, .4, .2, .2], "mouth": [.275, .675, .45, .25]}
-        for scene, zone in [([front], "near"), ([bystander, front], "focus"),
+        crop = {"frame": [.4, .4, .2, .2], "mouth": [.275, .675, .45, .25],
+                "close": True, "covered": False}
+        for scene, zone in [([front], "near"), ([front, face(20)], "near"), ([bystander, front], "focus"),
                             ([front, bystander], "focus")]:
             detector.detect.return_value = None, scene
             result = {"zone": zone, **crop}
             if zone == "focus":
                 result["side"] = None
+                result["candidates"] = [crop]
             self.assertEqual(proximity.detect_zone(raw, framing=True), result)
             self.assertEqual(proximity.detect_zone(raw, "MA,ES", framing=True),
                              {**result, "side": None})
-        for scene, zone in [([], "away"), ([face(20)], "far"), ([face(35)], "middle"),
-                            ([front, face(60, cx=180)], "group"), ([front, face(20)], "near")]:
+        for scene, zone in [([], "away"), ([face(20)], "far"), ([face(35)], "middle")]:
             detector.detect.return_value = None, scene
             self.assertEqual(proximity.detect_zone(raw, framing=True), zone)
             self.assertEqual(proximity.detect_zone(raw, "MA,ES", framing=True),
@@ -104,7 +119,80 @@ class Proximity(unittest.TestCase):
                       [128, 169, 144, 170, .96], [140, 164, 160, 175, .96]]:
             detector.detect.return_value = None, [face(60) + ([150, 157] + parts if parts else [])]
             self.assertEqual(proximity.detect_zone(blank(), framing=True),
-                             {"zone": "near", "frame": [.4, .4, .2, .2]})
+                             {"zone": "near", "frame": [.4, .4, .2, .2], "close": True, "covered": False})
+
+    @patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.20")
+    def test_speech_distance_is_calibrated_separately_from_welcome(self):
+        detector = self.enterContext(patch.object(proximity, "_detector")).return_value
+        raw = blank()
+        for width, close in [(40, False), (54, False), (55, True), (60, True), (90, True)]:
+            detector.detect.return_value = None, [face(width)]
+            self.assertEqual(proximity.detect_zone(raw), "near")
+            result = proximity.detect_zone(raw, framing=True)
+            self.assertIs(result["close"], close)
+            self.assertIs(result["covered"], False)
+        with patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.25"):
+            detector.detect.return_value = None, [face(60)]
+            self.assertIs(proximity.detect_zone(raw, framing=True)["close"], False)
+
+    @patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.20")
+    def test_group_only_returns_close_frontal_candidates_in_spatial_order(self):
+        detector = self.enterContext(patch.object(proximity, "_detector")).return_value
+        raw = blank()
+        left, right = face(60, 110), face(60, 190)
+        profile = face(60)
+        profile[6] = profile[4] + 8
+        scene = [left, right, face(68, 45), face(52), profile]
+        for faces in (scene, scene[::-1]):
+            detector.detect.return_value = None, faces
+            self.assertEqual(proximity.detect_zone(raw), "group")
+            result = proximity.detect_zone(raw, framing=True)
+            self.assertEqual(result, {"zone": "group", "candidates": [
+                {"frame": [.2667, .4, .2, .2], "close": True, "covered": False},
+                {"frame": [.5333, .4, .2, .2], "close": True, "covered": False},
+            ]})
+        detector.detect.return_value = None, [face(60, cx) for cx in (90, 130, 170, 200)]
+        self.assertEqual(len(proximity.detect_zone(raw, framing=True)["candidates"]), 3)
+        detector.detect.return_value = None, [face(45), profile]
+        self.assertEqual(proximity.detect_zone(raw, framing=True), {"zone": "group", "candidates": []})
+        detector.detect.return_value = None, scene + [[1, 2]]
+        self.assertEqual(proximity.detect_zone(raw, framing=True), "away")
+
+    @patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.20")
+    def test_occlusion_requires_a_broad_edge_above_the_mouth(self):
+        detector = self.enterContext(patch.object(proximity, "_detector")).return_value
+        target = face(100) + [150, 164, 132, 178, 168, 178, .93]
+        detector.detect.return_value = None, [target]
+        skin = (96, 142, 190)
+        data = np.full((300, 300, 3), skin, np.uint8)
+
+        def result():
+            return proximity.detect_zone(cv.imencode(".jpg", data)[1].tobytes(), framing=True)
+
+        self.assertFalse(result()["covered"])  # Pas de texture, aucune preuve d'occultation.
+        data[135:155, 100:200] = 15
+        self.assertFalse(result()["covered"])  # Lunettes sombres.
+        data[:] = skin
+        data[154:200, 100:200] = (48, 71, 95)
+        self.assertFalse(result()["covered"])  # Ombre sur le bas du visage.
+        data[:] = skin
+        data[171:183, 130:170] = 45
+        self.assertFalse(result()["covered"])  # Lèvres seules.
+        data[168:200, 100:200] = 20
+        self.assertFalse(result()["covered"])  # Barbe, bord sous le nez.
+        data[154:200, 100:150] = 238
+        self.assertFalse(result()["covered"])  # Éclairage latéral.
+        for shade in ((20, 20, 20), (212, 178, 111), (230, 230, 230)):
+            data[154:200, 100:200] = shade
+            self.assertTrue(result()["covered"])
+        detector.detect.return_value = None, [face(100)]
+        self.assertFalse(result()["covered"])  # L'absence de repères ne prouve rien.
+        detector.detect.return_value = None, [target, face(60, 215)]
+        self.assertEqual([x["covered"] for x in result()["candidates"]], [True, False])
+        detector.detect.return_value = None, [target, face(60, 55)]
+        self.assertTrue(result()["covered"])
+        with patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.40"):
+            self.assertFalse(result()["covered"])  # Hors portée de parole.
 
     @patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.20")
     def test_kit_vote_needs_one_near_person(self):
@@ -231,7 +319,8 @@ class Proximity(unittest.TestCase):
             detector.return_value.detect.return_value = None, [
                 face(60) + [150, 157, 140, 169, 160, 170, .93]]
             self.assertEqual(send(packet).json(), {"zone": "near"})
-            expected = {"zone": "near", "frame": [.4, .4, .2, .2], "mouth": [.275, .675, .45, .25]}
+            expected = {"zone": "near", "frame": [.4, .4, .2, .2], "mouth": [.275, .675, .45, .25],
+                        "close": True, "covered": False}
             for query in ["?framing=1", "?framing=1&kits=MA%2CES"]:
                 response = client.post(path + query, content=packet, headers={
                     "X-Rihla": "1", "Content-Type": "image/jpeg"})

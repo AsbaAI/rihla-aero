@@ -18,6 +18,94 @@ def moving_preview(page):
     }""", arg=preview.evaluate("v => v.currentTime"), timeout=6500)
 
 
+def personal_focus(page, host):
+    """Le vrai Worker YuNet reste local et filtre la même voix sur trois scènes."""
+    from services.main import app
+    page.add_init_script("""{
+      window.moving = window.mask = false;
+      window.calls = 0;
+      navigator.mediaDevices.getUserMedia = async () => {
+        calls++;
+        const image = new Image();
+        image.src = '/portrait/01.webp';
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 224;
+        const ctx = canvas.getContext('2d');
+        const video = canvas.captureStream(20);
+        const ac = new AudioContext();
+        ac.resume();
+        document.addEventListener("pointerdown", () => ac.resume());
+        const dest = ac.createMediaStreamDestination();
+        const sample = await ac.decodeAudioData(await (await fetch('/voice/coffee-fr.mp3')).arrayBuffer());
+        let start = -1;
+        window.talk = () => {
+          const clip = ac.createBufferSource();
+          clip.buffer = sample;
+          clip.connect(dest);
+          start = ac.currentTime;
+          clip.start(0, .4, .7);
+        };
+        let open = false;
+        const timer = setInterval(() => {
+          if (!video.active) return clearInterval(timer);
+          ctx.drawImage(image, 0, 0, 224, 280);
+          if (mask) {
+            ctx.fillStyle = 'rgb(90,175,205)';
+            ctx.fill(new Path2D('M93 83 L114 78 L135 83 L132 102 L114 109 L96 102 Z'));
+          } else if (moving && ac.currentTime - start < .7) {
+            open = !open;
+            ctx.fillStyle = '#351220';
+            ctx.fillRect(106, 91, 16, open ? 6 : 1);
+          }
+        }, 50);
+        return new MediaStream([...video.getTracks(), ...dest.stream.getTracks()]);
+      };
+    }""")
+    frames = []
+    page.on("request", lambda r: frames.append(r.url) if "/vision/" in r.url and r.method == "POST" else None)
+    ui = page.locator
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, RIHLA_PREVIEW_FOCUS="1"), \
+            patch.object(speech, "recognize", return_value="Où sont les toilettes ?") as decode:
+        page.goto(host)
+        moving_preview(page)
+        if ui("#resumeAudio").is_visible():
+            ui("#resumeAudio").click()
+        else:
+            page.mouse.click(10, 10)
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        expect(ui("#voiceStatus")).to_contain_text("Parlez face", timeout=9000)
+        # L'emprunt de la caméra avant par le compteur doit garder le
+        # microphone muet jusqu'au retour du cadrage, sans autre permission.
+        ui("#liveCamera").click()
+        ui("#cameraPanel .major").click()
+        expect(ui("#voiceStatus")).to_contain_text("Caméra occupée")
+        page.evaluate("window.moving = true; talk()")
+        page.wait_for_timeout(1200)
+        assert not decode.called
+        ui("#liveCamera").click()
+        moving_preview(page)
+        expect(ui("#voiceStatus")).to_contain_text("Parlez face", timeout=9000)
+        frames.clear()
+        page.evaluate("window.moving = false")
+        page.evaluate("talk()")
+        page.wait_for_timeout(1600)
+        assert not decode.called
+        page.evaluate("window.moving = true; talk()")
+        expect(ui("#intentTitle")).to_contain_text("toilettes", timeout=6000)
+        ui("#checkNo").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=10000)
+        before = decode.call_count
+        page.evaluate("window.mask = true; window.moving = false")
+        page.wait_for_timeout(2100)
+        page.evaluate("talk()")
+        expect(ui("#intentTitle")).to_contain_text("toilettes", timeout=6000)
+        assert decode.call_count > before and page.evaluate("calls === 1") and not frames
+        expect(ui("#voiceClock")).to_be_hidden()
+        ui("#end").click()
+        expect(ui("#stopVideo")).to_be_hidden()
+
+
 def recover_permissions(page, host):
     """Un refus ne lance aucune boucle, même au retour du sélecteur d’applications."""
     from services.main import app
@@ -179,7 +267,7 @@ if __name__ == '__main__':
             pw.chromium.launch(executable_path=os.getenv('RIHLA_BROWSER'), args=[
                 '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-webgl']) as browser:
         failed = []
-        for case in (delayed, flow_only, handoff, recover_permissions, realtime_only):
+        for case in (delayed, flow_only, handoff, recover_permissions, realtime_only, personal_focus):
             page = browser.new_page(viewport={'width': 390, 'height': 844}, reduced_motion='reduce')
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))

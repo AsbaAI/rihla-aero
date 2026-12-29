@@ -1,7 +1,7 @@
 import { createGuideCue, orientPlan } from "./arrow.js";
 import { commerce } from "./commerce.js";
 import { openGestures } from "./gestures.js";
-import { languages, label } from "./labels.js";
+import { languages, label, routeMinutes, spokenMinutes } from "./labels.js";
 import { icon } from "./icons.js";
 import { api } from "./network.js";
 import { voiceMetrics } from "./voice-metrics.js";
@@ -10,6 +10,7 @@ import { scanJourney } from "./journey.js";
 import { prepareDialogue, closeDialogue, refineReply, forgetDialogue } from "./live.js";
 import { createRouteFinish } from "./route-finish.js";
 import { directMedia } from "./direct.js";
+import { createLocalFocus } from "./local-focus.js";
 import { createCamera } from "./camera.js";
 import { createProximity } from "./proximity.js";
 import { createConversation, isNoise, spokenDecision } from "./conversation.js";
@@ -48,7 +49,7 @@ function boardingTime(value) {
   const day = date.format(new Date(value));
   return (day !== date.format(new Date(state.clock)) ? day + " " : "") + time(value);
 }
-const mins = (n) => n + " " + t("min");
+const mins = (n) => routeMinutes(n, lang);
 function activeFlights() {
   if (!simulatedClock || state.source !== "simulation") return state.flights;
   return state.flights.map(f => f.state === "PLANNED" && Date.parse(f.boarding_at) <= Date.parse(simulatedClock)
@@ -192,7 +193,10 @@ let interaction = 0;
 function hasSpeech(config) {
   return !!(config?.transcription || (config?.interactive && config.realtime && window.RTCPeerConnection));
 }
+const personal = createLocalFocus();
 const direct = directMedia({
+  framing: () => state?.preview_focus || personal.focus.guarded() ? personal : null,
+  lostCamera: () => { endConversation(); stopSpeech(); },
   translate: t,
   ready: () => !!(state?.interactive && state.auto_media && state.voice && state.vision && hasSpeech(state) &&
     !document.hidden && !state.alert && !modal.open && !handsFree && !presenting && !conversation && !speech &&
@@ -226,7 +230,7 @@ const camera = createCamera({
     }
     return !!(state?.auto_media && state.vision && !state.alert && direct.previewVideo(stream));
   },
-  afterStop: () => { queueMicrotask(resumeStandby); resumeDirect(); },
+  afterStop: () => { direct.finishTransfer(); queueMicrotask(resumeStandby); resumeDirect(); },
   onError: (message) => show("error", message, true),
 });
 $("liveCamera").onclick = () => {
@@ -357,7 +361,7 @@ function drawZone() {
   $("handsFree").hidden = handsFree || !canApproach();
   if (state) voiceNotice();
   $("zone").textContent = t(suspended ? "zonePaused" :
-    ({ far: "zoneFar", middle: "zoneMiddle", near: proximity.focus.active() ? "zoneFocus" : "zoneNear", group: "zoneGroup", away: "zoneAway" })[zone] || "zoneWait");
+    ({ far: "zoneFar", middle: "zoneMiddle", near: proximity.focus.mode() === "group" ? "zoneFocus" : "zoneNear", group: "zoneGroup", away: "zoneAway" })[zone] || "zoneWait");
   $("mic").disabled = handsFree && (zone !== "near" || suspended);
 }
 function stopStandby() {
@@ -577,7 +581,9 @@ $("handsFree").onclick = () => {
     parked.prime();
     robot.approach("away");
     drawZone();
-    if (await proximity.start(direct.releaseVideo("user"), kitPair) && zone === "starting") changeZone("away");
+    const shared = direct.releaseVideo("user");
+    personal.stop();
+    if (await proximity.start(shared, kitPair) && zone === "starting") changeZone("away");
   }, "major");
 };
 function endConversation(keepVoice = false) {
@@ -678,7 +684,7 @@ function newConversation(auto, initialDevice) {
     metric = voiceMetrics($("webNotice"));
   const current = createConversation({
     session, lang: () => lang, locale, slow: () => slowVoice, windowState: () => state, handsFree: auto,
-    focus: auto ? proximity.focus : null, paired: auto && state?.front_pair,
+    focus: auto ? proximity.focus : state?.preview_focus ? personal.focus : null, paired: auto && state?.front_pair,
     continuous: auto || continuous, initialDevice, allowRealtime: !auto || liveNear,
     ready: () => conversation === current && !modal.open && !document.hidden &&
       hasSpeech(state) && state.voice && !state.alert &&
@@ -863,6 +869,8 @@ let preferredVoice;
 function say(text, line, directions = "", fallback, language = lang) {
   cancelVoice();
   if ((!audio && line !== "goodbye") || !state?.voice || !text || listening) return;
+  text = spokenMinutes(text, language);
+  directions = spokenMinutes(directions, language);
   const style = preferredVoice || state.voice_style;
   const original = style === "original";
   const useSystem = style !== "male" && !original;
@@ -1439,9 +1447,11 @@ function silenceDirections() {
     cancelVoice();
   directionVoice = null;
 }
-function announceDirection(message, turn) {
+function announceDirection(message, turn, afterTurn = false) {
   if (modal.open || (listening && !conversation) || conversation?.busy() || $("send").disabled ||
       document.hidden || state?.alert) return false;
+  // Ne jamais couper la consigne du virage pour son rappel en ligne droite.
+  if (afterTurn && (playback || utterance || conversation?.speaking())) return false;
   silenceDirections();
   if (playback || utterance) return false;
   const announce = () => {
@@ -1458,6 +1468,7 @@ async function view(mode, resume) {
   silenceDirections();
   if (!plan) return;
   const film = plan.video;
+  const simulated = plan.simulated && (!film || film.source === "simulation");
   if (mode === "film" && !film) mode = "map";
   currentView = mode;
   // Traduire un plan statique en pleine confirmation ne démarre pas un
@@ -1488,7 +1499,7 @@ async function view(mode, resume) {
     if (stamp !== tourVersion || !plan) return;
     if (open) present(playing);
     const finished = !playing && (open ? shot?.arrival === 1 : $("film").querySelector("video")?.ended);
-    directions(index, turn, playing, finished);
+    directions(index, turn, playing, finished, shot);
     if (!shot) return;
     if (!walker) {
       walker = mountWalker(open ? $("tour").querySelector(".tourScene") : $("film"), !open);
@@ -1502,7 +1513,7 @@ async function view(mode, resume) {
       try {
         const { filmCues } = await import("/tour/tour.js");
         if (stamp !== tourVersion || !plan) return;
-        sync = filmCues(plan.steps, report, $("film"), lang);
+        sync = filmCues(plan.steps, report, $("film"), lang, simulated);
       } catch {
         // Le film contient déjà des indications incrustées.
         if (stamp !== tourVersion || !plan) return;
@@ -1532,7 +1543,7 @@ async function view(mode, resume) {
   try {
     const { mountTour } = await import("/tour/tour.js");
     if (stamp === tourVersion && plan) {
-      stopTour = mountTour($("tour"), plan, lang, report, resume);
+      stopTour = mountTour($("tour"), plan, lang, report, resume, simulated);
       if (!stopTour.position) present(false);
     }
   } catch {
@@ -1556,6 +1567,13 @@ function recommendation(p) {
     );
   if (p.leave_by) return t("STAY_SELECTED").replace("{time}", time(p.leave_by));
   return t(p.advice);
+}
+
+function departureSummary(p) {
+  // Sur un trajet direct, la première indication donne déjà la durée totale.
+  const parts = [$("destination").textContent];
+  if (p.duration_min !== p.steps[0].minutes) parts.push(mins(p.duration_min));
+  return [...parts, $("firstStep").textContent].join(". ");
 }
 
 function speakGuide(detail = "") {
@@ -1586,11 +1604,7 @@ function speakGuide(detail = "") {
   const invite = p.offer && canInvite ? " " + t("invite") : "";
   const message = recommendation(p) + invite;
   if (canInvite && (invite || p.advice === "PAUSE_OPTION") && audio && state?.voice) invitations++;
-  const directions = [
-    $("destination").textContent,
-    mins(p.duration_min),
-    $("firstStep").textContent,
-  ].join(". ");
+  const directions = departureSummary(p);
   // Les annonces enregistrées sont réservées aux scénarios qu'elles décrivent.
   const line =
     p.timing === "LATE"
@@ -1654,7 +1668,15 @@ function renderGuide(preferred, announceCoupon = false, resume) {
       const line = element("div");
       const dd = element("dd");
       const value = element("bdi", v);
-      value.dir = "ltr";
+      // En arabe, lire le nombre avant l’unité et garder le signe avec les chiffres.
+      value.dir = "auto";
+      if (key === "margin" && (lang === "ar" || lang === "ma") && /^[+-]\d/.test(v)) {
+        const [amount, unit] = v.split(" ");
+        const number = element("bdi", amount);
+        number.dir = "ltr";
+        value.dir = "rtl";
+        value.replaceChildren(number, " " + unit);
+      }
       dd.append(value);
       line.append(element("dt", t(key)), dd);
       return line;
@@ -1717,9 +1739,7 @@ function renderGuide(preferred, announceCoupon = false, resume) {
         ? say(
             message,
             "coupon",
-            [$("destination").textContent, mins(p.duration_min), $("firstStep").textContent].join(
-              ". ",
-            ),
+            departureSummary(p),
           )
         : speakGuide(),
     dialog,
@@ -1827,6 +1847,7 @@ async function navigate(target, activity, { automatic = false, detail = "", resu
       throw Error("invalid guidance");
     }
     orientPlan(p, state.orientation || 0);
+    p.simulated = data.source === "simulation";
     plan = p;
     direct.refresh();
     if (resumed) {
@@ -2331,7 +2352,8 @@ function listen(confirmFlight = null) {
     micLabel();
     if (!local) progress("listening");
     listenTimeout = setTimeout(fail, local ? LISTEN_MS + 10000 : LISTEN_MS);
-    if (local) input.start({ confirmation: !!confirmFlight });
+    if (local) input.start({ confirmation: !!confirmFlight,
+      focus: handsFree ? proximity.focus : state?.preview_focus ? personal.focus : null });
     else input.start();
   } catch {
     stopSpeech();
@@ -2726,6 +2748,7 @@ $("resume").onclick = () => {
         else if (stream && !(state?.auto_media && state.vision && !state.alert && direct.previewVideo(stream))) {
           stream.getTracks().forEach(track => track.stop());
         }
+        direct.finishTransfer();
       },
       onFailure: () => {
         stopCamera = null;

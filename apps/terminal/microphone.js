@@ -46,7 +46,7 @@ function pcm16(samples, rate) {
 
 // Pendant la veille, seules les 320 dernières millisecondes restent en mémoire.
 // Elles préservent l'attaque des mots courts, y compris « oui » et « non ».
-export function utterance(rate, confirmation, slow, onSpeech, overlapping = () => false, partial, level, aligned, gated = false) {
+export function utterance(rate, confirmation, slow, onSpeech, overlapping = () => false, partial, level, aligned, gated = false, automatic = false) {
   const before = new Float32Array(Math.ceil(0.32 * rate));
   // Le premier aperçu sert aux demandes courtes. Espacer ensuite les
   // reprises pour laisser le décodeur libre pour la phrase finale.
@@ -67,7 +67,7 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
     if (!samples) return;
     return samples.subarray(0, Math.min(offset, lastVoice + Math.round(0.16 * rate)));
   }
-  let positive = 0;
+  let positive = 0, quiet = 0;
   function receive(block, probability) {
     let energy = 0;
     for (const x of block) energy += x * x;
@@ -183,23 +183,34 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
       lastVoice = offset;
     }
     const duration = (lastVoice - before.length + onset) / rate;
-    if (partial && loud && !confirmation && nextPreview < previews.length && duration >= previews[nextPreview]) {
+    // Whisper ignore les aperçus Auto sous 1 s de PCM, prélecture comprise.
+    // Décaler le premier envoi jusqu'au premier bloc utilisable, sans attendre
+    // le deuxième créneau et sans imposer cette limite à la phrase finale.
+    if (partial && loud && !confirmation && (!automatic || offset >= rate) &&
+        nextPreview < previews.length && duration >= previews[nextPreview]) {
       nextPreview++;
       partial(samples.subarray(0, offset));
     }
     const freshHint = lastVoice - hintAt < .12 * rate ? hint : null;
+    // Raccourcir la pause seulement si le son revient durablement au fond
+    // mesuré. Les trames ambiguës, les corrections et les débits lents gardent
+    // leur délai. Une attaque trop courte pour être classée peut encore suivre.
+    const clear = neural ? probability < .20 : rms <= Math.max(.0014, noise * 1.32);
+    quiet = clear && !loud ? quiet + block.length : 0;
+    const settled = !confirmation && !hesitant && !slow && quiet >= .16 * rate && positive >= .32 * rate;
     // Une détection sémantique règle la pause, jamais la durée de parole.
     // Le flux WebRTC décalé de 220 ms doit avoir livré la dernière syllabe.
     const end = freshHint === "unfinished" ? (slow ? 1.16 : .90) :
-      freshHint === "complete" && !slow && !hesitant ? .32 :
+      freshHint === "complete" && !slow && !hesitant ? (settled ? .28 : .32) :
       gated && confirmation && duration < .65 && !slow ? .34 :
+      settled && positive >= .60 * rate && (neural || gated || noise > .005) ? .40 :
       gated && !neural && !slow && !hesitant ? .52 :
       slow ? .72 : neural ? (confirmation && duration < .65 ? .34 :
       positive < .60 * rate || hesitant ? .64 : .48) : confirmation && duration < .65 ? .20 :
       noise > .005 ? .50 : hesitant ? .56 : duration < .32 ? .46 :
       // Une petite pause entre le salut et la demande n'est pas une fin de tour.
       !confirmation && duration > .85 ? .40 : .32;
-    if (offset === samples.length || offset - lastVoice >= Math.round(end * rate))
+    if (offset === samples.length || (!loud && offset - lastVoice >= Math.round(end * rate)))
       return tail();
   }
   // Un aperçu calculé sur une ancienne syllabe ne doit pas couper une
@@ -395,7 +406,7 @@ export function microphone(session, lang, progress, result, fail, device) {
       const detect = utterance(rate, confirmation, slow, () => {
         voiced = true;
         speechStarted();
-      }, () => overlap, interim, onLevel, () => !focus?.active() && focus?.aligned(), gated);
+      }, () => overlap, interim, onLevel, () => !focus?.active() && focus?.aligned(), gated, languageMode === "auto");
       current.hint = detect.hint;
       current.marker = marker;
       let ready = false, announced = false;

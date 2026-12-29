@@ -4,6 +4,16 @@
 
 Sélectionner le vol fictif **RX101**. Le bouton **Itinéraire sur téléphone** affiche un QR de texte. Il contient la borne de départ, les étapes et les durées, sans identifiant de session, numéro de vol ni donnée du billet. Un lecteur QR acceptant le texte permet de le consulter sans connexion. Les indications restent figées au moment de la lecture. Vérifier les écrans de l’aéroport pour les changements de porte.
 
+La borne, le mémo hors ligne et la fiche sur téléphone écrivent les minutes en toutes lettres en arabe et en darija. Vérifier le total, chaque étape et les pauses.
+
+| Durée | Arabe | Darija |
+| --- | ---: | ---: |
+| 1 min | دقيقة | دقيقة |
+| 2 min | دقيقتان | جوج دقايق |
+| 5 min | 5 دقائق | 5 دقايق |
+| 10 min | 10 دقائق | 10 دقايق |
+| 11 min | 11 دقيقة | 11 دقيقة |
+
 Pour une pause, sélectionner le café ou la boutique de sacs et d’artisanat. La borne recalcule d’abord l’itinéraire. Si la pause laisse assez de temps, elle affiche un bon famille de démonstration de **10 %**. Appuyer sur la carte pour agrandir le QR et afficher le code. Conserver une photo du QR ou copier le code lu sur le téléphone pour le présenter au comptoir. **Sans offre** masque les propositions suivantes pendant la session. Enlever la pause avec son bouton dédié permet de reprendre l’itinéraire direct.
 
 Un passager peut obtenir au plus un bon par commerce et par session. La durée de validité est le minimum entre la marge nette et le réglage `coupon_minutes` (1 à 60 minutes, 15 par défaut). Les bons utilisent l’heure réelle. Les horaires de vols restent fictifs. Aucun bon n’est émis avec un flux FIDS externe, un parcours urgent, une alerte ou un agent commercial désactivé.
@@ -40,4 +50,4 @@ python -B -m unittest discover -s tests -p 'test_commerce.py'
 RIHLA_BROWSER=/usr/bin/chromium python -B tests/browser_commerce.py
 ```
 
-La recette Chromium démarre un serveur éphémère local, décode le rendu des QR à l’écran et vérifie la saisie en caisse sur un écran mobile simulé.
+La recette Chromium démarre un serveur éphémère local, décode le rendu des QR à l’écran et vérifie la saisie en caisse sur un écran mobile simulé. Pour le trajet direct de B01 à la salle de prière, elle vérifie aussi le texte transmis à la synthèse vocale en arabe et en darija. Écouter la prononciation sur la borne avec les voix qui y sont installées.

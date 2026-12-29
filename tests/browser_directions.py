@@ -73,6 +73,54 @@ def check_floor(page, selector):
     }""")
 
 
+def check_narration(page):
+    # Avancer l'horloge des films, sans attendre 12 secondes par scénario.
+    # Le texte envoyé à la synthèse doit toujours être celui affiché.
+    samples = page.evaluate("""async () => {
+        const {filmCues} = await import('/tour/tour.js');
+        const {showDirections} = await import('/directions.js');
+        const row = document.createElement('li');
+        document.querySelector('#steps').append(row);
+        const run = (lang, to, turn, simulated = true) => {
+            const steps = [{from:'node.b01', to, turn}];
+            const speech = [];
+            const ui = showDirections(steps, lang, () => 'Test', text => {
+                if (text !== document.querySelector('#guidanceText').textContent)
+                    throw Error('Décalage voix / image');
+                speech.push(text);
+            }, () => {});
+            const cue = filmCues(steps, (i, dir, play, shot) => ui(i, dir, play, false, shot),
+                                 null, lang, simulated);
+            cue(.1, false);
+            if (speech.length) throw Error('Annonce pendant la pause');
+            for (const t of [.2, .4, 6, 8, 10.1]) cue(t, true);
+            return speech;
+        };
+        const result = ['fr', 'en', 'es', 'ar', 'ma'].map(lang => [
+            run(lang, 'node.central', 'straight'), run(lang, 'poi.help', 'straight'),
+            run(lang, 'poi.prayer', 'left'), run(lang, 'poi.wc', 'right'),
+            run(lang, 'node.central', 'straight', false)
+        ]);
+        row.remove();
+        document.querySelector('#wayfinding').hidden = true;
+        return result;
+    }""")
+    for (craft, cross, left, right, plain), (shop, pharmacy, turn_left, turn_right, after) in zip(samples, [
+        ("Bab Fès", "pharmacie", "à gauche", "à droite", "Continuez"),
+        ("Bab Fès", "pharmacy", "turn left", "turn right", "Keep going"),
+        ("Bab Fès", "farmacia", "a la izquierda", "a la derecha", "Continúa"),
+        ("باب فاس", "الصيدلية", "يساراً", "يميناً", "تابع السير"),
+        ("باب فاس", "الفرماسيان", "على اليسر", "على الليمن", "كمّل"),
+    ], strict=True):
+        assert len(craft) == len(cross) == len(plain) == 2  # un départ et une arrivée
+        assert len(left) == len(right) == 3  # et un rappel en sortie de virage
+        assert shop in craft[0] and pharmacy in cross[0]
+        assert turn_left in left[0] and turn_right in right[0]
+        assert after in left[1] == right[1]
+        assert shop not in plain[0] and 'Test' in plain[0]
+    assert 'Information' in samples[0][1][0]
+
+
 def exercise(page, url):
     from services.terminal.runtime import lab
     lab.configure(lab.settings.model_copy(update={"voice_style": "male"}))
@@ -100,6 +148,7 @@ def exercise(page, url):
         };
     """)
     page.goto(url)
+    check_narration(page)
     page.evaluate("""() => {
         const cue = document.querySelector("#turnCue");
         window.cueDurations = [];
@@ -156,6 +205,10 @@ def exercise(page, url):
     expect(walker).to_be_visible()
     expect(walker).to_have_attribute("data-turn", "left")
     prayer = page.locator("#film video")
+    # La fin de l'introduction libère la première consigne du film. Le
+    # rappel ne doit plus se déclencher après la pause ou au cours du saut.
+    expect(page.locator("#guidanceText")).to_contain_text("Au Café Atlas, tournez à gauche")
+    page.wait_for_function("() => spoken.at(-1) === document.querySelector('#guidanceText').textContent")
     prayer.evaluate("v => { v.pause(); v.currentTime = 11.99; }")
     expect(walker).to_have_attribute("data-tile", "159")
     check_floor(page, "#film canvas.tourView")
@@ -164,7 +217,7 @@ def exercise(page, url):
     page.locator("#repeatTurn").click()
     check_side(page, "left")
     expect(page.locator("body")).to_have_attribute("data-left", "1")
-    assert page.evaluate("spoken.length") == 1
+    assert page.evaluate("spoken.length") == 2
     # La voix ralentie termine son annonce après la disparition du geste.
     check_autoclose(page, 2)
     expect(page.locator("#film video")).to_be_visible()
@@ -255,6 +308,7 @@ def exercise(page, url):
     assert walker.bounding_box()["x"] < left
     movie.evaluate("v => v.currentTime = 17")
     expect(page.locator("#wayfinding")).to_have_attribute("data-turn", "straight")
+    expect(page.locator("#guidanceText")).to_contain_text("Continuez tout droit")
     expect(walker).to_have_attribute("data-turn", "straight")
     movie.evaluate("v => v.currentTime = 26")
     expect(page.locator("#wayfinding")).to_have_attribute("data-turn", "arrival")

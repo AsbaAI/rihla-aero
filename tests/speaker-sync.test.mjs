@@ -125,8 +125,57 @@ try {
   detach();
   assert.equal(tick, undefined);
   focus.watch(video, frame, null, false);
-  assert.ok(!focus.active() && focus.permits() && !focus.aligned());
+  assert.ok(!focus.active() && !focus.permits() && !focus.aligned());
+  const release = focus.attach(() => audio);
+  const step = (advance = true) => {
+    now += 50;
+    if (advance) video.currentTime = now / 1000;
+    audio = audio === .04 ? .012 : .04;
+    tick();
+  };
+  for (let i = 0; i < 20; i++) step();
+  assert.ok(!focus.permits(), "Une voix seule ne suffit pas");
+  const mask = {zone:"near", frame, covered:true, close:true};
+  focus.observe(video, mask);
+  step();
+  assert.ok(!focus.permits(), "Masque isolé");
+  focus.observe(video, mask);
+  step();
+  assert.ok(focus.permits() && focus.active());
+  for (let i = 0; i < 12; i++) step(false);
+  assert.ok(!focus.permits(), "Image figée");
+  step();
+  assert.ok(focus.permits());
+  focus.observe(video, {...mask, covered:false});
+  assert.ok(!focus.permits(), "Masque retiré");
+  focus.observe(video, {...mask, close:false});
+  assert.equal(tick, undefined);
+  assert.ok(!focus.permits(), "Visage éloigné");
+  const group = {zone:"group", candidates:[
+    {frame:[.24,.4,.2,.2],close:true}, {frame:[.56,.4,.2,.2],close:true}
+  ]};
+  focus.observe(video, group);
+  step();
+  image = still;
+  step();
+  step();
+  assert.ok(!focus.permits(), "Deux mouvements simultanés");
+  group.candidates[1].covered = true;
+  focus.observe(video, group);
+  focus.observe(video, group);
+  step();
+  assert.ok(focus.permits());
+  focus.observe(video, {zone:"away"});
+  assert.ok(!focus.permits());
+  focus.observe(video, {zone:"near",frame});
+  assert.ok(!focus.permits() && !tick, "Pas de distance confirmée");
+  focus.observe(video, {zone:"paused"});
+  assert.ok(!focus.permits() && focus.mode() === "paused", "Caméra transférée");
+  focus.observe(video, {zone:"unavailable"});
+  assert.ok(!focus.permits() && focus.mode() === "unavailable", "Échec du filtre");
+  release();
   focus.reset();
+  assert.ok(focus.permits() && !focus.guarded(), "Mode audio sans caméra");
 } finally {
   [globalThis.setInterval, globalThis.clearInterval, globalThis.performance, globalThis.document] = save;
 }

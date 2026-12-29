@@ -140,7 +140,7 @@ class CommerceTest(unittest.TestCase):
         for lang in ("fr", "ar", "en", "es", "ma"):
             text = decode(self.post("route-qr", lang=lang)["image"])
             self.assertIn("A03", text)
-            self.assertIn("36 min", text)
+            self.assertIn("36 دقيقة" if lang in {"ar", "ma"} else "36 min", text)
             self.assertNotIn("RX101", text)
             self.assertNotIn(self.sid, text)
         self.post("route", flight_code="UNKNOWN")
@@ -149,6 +149,19 @@ class CommerceTest(unittest.TestCase):
         self.assertIn("Formalités", decode(self.post("route-qr")["image"]))
         self.lab.configure(Settings(alert="paused"))
         self.post("route-qr", expected=409)
+
+    def test_arabic_minutes_in_every_part_of_the_qr(self):
+        for lang, two, plural in (("ar", "دقيقتان", "دقائق"), ("ma", "جوج دقايق", "دقايق")):
+            for count, expected in ((1, "دقيقة"), (2, two), (3, f"3 {plural}"),
+                                    (10, f"10 {plural}"), (11, "11 دقيقة"), (105, f"105 {plural}")):
+                self.assertEqual(commerce.route_minutes(count, lang), expected)
+            self.post("route", poi="poi.prayer")
+            text = decode(self.post("route-qr", lang=lang)["image"])
+            self.assertEqual(text.count(f"5 {plural}"), 2)  # Total et première étape.
+            self.post("route", flight_code="RX101", coffee=True)
+            text = decode(self.post("route-qr", lang=lang)["image"])
+            self.assertIn(f"Atlas · 10 {plural}", text)
+            self.assertNotRegex(text, r"\d+\s+(?:د|min)\b")
 
     def test_phone_route_is_anonymous_and_survives_return_to_home(self):
         self.post("route", flight_code="RX101", accessible=True)
@@ -165,6 +178,8 @@ class CommerceTest(unittest.TestCase):
         self.assertIn("camera=(), microphone=()", response.headers["permissions-policy"])
         self.assertIn('lang="ar" dir="rtl"', response.text)
         self.assertIn("A03", response.text)
+        self.assertIn("36 دقيقة", response.text)
+        self.assertNotRegex(response.text, r"\d+\s+(?:د|min)\b")
         self.assertNotIn("RX101", response.text)
         self.assertNotIn(self.sid, response.text + url)
         self.assertNotIn("<script", response.text)

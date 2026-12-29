@@ -146,7 +146,7 @@ with patch.object(preparer_render, "YOLO", Path("preparer_render.py")), \\
         assert c.get('/', headers={'host':'other.onrender.com'}).status_code == 400
         assert c.get('/', headers={'x-forwarded-proto':'http'}).status_code == 403
         assert c.get('/', auth=('rihla','errone')).status_code == 401
-        for path in ('/', '/terminal.js', '/v2/status', '/v2/ticket/RX101.png', '/admin/',
+        for path in ('/', '/terminal.js', '/vendor/vision/yunet-2023mar.bin', '/v2/status', '/v2/ticket/RX101.png', '/admin/',
                      '/v2/itinerary/' + 'a' * 24):
             result = c.get(path)
             assert result.status_code == 401 and result.headers['www-authenticate'].startswith('Basic ')
@@ -159,10 +159,14 @@ with patch.object(preparer_render, "YOLO", Path("preparer_render.py")), \\
         status = c.get('/v2/status').json()
         assert all(status[k] for k in ('interactive','vision','transcription','scan','web_demo','auto_media'))
         assert not status['cloud_chat']
-        with patch.dict(os.environ, RIHLA_AUTO_MEDIA="0"):
-            assert not c.get('/v2/status').json()['auto_media']
-        for asset in ('/direct.js','/portrait/07.webp','/portrait/20.webp'):
+        assert status['preview_focus']
+        with patch.dict(os.environ, RIHLA_AUTO_MEDIA="0", RIHLA_PREVIEW_FOCUS="0"):
+            flags = c.get('/v2/status').json()
+            assert not flags['auto_media'] and not flags['preview_focus']
+        for asset in ('/direct.js','/portrait/07.webp','/portrait/20.webp','/framing-worker.js',
+                      '/local-framing.js','/local-focus.js','/yunet.js','/vendor/vision/LICENSE'):
             assert c.get(asset).status_code == 200
+        assert len(c.get('/vendor/vision/yunet-2023mar.bin').content) == 212416
         assert c.get('/admin/').status_code == c.get('/openapi.json').status_code == 404
         assert c.post('/v2/session', json={}).status_code == 403
         c.headers['X-Rihla'] = '1'

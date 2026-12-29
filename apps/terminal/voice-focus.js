@@ -58,60 +58,90 @@ export function mouthMotion(before, after, box) {
   return movement > 5 && movement > 2.5 + 1.5 * Math.max(Math.sqrt(best), sides);
 }
 
+function sameBox(frame, next) {
+  return [0, 1].every(i => {
+    const span = frame[i + 2], size = next[i + 2];
+    const delta = next[i] - frame[i] + (size - span) / 2;
+    return Math.abs(delta) <= .12 * span && Math.abs(size - span) <= .12 * span;
+  });
+}
+
 export function createVoiceFocus(onChange) {
-  let video, frame, mouth, ctx, previous, interval, expires = 0, time = -1, last = 0;
-  let group = false, revision = 0;
-  const sync = createSynchrony();
-  const listeners = new Set();
-  const meters = new Set();
+  let video, ctx, interval, expires = 0, time = -1, last = 0, revision = 0;
+  let stalled = -1;
+  let targets = [], group = false, mobile = false, waiting = "wait";
+  const listeners = new Set(), meters = new Set();
+  const masked = () => targets.some(t => t.covered >= 2);
+  const mode = () => !video ? "off" : !targets.length ? waiting : masked() ? "mask" : group ? "group" : "solo";
   function notify() {
     for (const update of listeners) update();
   }
   function discard() {
-    previous = null;
+    for (const t of targets) {
+      t.previous = null;
+      t.sync.reset();
+    }
     expires = 0;
     time = -1;
     revision++;
-    sync.reset();
     notify();
   }
   function reset() {
-    if (!frame) return;
+    if (!video) return;
     clearInterval(interval);
-    interval = frame = video = ctx = mouth = null;
+    interval = video = ctx = null;
+    targets = [];
     group = false;
     discard();
     onChange?.();
   }
-  function motion(now) {
-    // L'horloge vidéo peut avancer entre deux images réelles.
-    if (video.currentTime === time || (previous && now - last < 40)) return false;
-    time = video.currentTime;
+  function motion(t, now) {
     const w = video.videoWidth, h = video.videoHeight;
-    const edge = Math.floor(Math.max(w, h) / 2);
-    const [x, y, width, height] = frame;
+    const edge = mobile ? Math.min(w, h) : Math.floor(Math.max(w, h) / 2);
+    const [x, y, width, height] = t.frame;
     ctx.drawImage(video, (w - edge) / 2 + x * edge, (h - edge) / 2 + y * edge,
       width * edge, height * edge, 0, 0, N, N);
     const data = ctx.getImageData(0, 0, N, N).data;
     const gray = new Uint8Array(N * N);
     for (let i = 0; i < gray.length; i++) gray[i] = data[i * 4 + 1];
-    const moved = previous && now - last <= 300 && mouthMotion(previous, gray, mouth);
-    last = now;
-    previous = gray;
+    const moved = t.previous && now - last <= 300 && mouthMotion(t.previous, gray, t.mouth);
+    t.previous = gray;
     return moved;
   }
-  function sample() {
+  function sample(prime = false) {
     const now = performance.now();
-    if (document.hidden || video.readyState < 2 || (time !== -1 && now - last > 300)) {
+    const track = video.srcObject?.getVideoTracks?.()[0];
+    if (document.hidden || video.readyState < 2 || video.paused || track?.muted || track?.readyState === "ended" ||
+        (time !== -1 && now - last > 300)) {
+      stalled = video.currentTime;
       if (time !== -1) discard();
       return;
     }
     try {
-      // WebRTC et le moniteur PCM partagent la même décision. Lire un seul
-      // analyseur avant le gain, même si les deux graphes sont connectés.
-      const read = meters.values().next().value;
-      const moved = motion(now);
-      const deadline = sync.sample(now, read(), moved);
+      if (video.currentTime === stalled) return;
+      stalled = -1;
+      const fresh = time !== video.currentTime && (time === -1 || now - last >= 40);
+      // Une caméra figée ne peut pas rouvrir le micro après expiration.
+      if (time === -1 && !fresh) return;
+      const rms = prime ? NaN : meters.values().next().value();
+      let count = 0, deadline = 0;
+      for (const t of targets) {
+        if (t.covered >= 2) continue;
+        const moved = fresh && motion(t, now);
+        const until = t.sync.sample(now, rms, moved);
+        if (until > now) {
+          count++;
+          deadline = until;
+        }
+      }
+      if (fresh) {
+        last = now;
+        time = video.currentTime;
+      }
+      // Deux bouches actives sont ambiguës. Un masque stable ne prouve
+      // aucune activité : si les lèvres manquent, laisser le VAD décider.
+      if (count > 1) deadline = 0;
+      else if (!count && masked()) deadline = last + 300;
       if (deadline !== expires) {
         expires = deadline;
         notify();
@@ -123,57 +153,58 @@ export function createVoiceFocus(onChange) {
     }
   }
   function start() {
-    if (interval || !frame || !meters.size) return;
+    if (interval || !targets.length || !meters.size) return;
     interval = setInterval(sample, 20);
-    // Attendre un vrai bloc du microphone avant la première mesure sonore.
-    // L'image initiale sert uniquement de référence pour le mouvement.
-    if (!document.hidden && video.readyState >= 2) {
-      try {
-        motion(performance.now());
-      } catch {
-        discard();
-      } finally {
-        ctx?.clearRect(0, 0, N, N);
-      }
-    }
+    sample(true);
   }
-  function watch(sensor, next, region, restricted = true) {
-    const box = mouthWindow(region);
-    if (frame) {
-      // Un léger mouvement de la tête ne doit pas vider les 160 ms de son
-      // en transit. Comparer les centres et les dimensions du visage.
-      const close = [0, 1].every(i => {
-        const span = frame[i + 2], size = next[i + 2];
-        const delta = next[i] - frame[i] + (size - span) / 2;
-        return Math.abs(delta) <= .12 * span && Math.abs(size - span) <= .12 * span;
-      });
-      if (video === sensor && group === restricted && close) {
-        if (next.some((v, i) => Math.abs(v - frame[i]) > frame[2] * .04)) {
-          // Deux prises de vue dans des repères différents ne permettent
-          // pas de constater un mouvement de bouche.
-          frame = next;
-          previous = null;
-        }
-        mouth = box;
-        return;
+  function observe(sensor, data, personal = false) {
+    const restricted = data.zone === "focus" || data.zone === "group";
+    const candidates = data.zone === "group" ? (Array.isArray(data.candidates) ? data.candidates : []) :
+      data.zone === "near" || data.zone === "focus" ? [data] : [];
+    const boxes = candidates.filter(t => t?.close === true && validFrame(t.frame, data.zone === "focus"));
+    if (boxes.length > 3) boxes.length = 0;
+    const before = mode();
+    const previousMask = targets.map(t => t.covered >= 2);
+    waiting = ["paused", "unavailable"].includes(data.zone) ? data.zone : "wait";
+    const stable = video === sensor && group === restricted && mobile === personal &&
+      boxes.length === targets.length && boxes.every((b, i) => sameBox(targets[i].frame, b.frame));
+    group = restricted;
+    mobile = personal;
+    if (video !== sensor) stalled = -1;
+    video = sensor;
+    targets = boxes.map((b, i) => {
+      const t = stable ? targets[i] : { frame: b.frame, sync: createSynchrony(), covered: 0 };
+      // Un recadrage ne constitue pas un mouvement de lèvres.
+      if (b.frame.some((v, j) => Math.abs(v - t.frame[j]) > t.frame[2] * .04)) {
+        t.frame = b.frame;
+        t.previous = null;
       }
-    } else {
+      t.mouth = mouthWindow(b.mouth);
+      t.covered = b.covered === true ? Math.min(2, t.covered + 1) : 0;
+      return t;
+    });
+    if (stable && mode() === before && targets.every((t, i) => previousMask[i] === (t.covered >= 2))) return;
+    if (targets.length && !ctx) {
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = N;
       ctx = canvas.getContext("2d", { willReadFrequently: true, alpha: false });
     }
-    group = restricted;
-    frame = next;
-    mouth = box;
-    video = sensor;
+    clearInterval(interval);
+    interval = null;
     discard();
     start();
     onChange?.();
   }
   const aligned = () => performance.now() < expires;
   return {
-    watch, reset, aligned, active: () => group,
-    permits: () => !group || aligned(),
+    observe, reset, aligned, mode,
+    watch: (sensor, frame, mouth, restricted = true) => observe(sensor, {
+      zone: restricted ? "focus" : "near", frame, mouth, close: true,
+    }),
+    guarded: () => !!video,
+    // La validation par silence reste réservée à l'interlocuteur seul et visible.
+    active: () => group || masked() || (!!video && !targets.length),
+    permits: () => !video || aligned(),
     revision: () => revision,
     attach(read) {
       meters.add(read);
@@ -226,7 +257,7 @@ export function connectFocus(context, source, target, focus) {
     if (revision !== focus.revision()) {
       revision = focus.revision();
       disconnect();
-      if (!focus.active()) {
+      if (!focus.guarded()) {
         meter.connect(target);
         return;
       }

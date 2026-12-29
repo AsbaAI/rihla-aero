@@ -5,9 +5,9 @@ from unittest.mock import patch
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 
-from browser_camera_lifecycle import delayed, realtime_only, recover_permissions
+from browser_camera_lifecycle import delayed, personal_focus, realtime_only, recover_permissions
 from browser_interactive import (
-    demo, exercise_auto, exercise_focus_realtime, exercise_focus_solo, exercise_key_refused, exercise_near_realtime,
+    demo, exercise_auto, exercise_focus_realtime, exercise_focus_solo, exercise_focus_mask, exercise_focus_group, exercise_key_refused, exercise_near_realtime,
     exercise_languages, exercise_early, exercise_realtime, exercise_silent_track, exercise_confidence, speech,
 )
 
@@ -75,7 +75,7 @@ if __name__ == "__main__":
             sync_playwright() as p, patch.object(speech, "available", return_value=True), \
             p.webkit.launch(executable_path=os.getenv("RIHLA_WEBKIT")) as browser:
         media_cases = (recover_permissions, delayed, realtime_only)
-        for test in (*media_cases, exercise_silent_track, exercise_confidence, exercise_focus_solo, exercise_focus_realtime, exercise_auto, exercise_near_realtime,
+        for test in (*media_cases, personal_focus, exercise_silent_track, exercise_confidence, exercise_focus_solo, exercise_focus_mask, exercise_focus_group, exercise_focus_realtime, exercise_auto, exercise_near_realtime,
                      exercise_key_refused, exercise_realtime, exercise_early, exercise_languages):
             page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True,
                                     has_touch=True, reduced_motion="reduce")

@@ -14,9 +14,10 @@ from services.terminal import api, speech
 from services.vision import proximity
 
 
-# Le carré central (270 × 270) commence en x=105. Dans le visage de 54 × 54,
-# la zone des lèvres correspond à x=226,5…253,5 et y=141,75…155,25.
-FRONT = {"frame": [.4, .4, .2, .2], "mouth": [.25, .625, .5, .25]}
+# Le carré central (240 × 240) commence en (120, 15). Dans le visage de 48 × 48,
+# la zone des lèvres correspond à x=228…252 et y=141…153.
+FRONT = {"frame": [.4, .4, .2, .2], "mouth": [.25, .625, .5, .25], "close": True, "covered": False}
+FOCUS = {"zone": "focus", "side": None, **FRONT, "candidates": [FRONT]}
 
 
 def setup(page):
@@ -56,6 +57,10 @@ def setup(page):
                 }
                 const height = window.silentOpening || window.lipHeight?.() || 2;
                 ctx.fillRect(230, 148 - Math.floor(height / 2), 20, height);
+                if (window.neighbor) {
+                  const second = window.neighbor === "talking" ? height : 2;
+                  ctx.fillRect(177, 148 - Math.floor(second / 2), 20, second);
+                }
                 window.lastHeight = height;
                 return;
               }
@@ -322,13 +327,15 @@ def exercise_device(page, host):
 def exercise_kits(page, host):
     """Le mode couleur est volontaire. Une scène de groupe ferme l’écoute."""
     setup(page)
-    page.add_init_script("window.synthetic = true")
+    page.add_init_script("window.synthetic = window.crowd = window.solo = true")
     ui = page.locator
     zone = "group"
 
     def observe(raw, pair, *, framing):
         assert pair == "MA,ES" and framing
-        return {"zone": zone, "side": "team" if zone == "near" else None}
+        if zone == "near":
+            return {"zone": zone, "side": "team", **FRONT}
+        return {"zone": zone, "side": None, "candidates": []}
 
     with patch.object(api, "face_available", return_value=True), patch.object(
             proximity, "detect_zone", side_effect=observe) as sensor:
@@ -361,7 +368,7 @@ def exercise_focus(page, host):
     setup(page)
     page.add_init_script("window.synthetic = window.crowd = true")
     ui = page.locator
-    zone = {"zone": "focus", "side": None, **FRONT}
+    zone = FOCUS
     with patch.object(proximity, "detect_zone", side_effect=lambda raw, *, framing: zone), \
             patch.object(api, "face_available", return_value=True), \
             patch.object(speech, "recognize", return_value="Où est la salle de prière ?") as recognize:
@@ -390,7 +397,7 @@ def exercise_focus(page, host):
         ui("#tour button").filter(has_text="Lecture").click()
         expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
         count = recognize.call_count
-        zone = "group"
+        zone = {"zone": "group", "candidates": []}
         page.evaluate("talk(true)")
         page.wait_for_timeout(1400)
         # Un rendu 3D lent peut périmer la caméra avant la réponse "group".
@@ -407,11 +414,11 @@ def exercise_focus(page, host):
 
 
 def exercise_focus_solo(page, host):
-    """Après le départ des voisins, une bouche immobile ne bloque pas une voix seule."""
+    """Même seul, l’interlocuteur visible doit parler en synchronie avec le son."""
     setup(page)
     page.add_init_script("window.synthetic = window.crowd = true")
     ui = page.locator
-    zone = {"zone": "focus", **FRONT}
+    zone = FOCUS
     with patch.object(proximity, "detect_zone", side_effect=lambda raw, *, framing: zone), \
             patch.object(api, "face_available", return_value=True), \
             patch.object(speech, "recognize", return_value="Où sont les toilettes ?") as recognize:
@@ -424,13 +431,18 @@ def exercise_focus_solo(page, host):
         zone = {"zone": "near", **FRONT}
         expect(ui("#zone")).to_contain_text("Caméra active")
         page.evaluate("talk()")
+        page.wait_for_timeout(1450)
+        assert recognize.call_count == 0
+        expect(ui("#checkRequest")).to_be_hidden()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        page.evaluate("talk(true)")
         expect(ui("#intentTitle")).to_contain_text("toilettes")
         expect(ui("#voiceClock")).to_be_visible()
         assert recognize.call_count >= 1 and page.evaluate("tracks.length === 2 && lastHeight === 2")
         # Si les voisins reviennent pendant la confirmation, couper la
         # validation silencieuse sans redemander les capteurs.
         page.evaluate("window.solo = false")
-        zone = {"zone": "focus", **FRONT}
+        zone = FOCUS
         expect(ui("#zone")).to_contain_text("Parlez face")
         expect(ui("#voiceClock")).to_be_hidden()
         # L'absence de réponse ne vaut plus confirmation pour cette demande,
@@ -447,15 +459,84 @@ def exercise_focus_solo(page, host):
         assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
 
 
+def exercise_focus_group(page, host):
+    """Un seul locuteur visible et proche parmi deux suffit. Deux voix probables bloquent la dictée."""
+    setup(page)
+    page.add_init_script("window.synthetic = window.crowd = window.solo = true")
+    ui = page.locator
+    zone = {"zone": "near", **FRONT, "close": False}
+    with patch.object(proximity, "detect_zone", side_effect=lambda raw, *, framing: zone), \
+            patch.object(api, "face_available", return_value=True), \
+            patch.object(speech, "recognize", return_value="Où sont les toilettes ?") as recognize:
+        page.goto(host)
+        ui("#handsFree").click()
+        ui("#content .major").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        # La personne est dans la zone d’accueil, encore trop loin pour dicter.
+        page.evaluate("talk(true)")
+        page.wait_for_timeout(1450)
+        assert recognize.call_count == 0
+        # Un second visage entre dans le champ et bouge les lèvres en même temps.
+        page.evaluate("window.neighbor = 'talking'")
+        left = {**FRONT, "frame": [.18, .4, .2, .2]}
+        zone = {"zone": "group", "candidates": [left, FRONT]}
+        expect(ui("#zone")).to_contain_text("Parlez face")
+        page.evaluate("talk(true)")
+        page.wait_for_timeout(1450)
+        assert recognize.call_count == 0
+        expect(ui("#checkRequest")).to_be_hidden()
+        page.evaluate("window.neighbor = 'quiet'; talk(true)")
+        expect(ui("#intentTitle")).to_contain_text("toilettes")
+        expect(ui("#voiceClock")).to_be_hidden()
+        assert recognize.call_count > 0 and page.evaluate("tracks.length === 2")
+        ui("#standby").click()
+        assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
+
+
+def exercise_focus_mask(page, host):
+    """Un masque stable autorise la parole sans mouvement visible, uniquement tant qu’il reste présent."""
+    setup(page)
+    page.add_init_script("window.synthetic = window.crowd = window.solo = true")
+    ui = page.locator
+    zone = {"zone": "near", **FRONT, "covered": True}
+    with patch.object(proximity, "detect_zone", side_effect=lambda raw, *, framing: zone) as sensor, \
+            patch.object(api, "face_available", return_value=True), \
+            patch.object(speech, "recognize", return_value="Où sont les toilettes ?") as recognize:
+        page.goto(host)
+        ui("#handsFree").click()
+        ui("#content .major").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        assert sensor.call_count >= 2
+        page.evaluate("talk()")
+        expect(ui("#intentTitle")).to_contain_text("toilettes")
+        expect(ui("#voiceClock")).to_be_hidden()
+        assert recognize.call_count > 0 and page.evaluate("tracks.length === 2 && lastHeight === 2")
+        ui("#checkNo").click()
+        expect(ui("#checkRequest")).to_be_hidden()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        count = recognize.call_count
+        zone = {"zone": "near", **FRONT}
+        # Attendre le premier nouveau cadrage même si un ancien est encore en vol.
+        for _ in range(2):
+            page.wait_for_event("response", predicate=lambda r: "/v2/vision/proximity?" in r.url, timeout=3000)
+        expect(ui("#zone")).to_contain_text("Caméra active")
+        page.evaluate("talk()")
+        page.wait_for_timeout(1450)
+        assert recognize.call_count == count
+        expect(ui("#checkRequest")).to_be_hidden()
+        ui("#standby").click()
+        assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
+
+
 def exercise_auto(page, host):
     setup(page)
-    page.add_init_script("window.synthetic = true")
+    page.add_init_script("window.synthetic = window.crowd = window.solo = true")
     ui = page.locator
     zone = "away"
 
     def speak():
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
-        page.evaluate("talk()")
+        page.evaluate("talk(true)")
         expect(ui("#mic")).to_have_attribute("data-phase", "hearing")
 
     def check(title):
@@ -490,7 +571,7 @@ def exercise_auto(page, host):
         expect(ui("#stage")).to_have_attribute("data-approach", zone)
         expect(ui("#home .portrait")).to_have_attribute("data-pose", "04")
         assert page.evaluate("tracks.length === 1 && tracks[0].kind === 'video'")
-        zone = "near"
+        zone = {"zone": "near", **FRONT}
         expect(ui("#stage")).to_have_attribute("data-approach", "near")
         expect(ui("#voiceStatus")).to_contain_text("Bonjour")
         expect(ui("#home .portrait")).to_have_attribute("data-pose", "02")
@@ -528,7 +609,7 @@ def exercise_auto(page, host):
         expect(ui("#mic")).to_have_attribute("data-phase", "held")
         assert page.evaluate("tracks.length === 2 && tracks.every(t=>t.readyState === 'live')")
         count = recognize.call_count
-        page.evaluate("talk()")
+        page.evaluate("talk(true)")
         page.wait_for_timeout(1450)
         assert recognize.call_count == count
         ui("#close").click()
@@ -545,14 +626,14 @@ def exercise_auto(page, host):
         expect(ui("#guide")).to_be_hidden()
         expect(ui("#zone")).to_contain_text("Micro coupé")
         assert sum(not call.kwargs.get("partial") for call in recognize.call_args_list) == 8
-        zone = "near"
+        zone = {"zone": "near", **FRONT}
         expect(ui("#voiceStatus")).to_contain_text("Bonjour")
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
         greetings = page.evaluate("lines.filter(text => text.startsWith('Bonjour')).length")
         zone = "middle"
         expect(ui("#stage")).to_have_attribute("data-approach", zone)
         assert page.evaluate("tracks.at(-1).readyState === 'ended'")
-        zone = "near"
+        zone = {"zone": "near", **FRONT}
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
         assert page.evaluate("lines.filter(text => text.startsWith('Bonjour')).length") == greetings
         # Le premier virage doit aussi être prononcé après un choix tactile,
@@ -774,7 +855,7 @@ def exercise_focus_realtime(page, host, *, paired=True, lang=None):
     """)
     mock_realtime(page)
     ui = page.locator
-    frame = {"zone": "focus", **FRONT}
+    frame = FOCUS
     with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test",
               RIHLA_AUTO_MEDIA="0", RIHLA_MIC_PROFILE="front_pair" if paired else "near_field"), \
             patch.object(proximity, "detect_zone", return_value=frame), \
@@ -986,7 +1067,9 @@ def exercise_journey(page, host, lang="fr", *, automatic=True):
     case = CASES[lang]
     direction = "rtl" if lang in {"ar", "ma"} else "ltr"
     setup(page)
-    page.add_init_script(f"window.synthetic = true; window.testVoiceClip = '/voice/scan-{lang}.mp3'")
+    # Les tours Realtime simulés émettent directement du texte sans faire bouger les lèvres.
+    # L’interlocuteur porte donc un masque pendant l’ensemble de ce parcours.
+    page.add_init_script(f"window.synthetic = window.crowd = window.solo = true; window.testVoiceClip = '/voice/scan-{lang}.mp3'")
     page.route("**/vendor/audio/rnnoise.wasm", lambda route: route.abort())
     mock_realtime(page)
     ui = page.locator
@@ -1047,7 +1130,7 @@ def exercise_journey(page, host, lang="fr", *, automatic=True):
     page.route("**/v2/ask", during_request)
     with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test",
             RIHLA_AUTO_MEDIA="0", NOURIA_ROUTE_HOST="nouria.test"), \
-            patch.object(proximity, "detect_zone", return_value="near"), \
+            patch.object(proximity, "detect_zone", return_value={"zone": "near", **FRONT, "covered": True}), \
             patch.object(api, "face_available", return_value=True):
         page.goto(host)
         if not automatic:
@@ -1176,7 +1259,7 @@ def exercise_manual_qr(page, host, lang="fr"):
 
 
 def run_realtime(page, host, captured, app, check_languages, check_early, check_noise):
-    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test"), patch("services.terminal.api.social_options", return_value=None):
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test", RIHLA_PREVIEW_FOCUS="0"), patch("services.terminal.api.social_options", return_value=None):
         page.goto(host)
         expect(page.locator("#webNotice")).to_contain_text("Realtime ✓", timeout=12000)
         assert page.evaluate("""sent.some(e=>e.type === 'response.create' &&
@@ -1320,7 +1403,7 @@ def exercise_key_refused(page, host):
 def exercise_near_realtime(page, host):
     from services.main import app
     setup(page)
-    page.add_init_script("window.synthetic = true")
+    page.add_init_script("window.synthetic = window.crowd = window.solo = true")
     zone, offers = "away", []
 
     def unavailable(route):
@@ -1341,7 +1424,7 @@ def exercise_near_realtime(page, host):
         zone = "middle"
         expect(page.locator("#stage")).to_have_attribute("data-approach", zone)
         assert not offers and page.evaluate("tracks.length === 1 && tracks[0].kind === 'video'")
-        zone = "near"
+        zone = {"zone": "near", **FRONT}
         expect(page.locator("#webNotice")).to_contain_text("Quota ou limite")
         assert offers == [("POST", "shimmer")]
         assert page.evaluate("tracks.length === 2 && tracks[1].readyState === 'live'")
@@ -1427,7 +1510,7 @@ def exercise_recovery(page, host):
 
     page.route("**/v2/realtime", connect)
     notice = page.locator("#webNotice")
-    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test"), \
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test", RIHLA_PREVIEW_FOCUS="0"), \
             patch.object(speech, "recognize", return_value="les toilettes") as decode:
         page.goto(host)
         expect(notice).to_contain_text("facturation", timeout=12000)
@@ -1478,7 +1561,8 @@ def exercise_direct(page, host):
     def decode(raw, lang, *, partial=False):
         return "" if partial else next(replies)
 
-    with patch.object(app.state, "protected", True), patch.object(speech, "recognize", side_effect=decode):
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, RIHLA_PREVIEW_FOCUS="0"), \
+            patch.object(speech, "recognize", side_effect=decode):
         page.goto(host)
         expect(ui("#stopVideo")).to_be_visible()
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
@@ -1577,7 +1661,8 @@ if __name__ == "__main__":
             ])
             try:
                 errors = []
-                for test in (exercise, exercise_focus, exercise_focus_solo, exercise_focus_realtime, exercise_auto,
+                for test in (exercise, exercise_focus, exercise_focus_solo, exercise_focus_group, exercise_focus_mask,
+                             exercise_focus_realtime, exercise_auto,
                              exercise_kits, exercise_courtesy, exercise_device, exercise_interrupt,
                              exercise_direct, exercise_refusal, exercise_realtime, exercise_journey, exercise_manual_qr,
                              exercise_early, exercise_languages,

@@ -187,7 +187,7 @@ if __name__ == "__main__":
     engine = sys.argv[1] if len(sys.argv) > 1 else "chromium"
     options = ({"executable_path": os.getenv("RIHLA_WEBKIT")} if engine == "webkit" else
                {"executable_path": os.getenv("RIHLA_BROWSER"), "args": ["--disable-webgl"]})
-    with patch.dict(os.environ, RIHLA_INTERACTIVE="1", OPENAI_API_KEY=""), demo() as host, \
+    with patch.dict(os.environ, RIHLA_INTERACTIVE="1", RIHLA_PREVIEW_FOCUS="0", OPENAI_API_KEY=""), demo() as host, \
             sync_playwright() as p, patch.object(speech, "available", return_value=True), \
             getattr(p, engine).launch(**options) as browser:
         from services.main import app

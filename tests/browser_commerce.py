@@ -28,6 +28,34 @@ def scan(qr):
         return zxingcpp.read_barcode(image).text
 
 
+def check_arabic_minutes(page, url):
+    lab.configure(Settings(guidance=False, voice=True, vision=False, voice_style="system"))
+    page.add_init_script("""window.lines = [];
+        Object.defineProperty(window, 'speechSynthesis', {value: {
+          cancel(){}, getVoices:()=>[], speak(item){ lines.push(item.text); item.onend?.(); }
+        }});
+    """)
+    page.goto(url)
+    ui = page.locator
+    for lang, question, unit in (("ar", "أين قاعة الصلاة؟", "دقائق"), ("ma", "فين المصلى؟", "دقايق")):
+        ui(f'[data-lang="{lang}"]').click()
+        if ui("#sound").get_attribute("aria-pressed") == "false":
+            ui("#sound").click()
+        page.evaluate("lines.length = 0")
+        ui("#question").fill(question)
+        ui("#send").click()
+        duration = f"5 {unit}"
+        expect(ui("#firstStep")).to_contain_text(duration)
+        expect(ui("#steps")).to_contain_text(duration)
+        expect(ui("#stats dd").first).to_have_text(duration)
+        assert page.evaluate("lines.join(' ')").count(f"خمس {unit}") == 1
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        ui("#routeQr").click()
+        assert duration in scan(ui("#routeFinish img"))
+        ui("#hideRouteQr").click()
+        ui("#end").click()
+
+
 def exercise(page, url, key):
     page.set_default_timeout(8000)
     page.goto(url)
@@ -75,6 +103,7 @@ def exercise(page, url, key):
     expect(page.locator("#deskRedeem")).to_be_hidden()
     page.locator("#deskClear").click()
     expect(page.locator("#deskKey")).to_have_value("")
+    check_arabic_minutes(page, url)
 
 
 if __name__ == "__main__":

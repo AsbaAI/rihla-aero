@@ -135,6 +135,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         or (interactive and request.app.state.protected),
         "interactive": interactive,
         "auto_media": interactive and request.app.state.protected and os.getenv("RIHLA_AUTO_MEDIA", "1") == "1",
+        "preview_focus": interactive and request.app.state.protected and os.getenv("RIHLA_PREVIEW_FOCUS", "1") == "1",
         "live_llm": interactive and c.llm and live.enabled(),
         "cloud_chat": interactive and request.app.state.protected and dialogue.enabled(),
         **({"voice_check": dialogue.voice_check()} if interactive and request.app.state.protected else {}),

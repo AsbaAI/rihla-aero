@@ -23,11 +23,15 @@ export function attachCameraSensor(video, stream) {
   video.srcObject = stream;
 }
 
-export function directMedia({ ready, start, error, interact, translate }) {
-  const preview = document.createElement("video");
-  preview.id = "localVideo";
-  preview.muted = preview.playsInline = preview.autoplay = true;
-  preview.setAttribute("aria-hidden", "true");
+export function directMedia({ ready, start, error, interact, translate, framing, lostCamera }) {
+  function createPreview() {
+    const video = document.createElement("video");
+    video.id = "localVideo";
+    video.muted = video.playsInline = video.autoplay = true;
+    video.setAttribute("aria-hidden", "true");
+    return video;
+  }
+  let preview = createPreview();
   const resume = document.getElementById("resumeAudio");
   const close = document.getElementById("stopVideo");
   const retry = document.getElementById("retryMedia");
@@ -50,29 +54,40 @@ export function directMedia({ ready, start, error, interact, translate }) {
     preview.srcObject = stream;
     close.hidden = false;
     refresh();
-    track.onended = () => releaseVideo();
+    track.onended = () => {
+      lostCamera();
+      stopAudio();
+      releaseVideo();
+      error("mediaDenied");
+    };
+    framing()?.start(preview);
     playPreview();
     return true;
   }
   function playPreview() {
-    const stream = preview.srcObject;
+    const player = preview, stream = player.srcObject;
     if (!stream) return;
-    preview.play().then(() => {
-      if (stream !== preview.srcObject) return;
+    player.play().then(() => {
+      if (player !== preview || stream !== player.srcObject) return;
       blockedPreview = false;
       if (!pending) resume.hidden = true;
     }).catch(() => {
-      if (stream !== preview.srcObject || document.hidden) return;
+      if (player !== preview || stream !== player.srcObject || document.hidden) return;
       blockedPreview = true;
       resume.hidden = false;
     });
   }
   function releaseVideo(facing) {
     const stream = preview.srcObject;
+    // Un transfert de caméra n'est pas un choix du mode audio seul.
+    if (stream || !facing) framing()?.stop(facing && preview);
     preview.pause();
     blockedPreview = false;
     preview.srcObject = null;
     preview.remove();
+    // WebKit peut garder un lecteur réutilisé à HAVE_NOTHING après
+    // transfert, alors que la piste de la caméra est bien vivante.
+    if (stream) preview = createPreview();
     close.hidden = true;
     if (!pending) resume.hidden = true;
     refresh();
@@ -104,6 +119,14 @@ export function directMedia({ ready, start, error, interact, translate }) {
     refresh();
   }
   function stop() {
+    stopAudio();
+    releaseVideo();
+  }
+  function finishTransfer() {
+    // Changement d’objectif ou perte de la piste prêtée au lecteur.
+    // Attendre une action explicite au lieu d'ouvrir l'audio sans filtre.
+    if (framing()?.focus.mode() !== "paused") return;
+    lostCamera();
     stopAudio();
     releaseVideo();
   }
@@ -207,5 +230,5 @@ export function directMedia({ ready, start, error, interact, translate }) {
       refresh();
     }
   }
-  return { open, cancel, stop, stopAudio, borrow, releaseVideo, previewVideo, refresh };
+  return { open, cancel, stop, stopAudio, borrow, releaseVideo, previewVideo, finishTransfer, refresh };
 }

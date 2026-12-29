@@ -82,21 +82,17 @@ export function createProximity({ api, lang, onZone, onError, onStop, onFocus })
       onError(errors[key][{ fr: 0, en: 1, es: 2, ar: 3, ma: 4 }[lang()] ?? 0]);
     }
     let lastSide, streak = 0, nearFrames = 0;
-    let solo = 0;
-    function report(next, side, frame, mouth) {
+    function report(next, side, framing = {}) {
       if (!live()) return;
-      solo = next === "near" ? solo + 1 : 0;
-      if (next === "focus" && validFrame(frame)) {
-        focus.watch(video, frame, mouth);
+      const single = next === "focus" && validFrame(framing.frame);
+      const several = next === "group" && framing.candidates?.some(t => t.close && validFrame(t.frame, false));
+      if (next === "near" || single || several) {
+        focus.observe(video, framing);
+        if (single || several) side = null;
         next = "near";
-        side = null;
       } else {
         if (next === "focus") next = "group";
-        // Une seule détection manquée d'un voisin ne rouvre pas l'audio.
-        if (solo >= 2) {
-          if (validFrame(frame, false)) focus.watch(video, frame, mouth, false);
-          else focus.reset();
-        }
+        if (zone === "near") focus.observe(video, { zone: "away" });
       }
       // Une seule détection ne doit jamais ouvrir le micro.
       // Un visage toujours visible peut osciller d'une seule image autour
@@ -145,7 +141,8 @@ export function createProximity({ api, lang, onZone, onError, onStop, onFocus })
           if (!jpeg?.size || jpeg.size > 131072) throw Error("JPEG");
           sentAt = performance.now();
           const path = "vision/proximity?framing=1" + (kits ? "&kits=" + encodeURIComponent(kits) : "");
-          const { zone: next, side, frame, mouth } = await api(path, jpeg, "", request.signal);
+          const framing = await api(path, jpeg, "", request.signal);
+          const { zone: next, side } = framing;
           if (!live()) return;
           if (!["away", "far", "middle", "near", "group", "focus"].includes(next)) throw Error("ZONE");
           failures = 0;
@@ -154,7 +151,7 @@ export function createProximity({ api, lang, onZone, onError, onStop, onFocus })
           const validFor = FRESH - (performance.now() - begin);
           clearTimeout(expire);
           if (validFor > 0) expire = setTimeout(() => report("away"), validFor);
-          report(validFor > 0 && epoch === interrupted && !track.muted ? next : "away", side, frame, mouth);
+          report(validFor > 0 && epoch === interrupted && !track.muted ? next : "away", side, framing);
         }
       } catch (error) {
         if (!live()) return;

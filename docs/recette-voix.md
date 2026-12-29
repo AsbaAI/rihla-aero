@@ -35,6 +35,7 @@ Avec Node et FFmpeg, lancer `node benchmarks/voice-noise.mjs`. Pour un autre bru
 | Mesure locale | Détecteur classique | Avec RNNoise |
 | --- | ---: | ---: |
 | Faux départs sur le fond synthétique seul | 12/12 | 0/12 |
+| Départs dans les 550 premières ms de l’extrait sur le fond synthétique | 0/10 | 10/10 |
 | Faux départs sur le fond du film de démonstration seul | 9/12 | 0/12 |
 | Départs dans les 550 premières ms de l’extrait sur le fond du film | 10/10 | 10/10 |
 
@@ -42,13 +43,15 @@ Le fond du film reste hors dépôt. Ces fenêtres ne sont pas indépendantes. Le
 
 ## Voix centrale et bruit latéral
 
-Choisir **Mains libres**, autoriser les capteurs et se placer au centre. [Voice Focus Standard](proximite.md#voice-focus-standard) est inclus sans clé ni modèle supplémentaire dans la démo interactive avec YuNet. Le navigateur compare les mouvements des lèvres et les variations d’énergie sonore. Avec des voisins proches clairement latéraux, le système demande une confirmation explicite du trajet. Deux personnes au centre maintiennent l’entrée fermée. Sur téléphone, conserver le profil par défaut et tester l’isolation vocale du système si elle existe. L’aperçu personnel seul ne déclenche aucune analyse de visage.
+Choisir **Mains libres**, autoriser les capteurs et se placer au centre. [Voice Focus Standard](proximite.md#voice-focus-standard) est inclus sans clé ni modèle supplémentaire dans la démo interactive avec YuNet. Le navigateur compare les mouvements des lèvres et les variations d’énergie sonore. Avec des voisins proches clairement latéraux, le système demande une confirmation explicite du trajet. Avec deux personnes au centre, alterner les prises de parole. Vérifier que deux bouches synchrones bloquent le signal. Sur téléphone, conserver le profil par défaut et tester l’isolation vocale du système si elle existe. Le mode personnel applique également ce filtre par défaut, directement sur le téléphone.
 
 ### Vérifications reproductibles
 
 - `node tests/speaker-sync.test.mjs` vérifie les décalages positifs et négatifs, les mouvements silencieux, la voix faible, les confirmations, le cadrage de secours, le changement de personne et la libération de l’analyseur.
 - `node benchmarks/speaker-sync.mjs` avec FFmpeg mesure la continuité sur dix annonces en français, anglais, espagnol, arabe et darija. Une ouverture de bouche **synthétique** est calculée à partir de l’énergie des mêmes enregistrements toutes les 60 ms. Chaque extrait est joué avec une avance de 80 ms de l’image, sans décalage, avec 80 ms de retard et avec une bouche immobile. La simulation calcule l’énergie du signal transmise et la plus longue coupure continue au-dessus de 0,006 RMS par blocs de 20 ms. Sur le banc local, après réglage, le maximum des coupures avec mouvement est de 40 ms. Avec une bouche immobile, aucune énergie n’est transmise. Ces résultats portent sur la temporisation du filtre. Ils ne mesurent ni la compréhension en conditions réelles ni la séparation de deux voix.
 - `python -B tests/browser_interactive.py` avec Chromium teste la piste PCM et une connexion Realtime simulée. Observer le rejet lorsque les lèvres de la personne au centre sont immobiles, puis quand le son commence 350 ms après leur fermeture. Vérifier qu’une phrase synchrone passe et que le retour au mode solo laisse le micro disponible sans nouvelle demande de permission.
+
+- `python -B tests/browser_camera_lifecycle.py` teste le vrai détecteur YuNet du navigateur avec un portrait de démonstration. La même voix est jouée devant une bouche immobile, une bouche animée, puis un masque simulé. Le test vérifie les appels de transcription, la confirmation en cas de masque et l’absence de transfert d’image. Rejouer sur WebKit avec `tests/browser_webkit.py`.
 
 ### Essai sur borne
 
@@ -107,6 +110,7 @@ La confirmation, sa correction éventuelle, le guidage et le QR utilisent la lan
 | Après une demande en anglais, saisir « فين كاينين الطواليط؟ » | La borne répond en darija et l’interface passe de droite à gauche. |
 | Toucher **English**, puis écrire « Où sont les toilettes ? » | Réponse, destination, directions et mémo QR en anglais. |
 | Toucher **Auto**, puis dire « عافاك فين كاينة الصيدلية؟ » | Darija et affichage de droite à gauche. Si le son est ambigu, choisir **الدارجة**. |
+| Depuis B01 en simulation, demander la salle de prière en arabe puis en darija | Comparer la première étape, le total et le QR. Lire « 5 دقائق » en arabe et « 5 دقايق » en darija. La synthèse reçoit « خمس دقائق » ou « خمس دقايق » une seule fois pour ce trajet direct. |
 | Terminer ou quitter durablement la zone de présence en mains libres | La prochaine personne retrouve le mode Auto. |
 
 Whisper peut compléter le texte par un indice acoustique fiable sur la phrase finale. Il partage le même code audio pour les deux variétés d’arabe. Les mots de la phrase permettent de distinguer la darija. Pour un énoncé très court ou dans le bruit, utiliser une phrase complète ou choisir la langue manuellement.
@@ -133,11 +137,11 @@ Ouvrir la démo Render privée dans Safari au premier plan. Autoriser le micro e
 
 ### Démarrage anticipé d’une demande vocale
 
-Le plafond de 10 s limite la prise de son. La présence et le mouvement des lèvres complètent le traitement audio en mains libres. Ils ne permettent ni de lire les mots sur les lèvres, ni de garantir la séparation de deux voix. En mode personnel, le retour vidéo ne sert pas à sélectionner le locuteur.
+Le plafond de 10 s limite la prise de son. La présence et le mouvement des lèvres complètent le traitement audio en mains libres. Ils ne permettent ni de lire les mots sur les lèvres, ni de garantir la séparation de deux voix. En mode personnel, fermer volontairement l’aperçu pour essayer le micro sans filtre visuel.
 
 1. La piste du périphérique reste ouverte après autorisation. Le détecteur travaille par trames de 20 ms. Le mode continu ouvre la transmission du signal filtré au début d’une parole locale. Un décalage de 220 ms préserve les premières syllabes. Le canal WebRTC reste connecté entre les tours.
 2. La transcription arrive progressivement. Pour un lieu ou une référence complète, le terminal lance un calcul sans effet de bord après 40 ms de stabilité. Seule une phrase finale concordante peut réutiliser ce calcul. Aucun deuxième envoi de fragments PCM vers Whisper pendant cette transcription continue.
-3. Un lieu reconnu réduit le silence de clôture à 320 ms hors hésitation. Un connecteur incomplet laisse 900 ms. Le débit lent réserve au moins 720 ms et jusqu’à 1 160 ms pour une phrase inachevée. Une reprise de parole invalide l’indice précédent. Aucune de ces pauses ne doit couper un mot encore prononcé.
+3. Pour une intention complète, attendre 280 ms de silence si la voix a été détectée pendant au moins 320 ms et si le signal est revenu au fond ambiant depuis au moins 160 ms. Conserver 320 ms pour une demande plus brève ou un signal ambigu. Après une hésitation, laisser davantage de temps. Un connecteur incomplet laisse 900 ms. Le débit lent réserve au moins 720 ms et jusqu’à 1 160 ms pour une phrase inachevée. Une reprise de parole invalide l’indice précédent.
 4. Après la fin locale, le navigateur coupe le signal sortant puis demande la transcription finale après une marge de 60 ms pour les derniers paquets. La finale doit correspondre à l’identifiant du tour confirmé. Un fragment isolé ne déclenche ni itinéraire ni confirmation. Sans finale au bout de 1,6 s, utiliser si possible le tampon de ce tour sur le serveur privé. Une panne de connexion ne doit jamais être interprétée comme un accord. Quand Whisper reprend une phrase interrompue en mode continu, montrer la proposition et demander un choix explicite.
 5. Le passager peut corriger la proposition. La lecture d’une réponse validée et le guidage restent protégés. Après une panne réseau en mode personnel, deux tentatives de reconnexion au maximum sont prévues pendant les pauses. Aucun nouvel essai automatique pour un refus de clé ou un problème de facturation.
 
@@ -151,17 +155,24 @@ Ouvrir la démo interactive privée avec le paramètre `?voiceDebug=1` puis dép
 
 ### Mesures reproductibles
 
-Exécuter `node benchmarks/voice.mjs bb565f8` depuis la branche de préproduction. Les entrées sont synthétiques, avec trames de 20 ms et une seconde de parole. Le premier extrait PCM est mesuré au moment où le navigateur peut demander un aperçu au serveur privé.
+Exécuter `node benchmarks/voice.mjs ff89016` à la racine du dépôt. Le banc rejoue les mêmes trames synthétiques de 20 ms à 48 kHz. Pour les aperçus, il mesure le temps depuis le début de la parole jusqu’au premier extrait que le serveur peut traiter. Pour la clôture, il mesure la pause après la dernière trame de voix. Le banc simule la compréhension en injectant l’indice « complet » ou « inachevé » à la fin d’une seconde de parole.
 
-| Mesure | Précédent | Nouveau |
+| Mesure locale | `ff89016` | Après modification |
 | --- | ---: | ---: |
-| Premier extrait PCM | 940 ms | 560 ms |
-| Silence sur une intention complète | 480 ms | 320 ms |
-| Silence sur un fragment inachevé | 480 ms | 900 ms |
+| Premier aperçu PCM exploitable en mode Auto, sur 1,8 s de parole | 1 340 ms | 760 ms |
+| Aperçus Auto trop courts sur ce même essai | 1 | 0 |
+| Premier aperçu PCM en langue fixée | 560 ms | 560 ms |
+| Silence après une intention complète | 320 ms | 280 ms |
+| Silence sans indice de compréhension, détection neuronale simulée | 480 ms | 400 ms |
+| Silence sur un fragment inachevé | 900 ms | 900 ms |
+| Fin de phrase sur fond constant ou ventilation forte, détection par niveau | 500 ms | 400 ms |
+| Fin de phrase après une hésitation de 240 ms, détection par niveau | 560 ms | 560 ms |
 
 Ces durées ne prédisent ni le délai complet de réponse ni la précision des mots sur iPhone. Exécuter `python tests/browser_stream_voice.py` et `python tests/browser_stream_voice.py webkit` pour contrôler les événements désordonnés, le refus oral, le guidage et le maintien des pistes. Le fournisseur est simulé.
 
-Le mode de compatibilité avec une session à VAD distant reste testé séparément. En repli local, les deux premiers extraits sont possibles à partir de 540 et 1 320 ms de voix estimée. Quand la langue est inconnue, le serveur ignore les aperçus de moins d’une seconde pour éviter une détection de langue non interruptible juste avant le résultat final. Ce filtre ne concerne jamais la phrase finale, même très courte. Une phrase qui se termine par un connecteur comme « la salle de prière ou la… » exige un accord explicite.
+En repli local, la première occasion d’envoyer un aperçu arrive à 540 ms de voix estimée. En mode Auto, le navigateur attend aussi une seconde de PCM, dont 320 ms de prélecture. Il peut ainsi envoyer le premier extrait exploitable dès que cette seconde est disponible, sans attendre le créneau suivant à 1 320 ms. Une demande très courte part directement en transcription finale. Une phrase qui se termine par un connecteur comme « la salle de prière ou la… » exige un accord explicite.
+
+Après au moins 600 ms de voix et un retour net au fond ambiant, la pause peut descendre à 400 ms même sans indice de compréhension. La détection neuronale doit alors estimer la probabilité de parole sous 0,20 pendant au moins 160 ms. Avec la détection par niveau, le signal doit rester sous le seuil de calme pendant la même durée. Le débit lent, les hésitations et les confirmations conservent leurs délais. Vérifier ces cas et la reprise avant une correction avec `node tests/microphone.test.mjs`.
 
 Les tests `exercise_early` dans `tests/browser_interactive.py` et `tests/browser_webkit.py` chronomètrent la proposition depuis un fragment simulé. `exercise_noisy` injecte un son continu et des résultats de transcription contrôlés pour vérifier que la correction finale est prise en compte. Ces mesures ne comprennent pas la latence réelle du fournisseur de transcription.
 
@@ -205,11 +216,11 @@ Pour passer à la vidéo photoréaliste, tester [LiveAvatar en mode LITE](https:
 | `VOICE_QUOTA` | Réponse 429 sans motif identifié. Vérifier les deux points précédents. |
 | `VOICE_NETWORK`, `VOICE_CONFIG` | Vérifier la connectivité WebRTC et le relais de session. La valeur de la clé reste sur le serveur. |
 
-En mode personnel, les barres suivent les niveaux reçus par le navigateur. « Aucun son reçu » indique environ trois secondes de trames quasi nulles. Parler et regarder les barres avant de conclure à une panne. Si elles restent plates, vérifier le périphérique audio actif, les autorisations et le retour au premier plan de Safari. « Transcription de secours » indique le traitement par Whisper. Le bouton **Réessayer Realtime** permet de rouvrir le canal quand aucune demande ni confirmation n’est en cours.
+Les barres suivent le niveau après filtrage. Elles restent donc plates si la bouche ne bouge pas, sauf si un masque est détecté. En mode personnel sans filtre vidéo, « Aucun son reçu » indique environ trois secondes de trames quasi nulles. Parler et regarder les barres avant de conclure à une panne. Si elles restent plates, vérifier le périphérique audio actif, les autorisations et le retour au premier plan de Safari. « Transcription de secours » indique le traitement par Whisper. Le bouton **Réessayer Realtime** permet de rouvrir le canal quand aucune demande ni confirmation n’est en cours.
 
 ## Comparaison avec `a184de0`
 
-`node benchmarks/voice.mjs a184de0` rejoue des niveaux constants par blocs de 20 ms. Sur fond bruyant, la fin de parole passe de 620 à 500 ms. Dans le calme, la pause reste de 320 ms. Une entrée à 0,0025 RMS après silence est détectée en 80 ms, contre aucune détection auparavant.
+`node benchmarks/voice.mjs a184de0` rejoue des niveaux constants par blocs de 20 ms. Sur fond bruyant, la fin de parole passe de 620 à 400 ms. Dans le calme, la pause reste de 320 ms. Une entrée à 0,0025 RMS après silence est détectée en 80 ms, contre aucune détection auparavant.
 
 Sur un autre essai local, les 12 extraits de démonstration ramenés à 0,002 RMS ont tous déclenché le détecteur, contre aucun auparavant. À 0,08 RMS de voix et 0,055 RMS de bruit, deux extraits sur douze restent manqués. Ces chiffres mesurent la détection de parole uniquement. Un changement soudain du niveau sonore peut encore provoquer une fausse détection.
 

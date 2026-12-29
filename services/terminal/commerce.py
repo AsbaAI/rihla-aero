@@ -199,6 +199,18 @@ def first_turn(turn, degrees):
     return compass[(compass.index(turn) - degrees // 90) % 4]
 
 
+def route_minutes(count: int, lang: str) -> str:
+    """Durées positives du mémo, accordées comme routeMinutes dans labels.js."""
+    if lang not in {"ar", "ma"}:
+        return f"{count} min"
+    if count == 1:
+        return "دقيقة"
+    if count == 2:
+        return "جوج دقايق" if lang == "ma" else "دقيقتان"
+    plural = "دقايق" if lang == "ma" else "دقائق"
+    return f"{count} {plural if 3 <= count % 100 <= 10 else 'دقيقة'}"
+
+
 def itinerary(lab, req):
     session = lab.get(req.session_id)
     plan = current(lab, session)
@@ -212,13 +224,13 @@ def itinerary(lab, req):
             return DARIJA_PATH[key]
         return PATH_LABELS[key][pos]
 
-    lines = [f"NourIA · {session.kiosk} · {plan['duration_min']} min", label("demo")]
+    lines = [f"NourIA · {session.kiosk} · {route_minutes(plan['duration_min'], req.lang)}", label("demo")]
     for index, step in enumerate(plan["steps"]):
         if plan["pause_min"] and step["from"] == (
                 "poi.cafe" if plan["advice"] == "PAUSE_SELECTED" else "node.checkin"):
-            lines.append(f"Atlas · {plan['pause_min']} min")
+            lines.append(f"Atlas · {route_minutes(plan['pause_min'], req.lang)}")
         turn = step["turn"] if index else first_turn(step["turn"], orientation)
-        lines.append(f"{label(turn)} · {label(step['to'])} · {step['minutes']} min")
+        lines.append(f"{label(turn)} · {label(step['to'])} · {route_minutes(step['minutes'], req.lang)}")
     lab.count("route_qr")
     return "\n".join(lines)
 

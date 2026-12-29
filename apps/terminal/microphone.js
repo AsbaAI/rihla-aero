@@ -191,13 +191,16 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
       nextPreview++;
       partial(samples.subarray(0, offset));
     }
-    const freshHint = lastVoice - hintAt < .12 * rate ? hint : null;
     // Raccourcir la pause seulement si le son revient durablement au fond
     // mesuré. Les trames ambiguës, les corrections et les débits lents gardent
     // leur délai. Une attaque trop courte pour être classée peut encore suivre.
     const clear = neural ? probability < .20 : rms <= Math.max(.0014, noise * 1.32);
     quiet = clear && !loud ? quiet + block.length : 0;
     const settled = !confirmation && !hesitant && !slow && quiet >= .16 * rate && positive >= .32 * rate;
+    // GPT peut fournir le mot pendant sa dernière syllabe. N'élargir la
+    // marge que sur une fin nette, hors hésitation ou réponse oui/non.
+    const tailWindow = gated && settled && hint === "complete" ? .20 : .12;
+    const freshHint = lastVoice - hintAt < tailWindow * rate ? hint : null;
     // Une détection sémantique règle la pause, jamais la durée de parole.
     // Le flux WebRTC décalé de 220 ms doit avoir livré la dernière syllabe.
     const end = freshHint === "unfinished" ? (slow ? 1.16 : .90) :

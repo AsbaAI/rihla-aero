@@ -278,6 +278,25 @@ body:has(#standby:not([hidden])) .quick { grid-template-columns: repeat(3,minmax
   color: var(--ink);
 }
 #captured > div { min-width: 0; flex: 1; }
+.captionHeader { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .5rem; }
+#gptLive {
+  border-radius: .6rem;
+  padding: .1rem .5rem;
+  font-size: .78rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: #e5f5ed;
+}
+.interim #gptLive::before { content: "● "; }
+#confirmationTranscript {
+  margin: .35rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  max-height: 3.8em;
+  overflow: auto;
+  border-inline-start: .2rem solid currentColor;
+  padding-inline-start: .6rem;
+}
 #capturedLabel { display: block; font-size: .82rem; font-weight: 650; color: var(--muted); }
 #capturedText {
   font-size: 1.04rem;

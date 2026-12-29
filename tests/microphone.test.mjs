@@ -7,6 +7,9 @@ import { noiseFilter } from "../apps/terminal/noise-processor.js";
 import { transcriptionOptions, transcriptionRisk } from "../apps/terminal/realtime.js";
 
 const live = { model: "gpt-live-transcribe", prompt: "Hall", delay: "low", language: "fr" };
+const contextual = { ...live, keywords: ["NourIA", null, "", "<nom>", "A\nB", "ONCF"] };
+assert.deepEqual(transcriptionOptions(contextual, "ma", false).keywords, ["NourIA", "ONCF"]);
+assert.ok(!("keywords" in transcriptionOptions(contextual, "fr", true)));
 for (const [language, languages] of [[null, ["fr", "en", "ar", "es"]], ["ma", ["ar", "fr"]],
   ["ar", ["ar"]], ["en", ["en"]], ["es", ["es"]], ["fr", ["fr"]]]) {
   const config = transcriptionOptions(live, language, false);
@@ -26,11 +29,15 @@ function endpoint(hint, { slow, continuing, pause, confirmation, floor = .01, fr
   for (let i = 0; i < frames; i++) block(true);
   vad.hint(hint);
   if (pause) for (let i = 0; i < pause / 20; i++) assert.equal(block(false), undefined);
-  if (continuing) for (let i = 0; i < 25; i++) assert.equal(block(true), undefined);
+  if (continuing) for (let i = 0; i < (continuing === true ? 25 : continuing / 20); i++)
+    assert.equal(block(true), undefined);
   for (let i = 1; i <= 70; i++) if (block(false)) return 20 * i;
 }
 // 220 ms de décalage WebRTC, puis au moins trois trames de marge.
 assert.equal(endpoint("complete"), 280);
+assert.equal(endpoint("complete", { frames: 16, continuing: 160 }), 280);
+assert.equal(endpoint("complete", { frames: 16, continuing: 160, floor: .29 }), 640);
+assert.equal(endpoint("complete", { frames: 16, continuing: 220 }), 640);
 assert.equal(endpoint("complete", { continuing: true }), 400);
 assert.equal(endpoint("complete", { floor: .29 }), 320);
 assert.equal(endpoint("complete", { frames: 12 }), 320);

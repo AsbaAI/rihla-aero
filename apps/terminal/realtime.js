@@ -21,12 +21,14 @@ const hints = {
   ma: "دارجة مغربية. كتب الكلام كيف تقال، حتى إلا تخلطات الدارجة والفرنسية. ما تترجمش.",
 };
 export function transcriptionOptions(base, language, confirming) {
-  const config = { ...base };
-  delete config.language;
+  const config = { model: base.model };
   if (base.model === "gpt-live-transcribe") {
-    // Ne jamais renvoyer les options nulles ou héritées du serveur.
-    delete config.delay;
-    delete config.keywords;
+    // Garder les noms propres de la borne, sans orienter un « oui/non ».
+    if (!confirming && Array.isArray(base.keywords)) {
+      const words = base.keywords.filter(w => typeof w === "string" && w.trim() &&
+        w.length <= 64 && !/[<>\r\n]/u.test(w));
+      if (words.length) config.keywords = words.slice(0, 16);
+    }
     config.languages = !language ? ["fr", "en", "ar", "es"] :
       language === "ma" ? ["ar", "fr"] : [language];
   } else if (language) config.language = language === "ma" ? "ar" : language;
@@ -51,7 +53,8 @@ function voiceIssue(error) {
 export function realtime(session, device, local, progress, result, ui, fail) {
   const aborter = new AbortController();
   let peer, channel, source, options, fallback, stopped = false;
-  let started = false, connected = false, poll, timeout, speechTimer, item, partial;
+  let started = false, connected = false, poll, timeout, speechTimer, item, partial = "";
+  let committedAt;
   let playing = false, generating = false, output, serial = 0;
   let micOutput, provisional, scores, neuralFrames, speechFrames;
   let sender, meter, monitor, replay, ending, grace, outputTimer, replaying;
@@ -62,6 +65,7 @@ export function realtime(session, device, local, progress, result, ui, fail) {
   // au passager suivant. Les fragments ne sont que des hypothèses d'affichage.
   const commits = [];
   const pendingFinals = new Map();
+  const deltaIds = new Set();
   let instructions, outputLanguage;
   const languages = { fr: "français", en: "anglais", ar: "arabe standard", es: "espagnol", ma: "darija marocaine" };
   // Conserver les consignes de lecture quand le passager change de langue.
@@ -159,6 +163,9 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     forget(item);
     forget(fragment);
     pendingFinals.clear();
+    deltaIds.clear();
+    partial = "";
+    committedAt = undefined;
     fragment = null;
     item = null;
   }
@@ -192,10 +199,19 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     const sendRecording = replay;
     if (!sendRecording) return fail("noSpeech");
     // Une réponse tardive du réseau ne doit pas doubler le résultat local.
+    if (gated) options.onDiscard?.();
     retire();
     replay = null;
     replaying = true;
     sendRecording();
+  }
+  function waitForFinal(turn, delay) {
+    clearTimeout(speechTimer);
+    speechTimer = setTimeout(() => {
+      if (options !== turn || replaying) return;
+      if (!item) return recover();
+      useRecording();
+    }, delay);
   }
   function endInput(committed = false, suggestion) {
     if (opening) return suggestion ? undefined : opening.finish();
@@ -216,11 +232,8 @@ export function realtime(session, device, local, progress, result, ui, fail) {
         if (options !== turn || !ending || replaying) return;
         if (commits.length >= 4 || !send({ type: "input_audio_buffer.commit" })) return recover();
         commits.push(turn);
-        speechTimer = setTimeout(() => {
-          if (options !== turn || replaying) return;
-          if (!item) return recover();
-          useRecording();
-        }, 1600);
+        committedAt = performance.now();
+        waitForFinal(turn, 1600);
       }, 60);
       return;
     }
@@ -382,6 +395,7 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     const capture = turn && !opening && (localVoice || replay || replaying) ? monitor : null;
     const missingRecording = !capture && (item || ending);
     const submit = replay;
+    if (capture && gated && !replaying) turn.onDiscard?.();
     if (capture) monitor = null;
     const localTurn = opening;
     opening = null;
@@ -410,7 +424,9 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     return !localVoice && neuralFrames >= 8 && speechFrames < 2;
   }
   function event(e) {
-    if (stopped || fallback) return;
+    if (stopped || fallback || typeof e?.type !== "string") return;
+    if (e.type.startsWith("conversation.item.input_audio_transcription.") &&
+        (typeof e.item_id !== "string" || !e.item_id || (e.content_index ?? 0) !== 0)) return;
     if (gated && !item && e.item_id && !retired.has(e.item_id) && ending &&
         commits.includes(options) && pendingFinals.size < 4 && (
           e.type === "conversation.item.input_audio_transcription.completed" ||
@@ -449,7 +465,10 @@ export function realtime(session, device, local, progress, result, ui, fail) {
         if (!committed || committed !== options || !ending || replaying) return forget(e.item_id);
         item = e.item_id;
         if (fragment !== item) {
+          if (fragment) options.onDiscard?.();
           forget(fragment);
+          fragment = null;
+          deltaIds.clear();
           partial = "";
         }
         const early = pendingFinals.get(item);
@@ -474,11 +493,22 @@ export function realtime(session, device, local, progress, result, ui, fail) {
         endInput(true);
         break;
       case "conversation.item.input_audio_transcription.delta": {
+        // Dédupliquer l'événement et non les mots (« non, non » est valide).
+        if (typeof e.delta !== "string" || !e.delta || partial.length + e.delta.length > 500 ||
+            (e.event_id && deltaIds.has(e.event_id))) break;
         if (gated) {
           if (!options || !localVoice || replaying || !e.item_id || retired.has(e.item_id) ||
               ((item || fragment) && e.item_id !== (item || fragment)) || !e.delta) break;
           fragment = e.item_id;
         } else if (!item || e.item_id !== item || !e.delta) break;
+        if (e.event_id) deltaIds.add(e.event_id);
+        if (gated && !partial.trim() && e.delta.trim()) ui.metric?.(ending ? "gptAfter" : "gptDuring");
+        // Sur une liaison mobile lente, laisser finir le décodage en cours.
+        // Une suite de fragments ne peut jamais garder le tour ouvert indéfiniment.
+        if (gated && item && committedAt != null && e.delta.trim()) {
+          const elapsed = performance.now() - committedAt;
+          if (elapsed > 1100) waitForFinal(options, Math.max(0, Math.min(500, 2200 - elapsed)));
+        }
         // Un complément peut annuler une première proposition, même après
         // la fin de parole et avant le dernier paquet de transcription.
         if (provisional) {
@@ -489,11 +519,10 @@ export function realtime(session, device, local, progress, result, ui, fail) {
           }
         }
         const current = monitor?.marker();
-        if (typeof e.delta !== "string" || partial.length + e.delta.length > 500) break;
         partial += e.delta;
         if (!gated && Array.isArray(e.logprobs)) scores.push(...e.logprobs);
         options.onInterim(partial, {
-          realtime: true, doubtful: ["poor", "check"].includes(transcriptionRisk(scores)),
+          realtime: true, gptLive: gated, doubtful: ["poor", "check"].includes(transcriptionRisk(scores)),
           current: () => e.item_id === (item || fragment) && (!current || current()),
         });
         break;
@@ -510,13 +539,14 @@ export function realtime(session, device, local, progress, result, ui, fail) {
       case "conversation.item.input_audio_transcription.completed": {
         if (!item || item !== e.item_id) return;
         clearTimeout(speechTimer);
-        const text = e.transcript?.trim();
+        const text = typeof e.transcript === "string" ? e.transcript.trim() : "";
         provisional = null;
         const risk = transcriptionRisk(e.logprobs?.length ? e.logprobs : scores);
         if (risk === "poor" || noSpeechEvidence() || text?.length > 500)
           return fail("noSpeech");
         if (text) {
-          result(text, undefined, { uncertain: risk === "check" || (!localVoice && neuralFrames > 0) });
+          if (gated) ui.metric?.("gptFinal");
+          result(text, undefined, { gptLive: gated, uncertain: risk === "check" || (!localVoice && neuralFrames > 0) });
         } else {
           endInput(true);
           useRecording();
@@ -592,7 +622,11 @@ export function realtime(session, device, local, progress, result, ui, fail) {
         if (["failed", "disconnected"].includes(peer.connectionState)) recover();
       };
       channel = peer.createDataChannel("oai-events");
-      channel.onmessage = ({ data }) => event(JSON.parse(data));
+      channel.onmessage = ({ data }) => {
+        let payload;
+        try { payload = JSON.parse(data); } catch { return; }
+        event(payload);
+      };
       channel.onerror = channel.onclose = recover;
       await peer.setLocalDescription(await peer.createOffer());
       const offer = new Blob([peer.localDescription.sdp], { type: "application/sdp" });

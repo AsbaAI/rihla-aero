@@ -13,9 +13,13 @@ export function voiceMetrics(anchor) {
   const labels = { delta: "Début détecté → premiers mots", final: "Fin détectée → texte final",
     card: "Fin détectée → proposition", audio: "Fin détectée → début de lecture Realtime" };
   const samples = new Map();
+  const live = { gptDuring: 0, gptAfter: 0, gptFinal: 0 };
   let times = {}, filter = "…", fallback = 0, rejected = 0, reused = 0, actions = 0;
   function render() {
-    const lines = ["Filtre " + filter, "Calculs réutilisés " + reused + " · Actions " + actions,
+    const lines = ["Filtre " + filter,
+      "GPT Live · premiers mots avant la fin de parole " + live.gptDuring + " · après " + live.gptAfter,
+      "GPT Live · textes définitifs " + live.gptFinal,
+      "Calculs réutilisés " + reused + " · Actions " + actions,
       "Essais écartés " + rejected + " · Replis " + fallback];
     for (const [name, values] of samples) {
       const sorted = [...values].sort((a, b) => a - b);
@@ -33,6 +37,7 @@ export function voiceMetrics(anchor) {
   return name => {
     const now = performance.now();
     switch (name) {
+      case "gptDuring": case "gptAfter": case "gptFinal": live[name]++; break;
       case "rnnoise": filter = "RNNoise"; break;
       case "browser": filter = "navigateur"; break;
       case "fallback": fallback++; break;

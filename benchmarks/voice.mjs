@@ -15,6 +15,16 @@ for (const [i, source] of sources.entries()) {
     .replace('"./voice-focus.js"', JSON.stringify(pathToFileURL(resolve("apps/terminal/voice-focus.js")).href))
     .replace(/^function utterance/m, "export function utterance");
   const { utterance } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+  for (const [label, tail, floor] of [["mot bref", 160, .01], ["suite", 500, .01], ["fond ambigu", 160, .29]]) {
+    const live = utterance(48000, false, false, () => {}, undefined, null, null, null, true);
+    const feed = speaking => live(new Float32Array(960).fill(speaking ? .08 : .001), speaking ? .98 : floor);
+    for (let n = -40; n < 16; n++) feed(n >= 0);
+    live.hint("complete");
+    for (let n = 0; n < tail; n += 20) feed(true);
+    let ms = 20;
+    while (ms <= 1400 && !feed(false)) ms += 20;
+    console.log(i ? "après" : "avant", "GPT Live ·", label, "· silence avant fermeture", ms, "ms");
+  }
   // Même séquence de trames et même hypothèse de texte pour chaque version.
   for (const semantic of ["complete", "unfinished", "sans indice"]) {
     let first, end, time = 0;

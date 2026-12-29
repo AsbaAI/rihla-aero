@@ -131,11 +131,15 @@ for (const id of ["reply", "checkRequest", "voiceChoices"]) {
     document.documentElement.style.setProperty("--" + id + "-size", $(id).offsetHeight + "px");
   }).observe($(id));
 }
-function displayTranscript(text = "", interim = false) {
+function displayTranscript(text = "", interim = false, gptLive = false) {
   $("captured").hidden = !text;
+  $("gptLive").hidden = !text || !gptLive;
   $("captured").classList.toggle("interim", interim);
   $("capturedLabel").textContent = t(interim ? "interim" : "captured");
-  $("capturedText").textContent = text.slice(0, 500);
+  const caption = $("capturedText");
+  if (interim) caption.setAttribute("aria-busy", "true");
+  caption.textContent = text.slice(0, 500);
+  if (!interim) caption.removeAttribute("aria-busy");
   $("editCaptured").textContent = t("editCaptured");
   if (interim) $("capturedText").scrollTop = $("capturedText").scrollHeight;
   else $("capturedText").scrollTop = 0;
@@ -671,7 +675,7 @@ function recognizeLanguage(answer, text) {
     detectedLanguage = answer.detected_language;
     if (lang !== detectedLanguage) {
       translate(detectedLanguage, true);
-      if (text) displayTranscript(text);
+      if (text) displayTranscript(text, false, !$("gptLive").hidden);
     }
   }
   if (!text || !conversationLanguage() || greetedLanguage === lang || answer.assist ||

@@ -89,6 +89,7 @@ def exercise(page, host, recovery=False):
         wait(1, timeout=2300)
         page.evaluate("ack('slow')")
         expect(ui("#intentTitle")).to_contain_text("toilettes", timeout=5000)
+        expect(ui("#gptLive")).to_be_hidden()
         page.evaluate("() => { done('slow','La pharmacie'); endAudio(); }")
         expect(ui("#mic")).to_have_attribute("data-phase", "listening")
         expect(ui("#voiceClock")).to_be_hidden()
@@ -122,8 +123,17 @@ def exercise(page, host, recovery=False):
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")
     page.evaluate("speak(1200)")
     wait("mic", timeout=2200)
-    page.evaluate("delta('a','Les toilettes')")
+    page.evaluate("""() => {
+        const type = "conversation.item.input_audio_transcription.delta";
+        emit(type, {item_id:"wrong",delta:42});
+        emit(type, {item_id:"wrong",content_index:1,delta:"train"});
+        const chunk = {item_id:"a",event_id:"part-1",delta:"Les "};
+        emit(type,chunk); emit(type,chunk);
+        delta("unfinished","autres"); delta("a","toilettes");
+    }""")
     expect(ui("#capturedText")).to_have_text("Les toilettes")
+    expect(ui("#gptLive")).to_be_visible()
+    expect(ui("#capturedText")).to_have_attribute("aria-busy", "true")
     page.wait_for_timeout(400)
     assert page.evaluate("micTrack.enabled && commits() === 1")
     expect(ui("#checkRequest")).to_be_hidden()
@@ -136,6 +146,9 @@ def exercise(page, host, recovery=False):
         ack("a"); done("a","Les toilettes"); done("retard","Les toilettes");
     }""")
     expect(ui("#intentTitle")).to_contain_text("farmacia")
+    expect(ui("#capturedText")).to_have_text("¿Dónde está la farmacia?")
+    expect(ui("#gptLive")).to_be_visible()
+    assert ui("#capturedText").get_attribute("aria-busy") is None
     expect(ui("html")).to_have_attribute("lang", "es")
     assert page.evaluate("""sent.filter(e=>e.session?.audio?.input?.transcription)
         .at(-1).session.audio.input.transcription.languages.join() === 'es'""")
@@ -146,10 +159,14 @@ def exercise(page, host, recovery=False):
     page.evaluate("speak(820)")
     wait("mic", timeout=1800)
     page.evaluate("delta('b','sí')")
+    expect(ui("#confirmationTranscript")).to_have_text("sí")
+    expect(ui("#confirmationTranscript")).to_be_visible()
+    expect(ui("#capturedText")).to_have_text("¿Dónde está la farmacia?")
     page.wait_for_timeout(460)
     assert page.evaluate("commits() === 2")
     wait(3, timeout=2100)
     page.evaluate("() => { ack('b'); done('a','oui'); done('b','no'); }")
+    expect(ui("#confirmationTranscript")).to_be_empty()
     expect(ui("#checkRequest")).to_be_hidden()
     expect(ui("#guide")).to_be_hidden()
     page.evaluate("endAudio()")
@@ -161,6 +178,9 @@ def exercise(page, host, recovery=False):
     page.evaluate("speak(620)")
     wait("mic", timeout=1800)
     page.evaluate("delta('c','Les toilettes')")
+    page.wait_for_timeout(140)
+    page.evaluate("delta('c',' ?')")
+    expect(ui("#capturedText")).to_have_text("Les toilettes ?")
     wait(4, timeout=2500)
     page.evaluate("() => { ack('c'); done('c','Les toilettes ?'); }")
     expect(ui("#intentTitle")).to_contain_text("toilettes")
@@ -170,7 +190,15 @@ def exercise(page, host, recovery=False):
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")
     page.evaluate("speak(225)")
     wait(5, timeout=2450)
-    page.evaluate("() => { ack('d'); done('d','oui'); }")
+    # Sur 4G, les premiers mots peuvent arriver juste avant le délai de repli.
+    # La finale en cours ne doit pas provoquer une deuxième transcription.
+    page.evaluate("""async () => {
+        ack('d');
+        const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+        await delay(1240); delta('d','ou');
+        await delay(200); delta('d','i');
+        await delay(220); done('d','oui');
+    }""")
     expect(ui("#guide")).to_be_visible()
     page.evaluate("speak(700)")
     page.wait_for_timeout(1360)
@@ -180,6 +208,9 @@ def exercise(page, host, recovery=False):
     ui("#voiceMetrics").evaluate("el => el.open = true")
     expect(ui("#voiceMetrics")).to_contain_text("Fin détectée → texte final")
     expect(ui("#voiceMetrics")).to_contain_text("Calculs réutilisés 1")
+    expect(ui("#voiceMetrics")).to_contain_text("premiers mots avant la fin de parole 3")
+    expect(ui("#voiceMetrics")).to_contain_text("après 1")
+    expect(ui("#voiceMetrics")).to_contain_text("textes définitifs 5")
     expect(ui("#voiceMetrics")).not_to_contain_text("toilettes")
 
 

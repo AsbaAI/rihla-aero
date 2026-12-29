@@ -119,6 +119,8 @@ class FirstExchange(unittest.TestCase):
                 self.assertIn("darija", source["transcription"]["prompt"])
                 self.assertNotIn(self.sid, source["transcription"]["prompt"])
                 self.assertEqual(source["transcription"]["languages"], ["fr", "en", "ar", "es"])
+                self.assertIn("Royal Air Maroc", source["transcription"]["keywords"])
+                self.assertNotIn(self.sid, source["transcription"]["keywords"])
                 self.assertNotIn("delay", source["transcription"])
                 self.assertIsNone(source["turn_detection"])
                 self.assertEqual(source["noise_reduction"]["type"], "near_field")

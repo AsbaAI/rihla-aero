@@ -18,6 +18,9 @@ TRANSCRIPTION_PROMPT = (
     "Préserve les passages entre darija et français. Si aucune parole n'est "
     "intelligible, laisse la transcription vide. Contexte : borne d'aéroport au Maroc."
 )
+# Aide orthographique limitée aux noms propres. Les destinations et les
+# intentions doivent venir du voyageur, jamais d'un catalogue de réponses.
+TRANSCRIPTION_KEYWORDS = ["NourIA", "Mohammed V", "Royal Air Maroc", "ONCF"]
 
 
 def enabled(request):
@@ -52,7 +55,8 @@ async def connect(offer, style="marin"):
             "input": {
                 "noise_reduction": {"type": "far_field" if distant else "near_field"},
                 "transcription": {"model": "gpt-live-transcribe", "prompt": TRANSCRIPTION_PROMPT,
-                                  "languages": ["fr", "en", "ar", "es"]},
+                                  "languages": ["fr", "en", "ar", "es"],
+                                  "keywords": TRANSCRIPTION_KEYWORDS},
                 # Le terminal détecte les tours sur la même piste filtrée que
                 # celle envoyée. Aucune réponse ni interruption automatique.
                 "turn_detection": None,
@@ -62,16 +66,17 @@ async def connect(offer, style="marin"):
     }
     reason = "VOICE_NETWORK"
     try:
-        async with httpx.AsyncClient(timeout=8, trust_env=False, follow_redirects=False) as client:
-            reply = await client.post(
-                "https://api.openai.com/v1/realtime/calls",
-                headers={"Authorization": "Bearer " + dialogue.api_key()},
-                files={"sdp": (None, offer), "session": (None, json.dumps(config))},
-            )
-            if reply.is_success and reply.text.startswith("v=0"):
-                dialogue.LOGGER.info("RIHLA OpenAI Realtime SDP accepted")
-                return {"sdp": reply.text}
-            reason = dialogue.failure_code(reply.status_code, reply)
+        # Réutiliser le pool HTTPS préchauffé au démarrage. Chaque SDP et
+        # chaque session WebRTC restent propres à la borne qui les demande.
+        reply = await dialogue.client().post(
+            "https://api.openai.com/v1/realtime/calls", timeout=8,
+            headers={"Authorization": "Bearer " + dialogue.api_key()},
+            files={"sdp": (None, offer), "session": (None, json.dumps(config))},
+        )
+        if reply.is_success and reply.text.startswith("v=0"):
+            dialogue.LOGGER.info("RIHLA OpenAI Realtime SDP accepted")
+            return {"sdp": reply.text}
+        reason = dialogue.failure_code(reply.status_code, reply)
     except (httpx.HTTPError, UnicodeError, ValueError):
         pass
     # Le corps des erreurs fournisseur et l'offre SDP ne doivent jamais être exposés.

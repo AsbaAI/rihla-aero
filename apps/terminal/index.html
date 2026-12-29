@@ -186,7 +186,10 @@
           </div>
           <p id="fanWelcome" role="status" hidden></p>
           <div id="captured" hidden>
-            <div><span id="capturedLabel"></span><p id="capturedText" dir="auto"></p></div>
+            <div>
+              <div class="captionHeader"><span id="capturedLabel"></span><span id="gptLive" dir="ltr" hidden>GPT Live</span></div>
+              <p id="capturedText" dir="auto" aria-live="polite" aria-atomic="true"></p>
+            </div>
             <button id="editCaptured" class="minor" type="button"></button>
           </div>
           <p id="reply" role="status" aria-live="polite" hidden></p>
@@ -195,6 +198,7 @@
             <div>
               <strong id="intentTitle" role="status" dir="auto"></strong>
               <small id="checkHint"></small>
+              <p id="confirmationTranscript" dir="auto" hidden></p>
             </div>
             <div class="checkButtons">
               <button id="checkNo" type="button" class="minor" data-t="spokenNo"></button>

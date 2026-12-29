@@ -4,7 +4,7 @@
 
 Une même piste filtrée alimente le détecteur de parole, WebRTC et le repli Whisper. Les consignes de `gpt-live-transcribe` préservent les changements de langue, les codes de vol et les négations. La borne évite de dicter au modèle une liste de destinations qu’il pourrait réciter dans le bruit. Pour tester l’écoute, contrôler séparément le niveau reçu, les mots affichés, la destination proposée et la confirmation.
 
-1. Tester sur téléphone avec le profil Realtime par défaut (`near_field`). Si le micro est intégré à une borne et éloigné du voyageur, comparer `RIHLA_MIC_PROFILE=far_field` sur les mêmes phrases et aux mêmes distances. Les seuils de détection Realtime sont respectivement 0,45 et 0,52.
+1. Tester sur téléphone avec le profil Realtime par défaut (`near_field`). Si le micro est intégré à une borne et éloigné du voyageur, comparer `RIHLA_MIC_PROFILE=far_field` sur les mêmes phrases et aux mêmes distances. Ces profils agissent sur la réduction du bruit. Avec GPT Live, le navigateur décide du début et de la fin de parole et le détecteur serveur est désactivé.
 2. Avec des volontaires informés, faire varier les langues, les accents et les distances. Répéter au calme, pendant une annonce et devant des voix concurrentes. Inclure « toilettes », « non, la pharmacie », « oui », des numéros de vol et une demande d’aide. Rejouer chaque fond seul pour vérifier les faux départs.
 3. Relever séparément le taux de paroles détectées, les faux départs par minute, le taux d’erreur sur les mots, les destinations correctes, les corrections ignorées et le délai entre fin de parole et reformulation (médiane et 95e centile). Vérifier aussi les refus et les coupures réseau. Ne pas conserver de voix de voyageurs dans les journaux.
 
@@ -135,6 +135,17 @@ Ouvrir la démo Render privée dans Safari au premier plan. Autoriser le micro e
 | Laisser le micro dans une ambiance continue, sans demande | Fin du tour au bout de 10 s maximum, sans boucle. Le calcul final peut prendre quelques secondes. En mode personnel, attendre « Micro prêt », puis reparler sans toucher au micro. |
 | Masquer Safari, fermer la conversation ou sortir de la zone proche en mains libres | La piste audio est libérée. En veille visible, la caméra reste disponible pour l’approche suivante. |
 
+### Essayer GPT Live
+
+Ouvrir la démo privée en HTTPS et autoriser le micro. En mode personnel, garder la conversation continue. En mains libres, cocher **Transcrire avec GPT Live à proximité** uniquement avec des volontaires informés. Ce mode utilise le son filtré de la zone proche. Les clés API restent sur le serveur.
+
+- Le badge **GPT Live** accompagne le texte reçu du modèle `gpt-live-transcribe`. Le point indique une transcription provisoire. « Vous avez dit » correspond au texte définitif. Un simple état « Realtime ✓ » indique seulement que la session est ouverte.
+- Dire « les toilettes… non, la pharmacie ». Le texte doit évoluer, puis la carte doit proposer la pharmacie. Dire « non » ou corriger la demande. Les premiers mots de cette réponse apparaissent sous la proposition, sans effacer la question d’origine. Un fragment de « oui » ne vaut jamais confirmation.
+- Vérifier le bouton **Corriger**. Il suspend la voix et transfère le texte dans le champ de saisie. En cas de retour à Whisper, le texte fourni par le serveur privé ne porte pas le badge GPT Live.
+- Dans **Diagnostic vocal local** (`?voiceDebug=1`), comparer les compteurs des premiers mots reçus avant et après la fin de parole et le nombre de textes définitifs. Une phrase peut arriver directement sous sa forme définitive. Les compteurs ne mesurent pas la justesse des mots.
+
+Les noms propres de la borne aident à orthographier NourIA, Mohammed V, Royal Air Maroc et ONCF. Ces indications sont retirées pour les confirmations. Les quatre codes de langue indiqués au [modèle de transcription en direct](https://developers.openai.com/api/docs/guides/realtime-transcription/) sont `fr`, `en`, `ar` et `es`. La darija utilise `ar` et `fr` avec une consigne spécifique.
+
 ### Démarrage anticipé d’une demande vocale
 
 Le plafond de 10 s limite la prise de son. La présence et le mouvement des lèvres complètent le traitement audio en mains libres. Ils ne permettent ni de lire les mots sur les lèvres, ni de garantir la séparation de deux voix. En mode personnel, fermer volontairement l’aperçu pour essayer le micro sans filtre visuel.
@@ -142,7 +153,7 @@ Le plafond de 10 s limite la prise de son. La présence et le mouvement des lèv
 1. La piste du périphérique reste ouverte après autorisation. Le détecteur travaille par trames de 20 ms. Le mode continu ouvre la transmission du signal filtré au début d’une parole locale. Un décalage de 220 ms préserve les premières syllabes. Le canal WebRTC reste connecté entre les tours.
 2. La transcription arrive progressivement. Pour un lieu ou une référence complète, le terminal lance un calcul sans effet de bord après 40 ms de stabilité. Seule une phrase finale concordante peut réutiliser ce calcul. Aucun deuxième envoi de fragments PCM vers Whisper pendant cette transcription continue.
 3. Pour une intention complète, attendre 280 ms de silence si la voix a été détectée pendant au moins 320 ms et si le signal est revenu au fond ambiant depuis au moins 160 ms. Conserver 320 ms pour une demande plus brève ou un signal ambigu. Après une hésitation, laisser davantage de temps. Un connecteur incomplet laisse 900 ms. Le débit lent réserve au moins 720 ms et jusqu’à 1 160 ms pour une phrase inachevée. Une reprise de parole invalide l’indice précédent.
-4. Après la fin locale, le navigateur coupe le signal sortant puis demande la transcription finale après une marge de 60 ms pour les derniers paquets. La finale doit correspondre à l’identifiant du tour confirmé. Un fragment isolé ne déclenche ni itinéraire ni confirmation. Sans finale au bout de 1,6 s, utiliser si possible le tampon de ce tour sur le serveur privé. Une panne de connexion ne doit jamais être interprétée comme un accord. Quand Whisper reprend une phrase interrompue en mode continu, montrer la proposition et demander un choix explicite.
+4. Après la fin locale, le navigateur coupe le signal sortant puis demande la transcription finale après une marge de 60 ms pour les derniers paquets. La finale doit correspondre à l’identifiant du tour confirmé. Un fragment isolé ne déclenche ni itinéraire ni confirmation. Sans finale au bout de 1,6 s, utiliser si possible le tampon de ce tour sur le serveur privé. Si des mots continuent à arriver pour le tour confirmé, laisser jusqu’à 500 ms après le dernier fragment, sans dépasser 2,2 s depuis la demande de finalisation. Une panne de connexion ne doit jamais être interprétée comme un accord. Quand Whisper reprend une phrase interrompue en mode continu, montrer la proposition et demander un choix explicite.
 5. Le passager peut corriger la proposition. La lecture d’une réponse validée et le guidage restent protégés. Après une panne réseau en mode personnel, deux tentatives de reconnexion au maximum sont prévues pendant les pauses. Aucun nouvel essai automatique pour un refus de clé ou un problème de facturation.
 
 ### Vérification du secours local
@@ -154,6 +165,12 @@ Les dix annonces de test du dépôt couvrent cinq langues, sans bruit ajouté. S
 Ouvrir la démo interactive privée avec le paramètre `?voiceDebug=1` puis déplier **Diagnostic vocal local**. Les valeurs restent en mémoire dans la page. Le panneau affiche le filtre réellement observé, les replis, les décisions et les durées des 50 dernières mesures par indicateur. Il ne reçoit aucun son, texte, identifiant ou image. Le délai « fin détectée » démarre après la pause acoustique. L’événement de lecture Realtime ne mesure pas la latence physique du haut-parleur. Recharger la page pour effacer les mesures.
 
 ### Mesures reproductibles
+
+Pour GPT Live, lancer `node benchmarks/voice.mjs a036105`. Sur 480 ms de voix synthétique avec un indice complet 160 ms avant la fin du son, la pause avant fermeture passe de 640 à 280 ms. Elle reste à 640 ms si le fond est ambigu et à 400 ms quand la parole se prolonge de 500 ms après l’indice. Le banc simule les probabilités de voix et les mots reçus. Il ne mesure ni OpenAI ni la latence réseau.
+
+Les tests `python -B tests/browser_stream_voice.py` et `python -B tests/browser_stream_voice.py webkit` simulent le canal fournisseur avec de vrais graphes Web Audio. Ils couvrent les doublons, les corrections, le texte avant confirmation du tour, une finale retardée, le repli privé et la protection du guidage.
+
+#### Mesures antérieures
 
 Exécuter `node benchmarks/voice.mjs ff89016` à la racine du dépôt. Le banc rejoue les mêmes trames synthétiques de 20 ms à 48 kHz. Pour les aperçus, il mesure le temps depuis le début de la parole jusqu’au premier extrait que le serveur peut traiter. Pour la clôture, il mesure la pause après la dernière trame de voix. Le banc simule la compréhension en injectant l’indice « complet » ou « inachevé » à la fin d’une seconde de parole.
 

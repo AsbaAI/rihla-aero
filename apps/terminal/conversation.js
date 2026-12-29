@@ -163,6 +163,7 @@ export function createConversation({
     candidate = null;
   }
   function clearTurn() {
+    showConfirmation();
     clearTimeout(resumeTimer);
     turnID++;
     resolving?.abort();
@@ -202,6 +203,12 @@ export function createConversation({
     clearTimeout(clock);
     $("voiceClock").hidden = true;
     $("checkHint").textContent = "";
+  }
+  function showConfirmation(text = "") {
+    const reply = $("confirmationTranscript");
+    reply.hidden = !text;
+    reply.textContent = text.slice(0, 500);
+    if (text) reply.scrollTop = reply.scrollHeight;
   }
   function hideCard() {
     disarm();
@@ -353,11 +360,21 @@ export function createConversation({
   // La vérification et le délai de stabilité se chevauchent. Un nouvel
   // énoncé, le résultat final ou l'arrêt invalident les deux ensemble.
   function interim(text, { current = () => true, repeated = false, secondary = false,
-                           realtime = false, doubtful = false } = {}) {
+                           realtime = false, gptLive = false, doubtful = false } = {}) {
     if (!receiving()) return;
+    // Garder le calcul déjà lancé quand le décodeur ajoute un espace ou
+    // une ponctuation finale. Tout nouveau mot invalide encore le calcul.
+    if (gptLive && !pending && !doubtful && candidate?.phrase === samePhrase(text)) {
+      voiceUI.transcript(text, true, true);
+      return;
+    }
     invalidate();
     input?.hint?.(null);
-    if (isNoise(text) || doubtful) return;
+    if (isNoise(text) || doubtful) {
+      if (pending) showConfirmation();
+      else if (gptLive) voiceUI.transcript();
+      return;
+    }
     if (current()) input?.hint?.(pauseHint(text, !!pending));
     if (phase !== "transcribing") onVoice();
     metric?.("delta");
@@ -365,6 +382,7 @@ export function createConversation({
     const valid = () => !stopped && version === partialVersion &&
       (phase === "hearing" || phase === "transcribing") && (current() || repeated);
     if (pending) {
+      if (gptLive) showConfirmation(text);
       // Un « oui » provisoire peut devenir « oui, enfin non ». Demander
       // la transcription finale plus tôt, sans valider sur le fragment.
       const replacement = requestEnding(text.replace(/^(?:non|no|لا)[\s,.،!]+/iu, ""));
@@ -375,7 +393,7 @@ export function createConversation({
       }
       return;
     }
-    voiceUI.transcript(text, true);
+    voiceUI.transcript(text, true, gptLive);
     if (!matchesEnding(requestEnding(text)) || !valid()) return;
     const since = performance.now();
     partialTimer = setTimeout(async () => {
@@ -430,6 +448,13 @@ export function createConversation({
         },
         onInterim: (text, options) => {
           if (!stopped && id === turnID && text) interim(text, options);
+        },
+        onDiscard: () => {
+          if (stopped || id !== turnID) return;
+          invalidate();
+          input?.hint?.(null);
+          if (pending) showConfirmation();
+          else voiceUI.transcript();
         },
       });
     } catch {
@@ -491,7 +516,7 @@ export function createConversation({
     interact();
     return accept(question, expected);
   }
-  async function result(text, included, { uncertain = false } = {}) {
+  async function result(text, included, { uncertain = false, gptLive = false } = {}) {
     if (!receiving() || !active()) return;
     // Réutiliser uniquement le calcul sans effet de bord de ce tour. Une
     // correction, même d'un seul chiffre, invalide le calcul précédent.
@@ -510,7 +535,7 @@ export function createConversation({
     // prière ou la… »). Ne pas déduire l'accord du silence qui suit.
     if (decision === "other" && pauseHint(text) === "unfinished") uncertain = true;
     if (decision === "stop") { silence(); return stop("stop"); }
-    if (!pending || decision === "other") voiceUI.transcript(text);
+    if (!pending || decision === "other") voiceUI.transcript(text, false, gptLive);
     const refusal = /^(?:non|no|لا)(?:[\s,.،!]|$)/iu.test(text);
     if (pending) {
       if (uncertain && decision === "yes") return fail("noSpeech");
@@ -532,7 +557,10 @@ export function createConversation({
     try {
       let answer;
       if (reuse) {
+        // Une prélecture lente ne doit pas bloquer toute la requête finale.
+        const timeout = setTimeout(() => reuse.controller.abort(), 450);
         try { answer = await reuse.promise; } catch { /* Reprendre sur le texte final. */ }
+        finally { clearTimeout(timeout); }
         if (id !== turnID || !active()) return;
         resolving = null;
         if (answer && !completeRequest(text, answer)) answer = null;

@@ -560,3 +560,16 @@ for (let i = rate; i < output.length; i++) {
 const reduction = 10 * Math.log10(original / residual);
 assert.ok(reduction > 6 && Math.abs(projection / reference - 1) < .05);
 console.log("Banc stéréo synthétique, réduction du résidu face au canal gauche (dB)", reduction.toFixed(2));
+
+// Un murmure de fond (écho de l'avatar, foule) ne doit jamais rendre sourd
+// aux tours suivants : une voix normale ou douce reste entendue.
+for (const [murmur, voice] of [[.009, .010], [.0005, .006]]) {
+  let start = null, ms = 0, captured;
+  const vad = utterance(48000, false, false, () => { start = ms; });
+  for (ms = 20; ms <= 5000 && !captured; ms += 20) {
+    const before = ms <= 1500, speaking = !before && ms <= 2700;
+    captured = vad(new Float32Array(960).fill(before ? murmur : speaking ? voice : .0005),
+      before ? .55 : speaking ? .92 : .02);
+  }
+  assert.ok(start !== null && captured, `voix ${voice} après un murmure ${murmur}`);
+}

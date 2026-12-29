@@ -37,7 +37,7 @@
 
 ## État et durée de vie
 
-**Borne multimédia** · un seul processus, au plus 32 sessions en mémoire, expiration côté serveur après 120 s d’inactivité. Un redémarrage invalide la session. Une requête de test peut réchauffer le moteur vocal et modifier les compteurs. Ne pas répartir les requêtes d’une session entre plusieurs réplicas.
+**Borne multimédia** · un seul processus, au plus 32 sessions en mémoire par borne (96 sur les trois bornes), expiration côté serveur après 120 s d’inactivité. Un redémarrage invalide la session. Une requête de test peut réchauffer le moteur vocal et modifier les compteurs. Ne pas répartir les requêtes d’une session entre plusieurs réplicas.
 
 **Reprise interbornes** · exclue des deux gabarits sur site. L’[essai de reprise](../pilote.md) demande un serveur partagé en laboratoire ou un profil privé compatible. Le stockage SQLite facultatif `NOURIA_HANDOFF_DB` exige une clé stable distincte `NOURIA_HANDOFF_KEY` d’au moins 32 octets. Chemin privé absolu, fichier 0600, support chiffré. Le code est protégé par empreinte, les préférences du trajet restent lisibles dans la base. Ne jamais restaurer des autorisations expirées ou révoquées. Distinguer le code de reprise de la fiche de trajet pour téléphone. Un lien de trajet activé par `NOURIA_ROUTE_HOST` est sensible et temporaire. Ne jamais le journaliser.
 

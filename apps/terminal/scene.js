@@ -1,4 +1,4 @@
-import { welcomePortrait } from "./portrait.js";
+import { mouthLevel, welcomePortrait } from "./portrait.js";
 
 // La caméra navigateur reste réservée aux commandes explicites. Le réveil
 // ne reçoit que l'état stabilisé de la source choisie par l'exploitant.
@@ -61,6 +61,7 @@ export function scene(stage) {
     zone = null,
     waved = false,
     speaking = false,
+    mouth = null,
     preparingSvg = false,
     gestureEnd;
   // L'image de secours reste visible pendant le chargement. N'importer les
@@ -113,9 +114,10 @@ export function scene(stage) {
   }
   function speak(value, info) {
     speaking = value;
-    avatar?.setSpeaking(value, info?.level);
+    mouth = value && typeof info?.level === "function" ? mouthLevel(info.level) : null;
+    avatar?.setSpeaking(value, mouth);
     stage.classList.toggle("speaking", value);
-    portrait.speak(value ? info : null);
+    portrait.speak(value && info ? { ...info, mouth } : null);
   }
   function fallback() {
     avatar?.dispose();
@@ -133,7 +135,7 @@ export function scene(stage) {
       avatar = createAvatar(canvas);
       avatar.setApproach(zone);
       avatar.setState(pose);
-      avatar.setSpeaking(speaking);
+      avatar.setSpeaking(speaking, mouth);
       stage.dataset.render = "webgl";
     } catch {
       fallback();

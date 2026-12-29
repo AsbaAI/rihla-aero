@@ -27,8 +27,8 @@ for (const phrase of ["Je voudrais…", "La salle de prière ou la…", "The pha
   "Los baños o…", "أريد", "الصيدلية أو…", "بغيت", "La gare… non…"])
   assert.equal(pauseHint(phrase), "unfinished", phrase);
 
-function endpoint(hint, { slow, continuing, pause, confirmation, floor = .01, frames = 44 } = {}) {
-  const vad = utterance(48000, confirmation, slow, () => {}, undefined, null, null, null, true);
+function endpoint(hint, { slow, continuing, pause, confirmation, floor = .01, frames = 44, gated = true } = {}) {
+  const vad = utterance(48000, confirmation, slow, () => {}, undefined, null, null, null, gated);
   const block = (speaking) => vad(new Float32Array(960).fill(speaking ? .08 : .001), speaking ? .98 : floor);
   for (let i = 0; i < 40; i++) block(false);
   for (let i = 0; i < frames; i++) block(true);
@@ -44,6 +44,11 @@ assert.equal(endpoint("complete", { frames: 16, continuing: 160 }), 280);
 assert.equal(endpoint("complete", { frames: 16, continuing: 160, floor: .29 }), 640);
 assert.equal(endpoint("complete", { frames: 16, continuing: 220 }), 640);
 assert.equal(endpoint("complete", { continuing: true }), 400);
+// Un aperçu Whisper peut annoncer la salutation avant la requête, comme GPT Live.
+assert.equal(endpoint("greeting", { gated: false }), 1440);
+assert.equal(endpoint("greeting", { gated: false, pause: 1280, continuing: true }), 640);
+assert.equal(endpoint("greeting", { gated: false, confirmation: true, frames: 13 }), 340);
+assert.equal(endpoint("complete", { gated: false }), 280);
 assert.equal(endpoint("greeting"), 1440);
 assert.equal(endpoint("greeting", { pause: 1280, continuing: true }), 640);
 assert.equal(endpoint("complete", { floor: .29 }), 320);
@@ -56,6 +61,18 @@ assert.equal(endpoint("unfinished", { pause: 860, continuing: true }), 640);
 assert.equal(endpoint("unfinished"), 900);
 assert.equal(endpoint("complete", { slow: true }), 720);
 assert.equal(endpoint("unfinished", { slow: true }), 1160);
+
+// Un premier mot, même faible, ne doit pas servir à calibrer le bruit ambiant.
+for (const amplitude of [.004, .06]) {
+  let start = null, ms = 0, captured;
+  const vad = utterance(48000, false, false, () => { start = ms; });
+  for (ms = 20; ms <= 1800 && !captured; ms += 20) {
+    const speaking = ms <= 320;
+    captured = vad(new Float32Array(960).fill(speaking ? amplitude : 0), speaking ? .95 : .01);
+  }
+  assert.ok(start !== null && start <= 120);
+  assert.ok(captured && captured.filter(x => x > 0).length === 48000 * .32);
+}
 
 const base = { model: "gpt-4o-transcribe", prompt: "Voix au premier plan", language: "fr" };
 assert.equal(transcriptionOptions(base, null, false).language, undefined);

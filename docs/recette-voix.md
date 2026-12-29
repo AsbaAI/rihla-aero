@@ -10,6 +10,14 @@ Une même piste filtrée alimente le détecteur de parole, WebRTC et le repli Wh
 
 Le test `node tests/microphone.test.mjs` porte sur des signaux synthétiques. Il ne mesure pas la précision des mots en aérogare. Le filtrage logiciel ne garantit pas l’isolement d’une voix parmi plusieurs. Prévoir un micro directionnel et un mode tactile dans le hall.
 
+### Vérifier les décisions sur texte
+
+Exécuter `python -B -m unittest tests.test_voice_orders tests.test_safety_corpus` avec les dépendances de développement. Ces tests injectent des textes déjà transcrits. Ils vérifient la décision du routeur indépendamment du bruit et du microphone.
+
+- Sur le tableau fictif contenant AT103, « Mon vol AT cent trois » doit sélectionner AT103. Une heure mentionnée en anglais ne doit pas sélectionner un vol.
+- « Il y a de la fumée dans les toilettes » doit afficher l’alerte de sécurité et le numéro de borne. Vérifier aussi une personne disparue et une difficulté respiratoire, avec la source des vols coupée.
+- La borne oriente la personne vers le personnel sur place. Aucun appel externe n’est effectué. Vérifier les consignes avec le responsable sécurité du site avant un pilote.
+
 ### Quand la borne demande une confirmation
 
 | Situation | Comportement attendu |
@@ -152,7 +160,7 @@ Le plafond de 10 s limite la prise de son. La présence et le mouvement des lèv
 
 1. La piste du périphérique reste ouverte après autorisation. Le détecteur travaille par trames de 20 ms. Le mode continu ouvre la transmission du signal filtré au début d’une parole locale. Un décalage de 220 ms préserve les premières syllabes. Le canal WebRTC reste connecté entre les tours.
 2. La transcription arrive progressivement. Pour un lieu ou une référence complète, le terminal lance un calcul sans effet de bord après 40 ms de stabilité. Seule une phrase finale concordante peut réutiliser ce calcul. Aucun deuxième envoi de fragments PCM vers Whisper pendant cette transcription continue.
-3. Pour une intention complète, attendre 280 ms de silence si la voix a été détectée pendant au moins 320 ms et si le signal est revenu au fond ambiant depuis au moins 160 ms. Conserver 320 ms pour une demande plus brève ou un signal ambigu. Après une hésitation, laisser davantage de temps. Un connecteur incomplet laisse 900 ms. Quand GPT Live renvoie une salutation seule avant la fin de la capture, la borne attend jusqu’à 1,44 s de silence pour laisser venir la question. Un nouveau mot remplace cet indice. Une confirmation garde son délai habituel. Le débit lent réserve au moins 720 ms et jusqu’à 1 160 ms pour une phrase inachevée. Une reprise de parole invalide l’indice précédent.
+3. Pour une intention complète, attendre 280 ms de silence si la voix a été détectée pendant au moins 320 ms et si le signal est revenu au fond ambiant depuis au moins 160 ms. Conserver 320 ms pour une demande plus brève ou un signal ambigu. Après une hésitation, laisser davantage de temps. Un connecteur incomplet laisse 900 ms. Quand GPT Live ou un aperçu Whisper renvoie une salutation seule avant la fin de la capture, la borne attend jusqu’à 1,44 s de silence pour laisser venir la question. Un nouveau mot remplace cet indice. Une confirmation garde son délai habituel. Le débit lent réserve au moins 720 ms et jusqu’à 1 160 ms pour une phrase inachevée. Une reprise de parole invalide l’indice précédent.
 4. Après la fin locale, le navigateur coupe le signal sortant puis demande la transcription finale après une marge de 60 ms pour les derniers paquets. La finale doit correspondre à l’identifiant du tour confirmé. Un fragment isolé ne déclenche ni itinéraire ni confirmation. Sans finale au bout de 1,6 s, utiliser si possible le tampon de ce tour sur le serveur privé. Si des mots continuent à arriver pour le tour confirmé, laisser jusqu’à 500 ms après le dernier fragment, sans dépasser 2,2 s depuis la demande de finalisation. Une panne de connexion ne doit jamais être interprétée comme un accord. Quand Whisper reprend une phrase interrompue en mode continu, montrer la proposition et demander un choix explicite.
 5. Le passager peut corriger la proposition. La lecture d’une réponse validée et le guidage restent protégés. Après une panne réseau en mode personnel, deux tentatives de reconnexion au maximum sont prévues pendant les pauses. Aucun nouvel essai automatique pour un refus de clé ou un problème de facturation.
 

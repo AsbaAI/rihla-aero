@@ -109,11 +109,9 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
     // RNNoise reconnaît toute voix, y compris la foule ou une annonce lointaine.
     // Le passager parle près du micro : sa voix doit dépasser nettement le
     // plafond des voix de fond, mesuré avant la première syllabe.
-    // Tant que rien n'est mesuré (500 premières ms sans mémoire), seule une
-    // voix proche du micro ouvre le tour : une foule ou une annonce lointaine
-    // attend la mesure, un passager qui parle tout de suite reste entendu.
-    const measuring = !warm && !ceiling && !barge && !confirmation && !assisted && elapsed < .5 * rate;
-    const room = samples ? ceiling * 1.1 : Math.max(ceiling * 1.5, measuring ? .025 : 0);
+    // Sans mesure préalable, un premier mot même faible ouvre le tour :
+    // il ne sert jamais à calibrer le bruit ambiant.
+    const room = samples ? ceiling * 1.1 : ceiling * 1.5;
     const loud = neural ? speech && rms > Math.max(barge ? .011 : .00055, room) :
       rms > threshold * (assisted ? .8 : 1);
     if (!samples) {

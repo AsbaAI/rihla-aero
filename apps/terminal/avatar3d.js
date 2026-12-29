@@ -484,9 +484,7 @@ export function createAvatar(canvas) {
     seated = 0,
     attentive = 0,
     speaking = false,
-    voiceLevel = null,
-    mouthEnvelope = 0,
-    mouthPeak = 0.02,
+    mouth = null,
     changedAt = 0,
     transitionUntil = 0,
     frame = 0,
@@ -611,18 +609,9 @@ export function createAvatar(canvas) {
         0.084 * heart +
         0.049 * cheer,
     );
-    if (speaking && voiceLevel && !reduce.matches) {
-      // Voix temps réel : ouvrir la bouche selon l'énergie réelle, relative au pic récent.
-      const rms = voiceLevel();
-      mouthPeak = Math.max(rms, mouthPeak * 0.992);
-      mouthEnvelope += (rms - mouthEnvelope) * (rms > mouthEnvelope ? 0.9 : 0.5);
-      led.mouth.value = Math.min(1, Math.max(0, (mouthEnvelope / Math.max(mouthPeak, 0.02) - 0.15) * 1.3));
-    } else {
-      led.mouth.value =
-        (speaking || state === "talk") && !reduce.matches
-          ? 0.53 + 0.34 * Math.sin(t * 17.6) + 0.117 * Math.cos(t * 9.41)
-          : 0;
-    }
+    if (reduce.matches || (!speaking && state !== "talk")) led.mouth.value = 0;
+    else if (mouth) led.mouth.value = Math.max(0, Math.min(1, (mouth() - .15) * 1.3));
+    else led.mouth.value = .53 + .34 * Math.sin(t * 17.6) + .117 * Math.cos(t * 9.41);
     armRight({
       wave: wave + 0.54 * celebrate,
       point: point + right,
@@ -698,9 +687,9 @@ export function createAvatar(canvas) {
       schedule();
     },
     // La synthèse peut coïncider avec le salut ou le geste de scan.
-    setSpeaking(enabled, level = null) {
+    setSpeaking(enabled, opening = null) {
       if (closed) return;
-      voiceLevel = enabled && typeof level === "function" ? level : null;
+      mouth = enabled ? opening : null;
       if (speaking === Boolean(enabled)) return;
       speaking = Boolean(enabled);
       if (compact) schedule();

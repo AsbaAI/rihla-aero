@@ -7,6 +7,22 @@ const bonjour = [
   [.90, "05"], [1.04, "04"], [1.15, ""], [1.27, "04"], [1.45, "05"],
   [1.57, "06"], [1.74, "04"], [1.94, ""],
 ];
+// Une seule enveloppe par réponse Realtime pour le portrait et la scène 3D.
+// La source est la voix distante. Le calcul suit le temps écoulé, même à faible cadence.
+export function mouthLevel(readLevel) {
+  let last, peak = .02, envelope = 0;
+  return () => {
+    const now = performance.now();
+    if (last !== undefined && now - last < 8) return envelope / peak;
+    const elapsed = last === undefined ? 16 : now - last;
+    last = now;
+    const rms = readLevel();
+    peak = Math.max(.02, rms, peak * Math.exp(-elapsed / 2000));
+    envelope += (rms - envelope) * (1 - Math.exp(-elapsed / (rms > envelope ? 7 : 23)));
+    return envelope / peak;
+  };
+}
+
 export function welcomePortrait(stage) {
   const holder = stage.querySelector(".portrait");
   const main = holder.querySelector("img");
@@ -114,8 +130,7 @@ export function welcomePortrait(stage) {
     cues = articulation(voice.text);
     cursor = 0;
     elapsed = performance.now();
-    let envelope = 0, peak = .02, previousShape, lastChange = 0;
-    const order = { "": 0, "04": 1, "05": 2, "06": 3 };
+    let previousShape = "", lastChange = 0;
     function lips(shape) {
       if (shape && shape !== "01" && current === "01") {
         if (holder.dataset.mouth !== shape) holder.dataset.mouth = shape;
@@ -125,18 +140,12 @@ export function welcomePortrait(stage) {
       if (!active()) return lips();
       // WebRTC transmet du son avant que la phrase complète soit connue.
       // Utiliser la sortie distante, jamais le micro. Respecter les silences.
-      if (voice.level) {
-        const rms = voice.level();
-        // Seuils relatifs au pic récent : la bouche s’ouvre de la même façon
-        // quel que soit le volume de la voix choisie. Ouverture immédiate,
-        // fermeture retenue 90 ms pour ne pas battre sur une voyelle.
+      if (voice.mouth) {
+        const opening = voice.mouth();
+        const shape = opening < .2 ? "" : opening > .72 ? "06" : opening > .45 ? "05" : "04";
         const now = performance.now();
-        peak = Math.max(rms, peak * Math.exp(-16 / 2000));
-        envelope += (rms - envelope) * (rms > envelope ? .9 : .5);
-        const relative = envelope / Math.max(peak, .02);
-        const shape = relative < .2 ? "" : relative > .72 ? "06" : relative > .45 ? "05" : "04";
-        const closing = order[shape] < order[previousShape ?? ""];
-        if (shape !== previousShape && (!closing || now - lastChange >= 90)) {
+        // Ouvrir dès l’attaque. Stabiliser les changements de voyelles, sauf silence.
+        if (shape !== previousShape && (!shape || shape > previousShape || now - lastChange >= 90)) {
           previousShape = shape;
           lastChange = now;
         }
@@ -155,8 +164,7 @@ export function welcomePortrait(stage) {
       let index = cursor;
       while (index < cues.length && phase >= cues[index].duration) phase -= cues[index++].duration;
       lips(cues[index]?.shape);
-      // 60 images par seconde pour suivre la voix temps réel, 25 suffisent au texte.
-    }, voice.level ? 16 : 40);
+    }, voice.mouth ? 16 : 40);
   }
   function boundary(index) {
     const next = cues?.findIndex(c => c.index >= index);

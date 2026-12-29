@@ -46,9 +46,7 @@ function pcm16(samples, rate) {
 
 // Pendant la veille, seules les 320 dernières millisecondes restent en mémoire.
 // Elles préservent l'attaque des mots courts, y compris « oui » et « non ».
-// Plafond du fond sonore partagé entre les tours d'un même micro, valable une minute.
-const ambience = { value: 0, at: -Infinity };
-export function utterance(rate, confirmation, slow, onSpeech, overlapping = () => false, partial, level, aligned, gated = false, automatic = false, memory = ambience) {
+export function utterance(rate, confirmation, slow, onSpeech, overlapping = () => false, partial, level, aligned, gated = false, automatic = false) {
   const before = new Float32Array(Math.ceil(0.32 * rate));
   // Le premier aperçu sert aux demandes courtes. Espacer ensuite les
   // reprises pour laisser le décodeur libre pour la phrase finale.
@@ -70,11 +68,6 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
     return samples.subarray(0, Math.min(offset, lastVoice + Math.round(0.16 * rate)));
   }
   let positive = 0, quiet = 0;
-  // Plafond des voix de fond : celui de la minute précédente, sinon mesuré
-  // pendant les silences qui précèdent la demande.
-  const warm = performance.now() - memory.at < 60000;
-  let ceiling = warm ? memory.value : 0;
-  const background = [];
   function receive(block, probability) {
     let energy = 0;
     for (const x of block) energy += x * x;
@@ -106,30 +99,9 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
     const assisted = !samples && !barge && !confirmation && aligned?.();
     const neural = Number.isFinite(probability);
     const speech = neural && probability > (samples ? .36 : assisted ? .48 : .60);
-    // RNNoise reconnaît toute voix, y compris la foule ou une annonce lointaine.
-    // Le passager parle près du micro : sa voix doit dépasser nettement le
-    // plafond des voix de fond, mesuré avant la première syllabe.
-    // Sans mesure préalable, un premier mot même faible ouvre le tour :
-    // il ne sert jamais à calibrer le bruit ambiant.
-    const room = samples ? ceiling * 1.1 : ceiling * 1.5;
-    const loud = neural ? speech && rms > Math.max(barge ? .011 : .00055, room) :
+    const loud = neural ? speech && rms > (barge ? .011 : .00055) :
       rms > threshold * (assisted ? .8 : 1);
     if (!samples) {
-      // Plafond des voix de fond : 90e centile des trames jugées vocales par
-      // RNNoise pendant les 1,5 dernières secondes avant la parole. Un bruit non
-      // vocal reste ignoré, pour ne pas masquer une voix faible qui le suit.
-      if (neural && !barge && probability >= .5) {
-        background.push(rms);
-        if (background.length > Math.round(1.5 / span)) background.shift();
-        if (background.length >= Math.round(.2 / span)) {
-          const ordered = [...background].sort((a, b) => a - b);
-          // Plafonné : un passager qui parle dès l'ouverture du micro (gain
-          // automatique actif) reste au-dessus, même s'il a servi de référence.
-          ceiling = Math.min(.012, ordered[Math.floor(ordered.length * .9)]);
-          memory.value = ceiling;
-          memory.at = performance.now();
-        }
-      }
       onset = (barge ? .14 : confirmation ? .05 : .07) * rate;
       let modulated = false;
       if (!neural && !barge && elapsed > .22 * rate && noise >= .002) {

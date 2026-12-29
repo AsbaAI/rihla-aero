@@ -446,6 +446,10 @@ def contextual_question(text: str, leisure: bool = False) -> bool:
 
 
 _DIGITS = {word: str(i) for i, word in enumerate("zero un deux trois quatre cinq six sept huit neuf".split())}
+# Chiffres dictés en anglais et en espagnol (« RX one zero one », « RX uno cero uno »).
+_DIGITS.update({word: str(i) for i, word in enumerate("zero one two three four five six seven eight nine".split())})
+_DIGITS.update({word: str(i) for i, word in enumerate("cero uno dos tres cuatro cinco seis siete ocho nueve".split())})
+_DIGITS["oh"] = "0"
 _DIGIT = "(?:[0-9]|" + "|".join(_DIGITS) + ")"
 
 
@@ -466,7 +470,9 @@ def spoken_references(text: str) -> str:
     text = re.sub(
         rf"\b(?P<prefix>[a-z] ?[a-z]) (?P<number>cent {_DIGIT}|{_DIGIT}(?: {_DIGIT}){{1,3}}|[0-9]{{2,4}})\b",
         lambda m: m["prefix"].replace(" ", "") + digits(m)
-        if m["prefix"].replace(" ", "") not in ("le", "la", "de", "du", "en", "il", "un", "el", "on", "in")
+        if m["prefix"].replace(" ", "") not in ("le", "la", "de", "du", "en", "il", "un", "el", "on", "in", "is", "it", "at",
+                                                "to", "my", "me", "we", "no", "so", "do", "go", "he", "be", "by", "of",
+                                                "or", "an", "as", "up", "us", "es", "mi", "yo", "lo", "se", "si", "te")
         else m[0], text)
     return re.sub(rf"\bporte (?P<letter>[a-z]) (?P<number>{_DIGIT}(?: {_DIGIT})?)\b",
                   lambda m: "porte " + m["letter"] + digits(m), text)
@@ -954,7 +960,9 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         return reply(agent, label, tokens=count, model=model, values=fields)
 
     gate_request = re.fullmatch(
+        r"(?:(?:salam|bonjour|hello|hola|مرحبا|السلام عليكم|سلام) )?"
         r"(?:(?:svp|s il vous plait|please|por favor|عا?فاك) )?(?:(?:ou est|ou se trouve|c est ou|je cherche|"
+        r"fin kayn[ae]?|fin|win kayn[ae]?|"
         r"comment (?:je vais a|aller a|me rendre a|rejoindre|(?:je peux|puis je) (?:aller a|rejoindre|me rendre a))|"
         r"je (?:vais a|(?:veux|voudrais|dois) (?:aller a|rejoindre|me rendre a))|j aimerais (?:aller a|rejoindre)|"
         r"(?:guidez?|conduis|conduisez|accompagnez?|emmenez?|montrez?) moi(?: a| vers| le chemin pour)?|"

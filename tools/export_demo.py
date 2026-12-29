@@ -8,7 +8,8 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1] / "apps" / "terminal"
 MODULES = {
-    "fan-languages": "fanLanguages", "languages-extra": "extraLabel", "labels": "label",
+    "fan-languages": "fanLanguages", "languages-extra": "extraLabel",
+    "sign-labels": "signLabels", "labels": "label",
     "icons": "icon", "map": "renderMap", "portrait": "welcomePortrait",
 }
 

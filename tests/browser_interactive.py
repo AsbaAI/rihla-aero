@@ -597,6 +597,26 @@ def check_language_turns(page):
     expect(ui("#guide")).to_be_visible()
     expect(ui("html")).to_have_attribute("lang", "es")
     close_route_prompt(page, live=True)
+    # Une nouvelle demande peut changer de langue sur la même piste. Un
+    # refus et sa reformulation restent dans la langue de la proposition.
+    for code, name in (("en", "anglais"), ("ma", "darija marocaine"), ("ar", "arabe standard"),
+                       ("fr", "français"), ("es", "espagnol")):
+        case = CASES[code]
+        assert page.evaluate("""channel === firstChannel &&
+            !sent.filter(e => e.session?.audio?.input?.transcription).at(-1).session.audio.input.transcription.language""")
+        page.evaluate("([key, question]) => turn(key, question)", ["auto-" + code, case.question])
+        expect(ui("#intentTitle")).to_have_text(case.confirmation)
+        expect(ui("#checkYes")).to_have_text(case.yes)
+        expect(ui("html")).to_have_attribute("lang", "ary" if code == "ma" else code)
+        expect(ui("html")).to_have_attribute("dir", "rtl" if code in {"ma", "ar"} else "ltr")
+        expect(ui("#autoLanguage")).to_have_attribute("aria-pressed", "true")
+        prompt = page.evaluate("sent.filter(e=>e.type === 'response.create').at(-1).response.instructions")
+        assert name in prompt and case.confirmation in prompt, prompt
+        page.evaluate("([key, no]) => turn(key, no)", ["reject-" + code, case.no])
+        expect(ui("#checkRequest")).to_be_hidden()
+        expect(ui("#voiceStatus")).to_contain_text(case.correction)
+        page.evaluate("emit('output_audio_buffer.stopped', {response_id:'test'})")
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
     ui('[data-lang="en"]').click()
     expect(ui("#autoLanguage")).to_have_attribute("aria-pressed", "false")
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")
@@ -858,20 +878,25 @@ def check_noise_turns(page, mode):
     page.wait_for_timeout(780)
     expect(ui("#checkRequest")).to_be_hidden()
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")
-    page.evaluate("scored('medium', 'Où sont les toilettes ?', -.68)")
-    expect(ui("#intentTitle")).to_contain_text("toilettes")
+    page.evaluate("scored('medium', 'Where are the restrooms?', -.68)")
+    expect(ui("#intentTitle")).to_contain_text("restrooms")
+    expect(ui("html")).to_have_attribute("lang", "fr")
+    expect(ui("#checkRequest")).to_have_attribute("lang", "en")
+    expect(ui("#checkYes")).to_have_text("Yes")
     page.evaluate("emit('output_audio_buffer.stopped', {response_id:'test'})")
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")
     expect(ui("#voiceClock")).to_be_hidden()
     page.wait_for_timeout(3400)
     page.evaluate("scored('announcement', 'Dernier appel pour le vol RX101', -.02)")
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")
-    page.evaluate("scored('maybe', 'oui', -.8)")
+    expect(ui("#checkHint")).to_contain_text("Say yes or no")
+    page.evaluate("scored('maybe', 'yes', -.8)")
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")
-    expect(ui("#intentTitle")).to_contain_text("toilettes")
+    expect(ui("#intentTitle")).to_contain_text("restrooms")
     expect(ui("#guide")).to_be_hidden()
-    page.evaluate("scored('certain', 'oui', -.05)")
+    page.evaluate("scored('certain', 'yes', -.05)")
     expect(ui("#guide")).to_be_visible()
+    expect(ui("html")).to_have_attribute("lang", "en")
 
 
 def exercise_realtime(page, host, check_languages=False, check_early=False, check_noise=None):
@@ -976,7 +1001,7 @@ def exercise_journey(page, host, lang="fr", *, automatic=True):
         expect(ui(f'[data-lang="{lang}"]')).to_have_attribute("aria-pressed", "true")
         expect(ui("#autoLanguage")).to_have_attribute("aria-pressed", str(automatic).lower())
 
-    def check_voice_language():
+    def check_voice_language(*, confirming=False):
         # Le service regroupe les deux variantes sous « ar ». La consigne
         # de lecture distingue toujours la darija de l'arabe standard.
         languages = {"fr": "français", "en": "anglais", "ar": "arabe standard",
@@ -987,7 +1012,8 @@ def exercise_journey(page, host, lang="fr", *, automatic=True):
                     updates.filter(s => s.audio?.input?.transcription).at(-1)?.audio.input.transcription.language];
         }""")
         assert rules and languages[lang] in rules, rules
-        assert code == ("ar" if lang == "ma" else lang), code
+        fixed_code = "ar" if lang == "ma" else lang
+        assert code == (fixed_code if confirming or not automatic else None), code
 
     def turn(key, text):
         expect(ui("#mic")).to_have_attribute("data-phase", "listening")
@@ -1040,7 +1066,7 @@ def exercise_journey(page, host, lang="fr", *, automatic=True):
         check_language()
         finish_audio(case.confirmation)
         expect(ui("#mic")).to_have_attribute("data-phase", "listening")
-        check_voice_language()
+        check_voice_language(confirming=True)
         turn("refuse", case.no)
         expect(ui("#guide")).to_be_hidden()
         expect(ui("#checkRequest")).to_be_hidden()
@@ -1093,7 +1119,9 @@ def exercise_journey(page, host, lang="fr", *, automatic=True):
                              "micTrack.enabled && channel === firstChannel")
         assert stages == ["processing", "route", "thanks", "qr", "silent", "wish"], stages
         fixed = (case.question, "fixed", lang)
-        assert requests == [(case.question, "auto", "fr") if automatic else fixed, fixed, fixed], requests
+        mode = "auto" if automatic else "fixed"
+        assert requests == [(case.question, "auto", "fr") if automatic else fixed,
+                            (case.question, mode, lang), fixed], requests
         assert routes == ["poi.wc"], routes
         phone = page.request.get(url.replace("https://nouria.test", host))
         assert phone.ok and case.phone in phone.text()
@@ -1102,7 +1130,7 @@ def exercise_journey(page, host, lang="fr", *, automatic=True):
         turn("next", case.next_question)
         expect(ui("#intentTitle")).to_contain_text(case.coffee)
         check_language()
-        assert requests[-1] == (case.next_question, "fixed", lang)
+        assert requests[-1] == (case.next_question, mode, lang)
         if not automatic:
             finish_audio(case.coffee)
             other = CASES["fr" if lang == "en" else "en"].question

@@ -322,12 +322,12 @@ async def ask_http(req: Ask, request: Request):
                              headers={"X-Accel-Buffering": "no"})
 
 
-def ask(req: Ask):
-    _, finish, _, _ = _prepare(req)
+def ask(req: Ask, *, speech_language: Lang | None = None):
+    _, finish, _, _ = _prepare(req, speech_language=speech_language)
     return finish()
 
 
-def _prepare(req: Ask):
+def _prepare(req: Ask, *, speech_language: Lang | None = None):
     with lab.lock:
         s = lab.get(req.session_id)
         c = lab.settings
@@ -346,6 +346,7 @@ def _prepare(req: Ask):
         "selected_poi": previous_poi,
         "conversation": s.interactive,
         "language_mode": req.language_mode,
+        "speech_language": speech_language,
         "offered_pois": offered,
         "scan": c.vision and c.scan,
     }
@@ -664,7 +665,7 @@ async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | No
         raw.extend(part)
     if len(raw) < 9600 or len(raw) % 2:
         raise HTTPException(422, "INVALID_AUDIO")
-    # Au premier tour Whisper multilingue doit transcrire sans traduire.
+    # En mode automatique chaque demande est transcrite sans traduction.
     source_language = "auto" if language_mode == "auto" else lang
     if partial:
         if preview:
@@ -676,15 +677,19 @@ async def transcribe(request: Request, lang: Lang = "fr", x_session_id: str | No
     running()
     # Regrouper la transcription et la lecture sans engagement. Les commandes
     # du micro ne passent jamais par le moteur de dialogue.
-    result = {"text": text}
+    result = {"text": str(text)}
     if isinstance(text, speech.UncertainTranscript):
         result["uncertain"] = True
     if preview and 0 < len(text.strip()) <= 500 and normalize(text) not in {
         "stop", "arrete", "arretez", "arreter", "terminer", "fin de conversation",
         "fin de la conversation", "stop listening", "parar", "توقف", "حبس",
     }:
+        # L'indice est interne. Il ne provient ni du client ni d'un ancien tour.
+        hint = (text.speech_language
+                if language_mode == "auto" and isinstance(text, speech.DetectedTranscript) else None)
         result["preview"] = await run_in_threadpool(
-            ask, Ask(session_id=x_session_id, lang=lang, text=text, preview=True, language_mode=language_mode)
+            ask, Ask(session_id=x_session_id, lang=lang, text=result["text"], preview=True, language_mode=language_mode),
+            speech_language=hint,
         )
     return result
 

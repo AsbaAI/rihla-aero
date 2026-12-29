@@ -115,10 +115,10 @@ export function createConversation({
   session, lang, locale, slow, ready, speaking, say, silence, capture, preview, execute,
   interrupt, onRequest, onEnd, interact, continuous, handsFree, focus, paired, windowState, initialDevice, voiceUI, allowRealtime = !handsFree,
 }) {
-  const t = (key) => label(key, lang());
   const metric = voiceUI.metric;
   const persistent = handsFree || !!initialDevice?.shared;
   let input, clock, pending, stopped = false, phase = "idle";
+  const t = (key) => label(key, pending?.expected.lang || lang());
   let checking = false, response, correcting = false;
   let limit, partialTimer, candidate, partialVersion = 0, turnID = 0;
   let resolving;
@@ -413,7 +413,7 @@ export function createConversation({
         confirmation: !!pending, handsFree, focus, paired, duringReply, streamText: !pending,
         onFilter: neural => metric?.(neural ? "rnnoise" : "browser"),
         onLevel: rms => { if (!stopped && id === turnID) level(rms); },
-        languageMode: voiceUI.language?.() || pending ? "fixed" : "auto",
+        languageMode: pending ? "fixed" : voiceUI.languageMode(),
         slow: slow() || correcting, language, locale: locale(language), onSpeech: () => {
           if (id !== turnID) return;
           invalidate();
@@ -442,14 +442,15 @@ export function createConversation({
       return now < tail;
     });
   }
-  function correct() {
+  function correct(language = pending?.expected.lang || lang()) {
     if (!active()) return;
     pause();
     hideCard();
     silence();
     correcting = true;
-    status(t("correctVoice"));
-    say(t("correctVoice"));
+    const prompt = label("correctVoice", language);
+    status(prompt);
+    say(prompt, language);
     afterReply();
   }
   async function accept(question, expected) {
@@ -473,7 +474,8 @@ export function createConversation({
     if (!active() || !pending) return;
     if (!yes) return correct();
     const { question, expected } = pending;
-    if (!voiceUI.language?.()) voiceUI.recognized?.(expected, question);
+    // Une demande incertaine n'est retenue qu'après cet accord explicite.
+    voiceUI.recognized?.(expected, question);
     pause();
     hideCard();
     silence();
@@ -510,6 +512,7 @@ export function createConversation({
       if (!text) return correct();
     }
     const wasCorrection = !!pending;
+    const correctionLanguage = pending?.expected.lang;
     const previousTitle = $("intentTitle").textContent;
     hideCard();
     interrupt();
@@ -526,12 +529,12 @@ export function createConversation({
         if (answer && !completeRequest(text, answer)) answer = null;
         if (answer) metric?.("reuse");
       }
-      answer ??= await preview(text, cancel.signal, wasCorrection ? null : included);
+      answer ??= await preview(text, cancel.signal, wasCorrection ? null : included, correctionLanguage);
       if (id !== turnID || !active()) return;
       checking = false;
       // Ne retenir la langue que sur une transcription acceptée, jamais
       // sur un fragment de préécoute périmé ou sur un oui/non.
-      if (answer.intent === "rephrase") return correct();
+      if (answer.intent === "rephrase") return correct(answer.lang);
       if (wasCorrection && !answer.assist && (answer.intent === "blocked" ||
           (answer.intent === "chat" && (refusal || /^(?:pas|non|euh|c.est pas|je (?:ne )?veux pas|no |لا)/iu.test(text)))))
         return correct();
@@ -549,6 +552,12 @@ export function createConversation({
       if (wasCorrection && previousTitle === prompt && (refusal || /^(?:pas |je (?:ne )?veux pas)/iu.test(text)))
         return correct();
       status("");
+      // Si la transcription est incertaine, traduire uniquement la carte
+      // de confirmation en attendant que le passager valide sa demande.
+      card.lang = answer.lang === "ma" ? "ary" : answer.lang;
+      card.dir = ["ar", "ma"].includes(answer.lang) ? "rtl" : "ltr";
+      $("checkYes").textContent = t("spokenYes");
+      $("checkNo").textContent = t("spokenNo");
       $("intentTitle").textContent = prompt;
       $("checkHint").textContent = t("repeatConfirm");
       metric?.("card");
@@ -654,7 +663,7 @@ export function createConversation({
     return release;
   }
   return { stop, start, decide, guide, hold, resume, protect, release, farewell, held: () => phase === "held",
-    speak: (text, fallback) => input?.speak?.(text, fallback),
+    speak: (text, fallback, language) => input?.speak?.(text, fallback, language),
     speaking: () => input?.speaking?.(),
     cancelSpeech: () => input?.cancelSpeech?.(),
     prime: () => device().prime(), busy: () => checking || !!pending || phase === "answer" };

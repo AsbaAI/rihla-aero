@@ -26,36 +26,104 @@ def has(text: str, pattern: str) -> bool:
     return bool(re.search(r"\b(?:" + pattern + r")\b", text))
 
 
-def detect(text: str, default: str | None) -> str | None:
-    # En mode automatique une référence de vol ou un « OK » ne suffit pas
-    # à choisir la langue. Distinguer la darija avant le test de l'alphabet.
-    if default is None:
-        if text in {"ok", "okay", "اه", "لا", "واخا", "نعم", "تمام", "صحيح", "ايه", "ايوه"}:
-            return None
-        if has(text, "ليا|بشحال|الدراري|التيليفون|اش ندير|مسافرين مع|فين|كاينة?|شحال|بغيت|بغينا|عافاك|واش|كيدايرة?|بزاف|ديالي?|الطواليط|طواليط|بغيتك|لباس|"
-                     "كيفاش|عفاك|زوين|وريني|نعاونك|غادي|باغي|كندير|شنو|اشنو|بسلامة|مرحبا بيك|"
-                     "kayn(?:a|in)?|(?:fin|win|fine) (?:kayn(?:a|in)?|n9der|nselli)|twailet|twalit|twall?et|"
-                     "kifach|bghit|bghina|chhal|wach|3afak|afak|salam(?: 3likom| alaykoum)?|bla drouj|bla droj"):
+# Détection avant la normalisation des services (qui traduit des synonymes).
+# Les tournures de la demande comptent davantage qu'une enseigne, un emprunt
+# comme « check-in » ou la langue d'une simple salutation en début de phrase.
+_REQUEST = {
+    "ma": r"فين|فاش|فوقاش|كاين(?:ة|ين|ا)?|شحال|بشحال|بغيت\w*|بغينا|مابغيتش|واش|كيفاش|شنو|اشنو|"
+          r"خاصني|باغي\w*|كنقلب|نقدر|ندير|نعاونك|غادي|وريني|نمشي|كندير|عيطو|نهضر|عاود|"
+          r"ديال\w*|لقيتش|مالقيتش|بلا (?:ال)?دروج|الدارجة|كنهضر|"
+          r"kayn(?:a|in)?|(?:fin|win|fine) (?:n9der|nselli|nsalli|nsali|نصلي|نقدر)|"
+          r"fin (?:les toilettes|la (?:gare|pharmacie)|l?gare)|"
+          r"kifach|kifash|bghit\w*|bghina|baghi|chhal|ch7al|wach|fach|fo9ach|bla drou?j",
+    "ar": r"اين|كيف (?:اصل|يمكنني|حالك\w*)|متي|من فضلك|اريد|احتاج|هل|ما (?:هو|هي)|ابحث|لم اعد|استطيع|كم سعر|العربية",
+    "fr": r"ou (?:est|sont|puis je|se trouv\w*|je peux|trouver|changer|faire|acheter|prendre|aller)|c est ou|"
+          r"je|j (?:ai|aimerais|embarque)|on (?:embarque|peut)|comment|combien|faut il|"
+          r"quel(?:le)?s?|cherch\w*|voudrais|tu peux|peux tu|vous|votre|vos|mon|mes|"
+          r"(?:un|du|le) (?:petit |bon )?the|the a la menthe|(?:guide|montre|donne)z? moi",
+    "en": r"where|what|when|which|how|could|would|can (?:you|i|we)|i (?:need|am|m|want|have|lost|don t|do|can|was|d like)|"
+          r"do (?:you|i)|is my|my|am i|looking for|show me|take me|who are you|wish me|help me|i speak",
+    "es": r"donde|adonde|como|cuando|cual|cuanto|quiero|quisiera|necesito|busco|he perdido|me gustaria|"
+          r"no encuentro|puedo|me puede\w*|estoy|ayudarme|ayudarte|quien eres|podemos hablar|"
+          r"viajamos|hablo|hay (?:un|una)|mi (?:vuelo|telefono|billete|tarjeta)|que (?:hora|hago|tal|tiempo)",
+}
+_LANGUAGE_REQUEST = {
+    "en": r"(?:(?:i speak|can you speak|in) )?english(?: please)?|good night",
+    "es": r"(?:(?:hablo|hablas|en) )?espanol(?: por favor)?",
+    "fr": r"(?:(?:je parle|parlez vous|en) )?francais(?: svp| s il vous plait)?",
+    "ma": r"(?:كنهضر )?ب?الدارجة(?: عافاك)?|darija",
+    "ar": r"(?:اتكلم |اتحدث )?ب?العربية(?: من فضلك)?",
+}
+_SERVICE = {
+    "ma": r"ليا|الدراري|التيليفون|بزاف|كيدايرة?|لاباس|لباس|اش خبارك|زوين\w*|مزيان|عييت|بسلامة|بالسلامة|"
+          r"الله يوفقك|مرحبا بيك|عافاك|عفاك|تالف\w*|بوحد\w+|(?:و|ف)?(?:ال)?(?:طواليط|طواليت|فرماسيان|"
+          r"فارماسيان|طوبيس|سانسور|بوردينغ|باگاج|تران|ويفي)|قهيوة|"
+          r"twailet|twalit|twall?et|toiletat|3afak|afak|nselli|nsali|nsalli|9ahwa|9hiwa|mal9itch|daye3|"
+          r"lbolis|bnti|weldi|wldi|labas|ki ?dayra?|bslama|chou?kran|salam",
+    "fr": r"toilettes?|etoilettes?|toi lettes?|sanitaires|petit coin|prieres?|mosquee|pharmacies?|medicaments?|"
+          r"poussette|annulation|prix du|embarque le|en famille|qui es tu|tu m entends|"
+          r"bagages?|valises?|enregistrement|correspondance|douanes?|passeports?|accueil|gare|quai|navettes?|"
+          r"ascenseurs?|fauteuil|controle|tapis|bureau de change|distributeur|zone (?:un|une)|petit cafe|le cafe|"
+          r"la police|medecin|malaise|blesse[es]?|policiers?|aidez|aide|aeroport|vols?|portes?|embarquements?|"
+          r"billets?|urgence|secours|perdus?|enfants?|retard|escaliers?|sans marches?|scanner|repetez?|"
+          r"le (?:train|bus|taxi|terminal|parking|check in)|les (?:trains|taxis|bus|wc)|"
+          r"bonjour|bonsoir|salut|bienvenue|coucou|merci|excusez moi|s il vous plait|svp|ca va|au revoir|"
+          r"a bientot|et toi|bon courage|bonne chance|maroc|appreciez|le shop|la boutique|(?:rester|attendre) ici",
+    "en": r"toilets?|restrooms?|bathrooms?|washrooms?|loo|prayers?|mosque|pharmacy|chemist|medicines?|"
+          r"coffee|food|hungry|breakfast|lunch|boarding|luggage|baggage|bags?|suitcases?|passport|customs|"
+          r"shuttle|train station|charging station|currency exchange|airport|lift|elevator|stroller|pushchair|desk|cup of tea|"
+          r"flights?|gates?|delayed|departure|on time|early|late|stairs|step free|scan|repeat|wheelchair|staff|"
+          r"family|lost|missing|child|children|help|doctor|emergency|first aid|sick|injured|"
+          r"excuse me|welcome|hello|hi|please|thanks|thank|good ?bye|bye|and you|good luck|morocco|"
+          r"see you|good (?:morning|afternoon|evening|night)|nervous|the|(?:wait|stay) here",
+    "es": r"aseos?|banos?|oracion|farmacias?|medicamentos?|oratorio|mezquita|servicios|cafeteria|restaurantes?|"
+          r"vuelos?|salidas?|puertas?|embarque|retraso|temprano|tarde|facturacion|estacion|equipajes?|maletas?|"
+          r"aduanas?|pasaportes?|informacion|aeropuerto|facturar|tren|autobus|repite|sin (?:escalones|escaleras)|"
+          r"ascensor|tiendas?|partido|escanear|cam(?:bio|biar)|esperar aqui|prefiero|descuento|compras|ir al centro|"
+          r"silla de ruedas|carrito de bebe|ayuda|policia|emergencia|medic[oa]|ambulancia|ninos?|ninas?|"
+          r"menor(?:es)?|hijos?|hijas?|padres|hola|buenos dias|buenas|buen dia|disculpe|perdon|gracias|por favor|"
+          r"adios|hasta pronto|hasta luego|buen viaje|suerte|animo|nervios[oa]|marruecos|y tu|y usted",
+}
+_CONFIRMATIONS = frozenset("oui non yes no si ok okay d accord اه لا واخا نعم تمام صحيح ايه ايوه".split())
+
+
+def _auto_language(text: str, request: str, prior: str | None = None) -> str | None:
+    words = text.split()
+    if not words or _CONFIRMATIONS.issuperset(words):
+        return None
+    if text in {"باريس", "باريز", "داكار", "دكار", "سيول", "الدار البيضاء", "نوريا"}:
+        return None
+    for lang, pattern in _REQUEST.items():
+        if has(request, pattern):
+            return lang
+    for part in dict.fromkeys((request, text)):
+        # Donner la priorité à la darija sur l'alphabet commun aux deux variétés.
+        if has(part, _SERVICE["ma"]):
             return "ma"
-        # « Où est le check-in ? » et « Where is the cafeteria? ».
-        # Une tournure interrogative prime sur un nom de service emprunté.
-        if has(text, "ou (?:est|sont|puis je|se trouve|je peux)|je (?:cherche|veux|voudrais)|comment (?:aller|faire)"):
-            return "fr"
-        if has(text, "where (?:is|are|can|do|s)|can you|how (?:do|can)|i (?:am looking for|need|want)"):
-            return "en"
-        if has(text, "donde (?:esta|estan|puedo|hay)|busco|quisiera|como (?:llego|puedo)"):
-            return "es"
-        if has(text, "اين|كيف يمكنني|اريد ان"):
-            return "ar"
-        if has(text, "stroller|pushchair|who are you|can we talk|can you hear me|i m bored|toilets?|restrooms?|bathrooms?|pharmacy|prayer room|luggage|boarding pass|"
-                     "airport|excuse me|welcome|looking for|i am|i want"):
-            return "en"
-        if has(text, "poussette|annulation|faut il|prix du|besoin d un visa|embarque le|en famille|qui es tu|on peut discuter|toilettes?|sanitaires|salle de priere|bagages?|excusez moi|s il vous plait|"
-                     "bienvenue|coucou|votre|aidez|cherche|voudrais|vos|vous|peux tu|tu peux|tu m entends"):
-            return "fr"
-        if has(text, "viajamos|carrito de bebe|cuanto cuesta|he perdido|mi telefono|quien eres|podemos hablar|buenas|buen dia|disculpe|me gustaria|servicios|salida|perdon|estoy buscando|"
-                     "puedo|me puede|quisiera|ayudarme|ayudarte"):
-            return "es"
+        if re.search("[ء-ي]", part):
+            return "ma" if prior == "ma" else "ar"
+        hits = [lang for lang in ("fr", "en", "es") if has(part, _SERVICE[lang])]
+        if len(hits) == 1:
+            return hits[0]
+    return None
+
+
+def _speech_fallback(text: str, prior: str, speech: str | None) -> str | None:
+    # Whisper ne distingue pas la darija de l'arabe. Écarter les réponses
+    # courtes, les références dictées et les confirmations répétées.
+    if speech not in LANGUAGES or re.search(r"\d", spoken_references(text)):
+        return None
+    words = {w for w in text.split() if len(w) > 1 and w.isalpha()} - _CONFIRMATIONS
+    if len(words) < 3:
+        return None
+    return "ma" if speech == "ar" and prior == "ma" else speech
+
+
+def detect(text: str, default: str | None) -> str | None:
+    if default is None:
+        request, _ = passenger_request(text)
+        return _introduction(request) or _auto_language(text, request)
+    # Les anciens clients ne précisent pas le mode de langue.
 
     if re.search("[ء-ي]", text) or has(text, "fin kayn|fin kayna|kifach|bghit|chhal|wach|3afak|salam 3likom|bla droj|bla drouj"):
         # Ne pas basculer en arabe standard quand le visiteur a choisi la darija.
@@ -518,6 +586,10 @@ def next_boarding(text: str, data: dict):
     return "next_flight", {**values, "city": city, "number": code}, departures
 
 
+def _introduction(request: str) -> str | None:
+    return next((lang for lang, pattern in _LANGUAGE_REQUEST.items() if re.fullmatch(pattern, request)), None)
+
+
 def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm: bool | Policy = False) -> dict:
     """Produit uniquement des messages localisés et des indications d'action typées."""
     norm = normalize(text[:512])
@@ -525,10 +597,13 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     # Préserver les noms de parents et les vœux « بالسلامة » et « بالتوفيق ».
     norm = re.sub(r"\b(?!(?:بال(?:سلامة|توفيق)|وال(?:دتي|دي|ديا|دين|دينا|يديا))\b)(?:لل|[وبف]ال)(?=[ء-ي]{3})", "ال", norm)
     mode = data.get("language_mode")
-    detected = detect(norm, None) if mode == "auto" else None
+    request, courtesy = passenger_request(norm)
+    introduction = _introduction(request) if mode else None
+    detected = (introduction or _auto_language(norm, request, lang)) if mode == "auto" else None
+    audio = _speech_fallback(norm, lang, data.get("speech_language")) if mode == "auto" and not detected else None
     # La langue des réponses est indépendante du routage des intentions.
     # Conserver le comportement des anciens clients sans préférence explicite.
-    locale = (detected or lang) if mode else detect(norm, lang)
+    locale = (detected or audio or lang) if mode else detect(norm, lang)
     kiosk = data.get("kiosk", "").removeprefix("kiosk.").upper()
     if not re.fullmatch("[A-Z0-9]{1,12}", kiosk):
         kiosk = "—"
@@ -538,14 +613,15 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     def reply(agent, intent, *, code=None, assist=None, tokens=0, model="rules", values=None, poi=None, message=None):
         if kiosk == "B03" and (poi or POIS.get(intent)) in {"node.checkin", "poi.train"}:
             agent, intent, poi = "poi", "gallery_help", POIS["information"]
-        # Un premier essai incompréhensible ne doit pas verrouiller la langue.
         uncertain = mode == "auto" and (agent == "guardrails" or intent == "rephrase")
-        language = lang if uncertain else locale
+        # Une consigne de reformulation peut être traduite si les mots sont
+        # clairs. Ne jamais fixer de langue sur du bruit ou un refus.
+        language = (detected or lang) if uncertain else locale
         result = {"message": message or phrase(intent, language, kiosk=kiosk, code=code, **(values or {})),
                   "lang": language, "agent": agent, "intent": intent, "flight_code": code,
                   "assist": assist, "tokens": tokens, "model": model, "poi": poi or POIS.get(intent)}
-        if detected and not uncertain:
-            result["detected_language"] = detected
+        if (detected or audio) and not uncertain:
+            result["detected_language"] = language
         if intent == "information":
             describe_information(result, normalize(text))
         if step_free:
@@ -580,12 +656,14 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
             "police de caracteres?|police d ecriture|police de texte|police d assurance|"
             "اكتب|نكتة|قصيدة|ترجم|سیاسة|سياسة")):
         return reply("guardrails", "blocked")
-    norm, courtesy = passenger_request(norm)
+    norm = request
     passport_desk = PASSPORT_DESK.fullmatch(norm)
     if "@" in text or re.search(r"(?:\d[. +()/-]*){7,}", text) or (has(norm, PRIVATE) and not passport_desk):
         return reply("guardrails", "privacy")
     if courtesy:
         return reply("welcome", courtesy)
+    if introduction:
+        return reply("welcome", "welcome")
     if faq := lookup(norm, locale):
         return reply("faq", **faq)
     # Les références courtes ne peuvent pointer que vers une option affichée

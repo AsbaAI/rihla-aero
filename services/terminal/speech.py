@@ -83,6 +83,15 @@ class UncertainTranscript(str):
     """Transcription à confirmer explicitement, même sans réponse orale."""
 
 
+class DetectedTranscript(str):
+    """Indice acoustique local à une phrase finale, sans conserver le signal."""
+
+    def __new__(cls, text, speech_language):
+        value = super().__new__(cls, text)
+        value.speech_language = speech_language
+        return value
+
+
 def _clean(text):
     """Écarter les boucles du décodeur et les annotations de fond sonore."""
     if not text or "�" in text or len(text) > 500 or re.search(r"(.{2,22}?)\1{5,}", text, re.IGNORECASE):
@@ -137,6 +146,7 @@ def _decode(raw, lang, *, partial=False):
         seconds = len(samples) / 16_000
         automatic = lang == "auto"
         language_doubt = False
+        speech_language = None
         if automatic:
             # Le mode auto natif peut choisir parmi une centaine de langues.
             # Sélectionner dans le répertoire de la borne avant le décodage,
@@ -149,6 +159,11 @@ def _decode(raw, lang, *, partial=False):
             best = scores.get(lang, 0)
             second = max((value for code, value in scores.items() if code != lang), default=0)
             language_doubt = best < .25 or best - second < .07
+            # Un indice transmis au dialogue exige davantage de certitude que
+            # le simple choix du décodeur. Le texte peut notamment préciser
+            # qu'un extrait classé « ar » est en darija.
+            if not partial and best >= .65 and best - second >= .20:
+                speech_language = lang
             if partial and _final.locked():
                 return ""
         short_fr = lang == "fr" and 1.2 <= seconds < 1.8
@@ -176,7 +191,7 @@ def _decode(raw, lang, *, partial=False):
             return ""
         parts = model.transcribe(
             samples, abort_callback=_final.locked if partial else None,
-            language="ar" if lang == "ma" else lang, extract_probability=True,
+            language="ar" if lang == "ma" else lang, translate=False, extract_probability=True,
             **options,
         )
         if partial and _final.locked():
@@ -192,6 +207,8 @@ def _decode(raw, lang, *, partial=False):
         text = _short_text(text) if brief else text
         if text and (language_doubt or any(part.probability < 0.55 for part in retained)):
             return "" if partial else UncertainTranscript(text)
+        if text and speech_language:
+            return DetectedTranscript(text, speech_language)
         return text
     except HTTPException:
         raise

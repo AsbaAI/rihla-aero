@@ -74,7 +74,9 @@ let state = null,
   generation = 0,
   turn = 0;
 const conversationLanguage = () => selectedLanguage || detectedLanguage;
-const languageMode = () => conversationLanguage() ? "fixed" : "auto";
+// Une langue reconnue sert de repli pour les demandes ambiguës. Seul un
+// choix manuel empêche de reconnaître une autre langue au prochain tour.
+const languageMode = () => selectedLanguage ? "fixed" : "auto";
 let choice,
   plan,
   detour = false,
@@ -657,14 +659,14 @@ function voiceNotice() {
     (!simplified() && state.voice_check === "missing" ? " · " + t("missingKey") : "");
 }
 function recognizeLanguage(answer, text) {
-  if (!conversationLanguage() && languages.includes(answer.detected_language)) {
+  if (!selectedLanguage && languages.includes(answer.detected_language)) {
     detectedLanguage = answer.detected_language;
     if (lang !== detectedLanguage) {
       translate(detectedLanguage, true);
-      displayTranscript(text);
+      if (text) displayTranscript(text);
     }
   }
-  if (!conversationLanguage() || greetedLanguage === lang || answer.assist ||
+  if (!text || !conversationLanguage() || greetedLanguage === lang || answer.assist ||
       answer.agent === "guardrails" || ["rephrase", "goodbye"].includes(answer.intent)) return;
   greetedLanguage = lang;
   // Les salutations seules ont déjà leur propre réponse au catalogue.
@@ -688,7 +690,8 @@ function newConversation(auto, initialDevice) {
       voice: () => preferredVoice,
       slow: () => slowVoice,
       transcript: displayTranscript,
-      language: conversationLanguage,
+      language: () => lang,
+      languageMode,
       recognized: recognizeLanguage,
       audible: () => audio && state.voice,
       animate: (active, text, level) => robot.speak(active, { text, rate: 1, level }),
@@ -713,10 +716,11 @@ function newConversation(auto, initialDevice) {
       robot.act(!active ? "idle" : key === "transcribing" ? "think" : "listen");
     },
     onRequest: pauseGuidance,
-    preview: async (text, signal, included) => {
+    preview: async (text, signal, included, correctionLanguage) => {
       const session_id = await session();
       if (signal.aborted) throw Error("cancelled");
-      return included || api("ask", { session_id, lang, text, language_mode: languageMode(), preview: true }, null, signal);
+      return included || api("ask", { session_id, lang: correctionLanguage || conversationLanguage() || lang,
+        text, language_mode: correctionLanguage ? "fixed" : languageMode(), preview: true }, null, signal);
     },
     execute: (text, signal, started, expected) => ask(text, true, signal, started, expected),
     interrupt: () => {
@@ -905,7 +909,7 @@ function say(text, line, directions = "", fallback, language = lang) {
     };
     speechSynthesis.speak(item);
   }
-  if (conversation?.speak(text, () => { if (audio && state?.voice) synthesize(); })) return;
+  if (conversation?.speak(text, () => { if (audio && state?.voice) synthesize(); }, language)) return;
   const key = line + "-" + language;
   if (useSystem || !(original ? originalLines : fixedLines)[line]?.includes(language))
     return synthesize();
@@ -2090,7 +2094,10 @@ async function ask(text, spoken = false, signal, started, expected) {
     // Avec Realtime, une seule synthèse pour la réponse écrite complète.
     // Deux response.create consécutifs interrompraient la première phrase.
     const streamLead = state?.interactive && (!spoken || continuous) && voiceMode !== "live";
-    const answer = await request("ask", { text, lang, language_mode: languageMode() }, streamLead ? begin : null, signal);
+    // Exécuter dans la langue de la proposition validée, y compris si la
+    // transcription a utilisé un indice acoustique absent du texte seul.
+    const answer = await request("ask", { text, lang: expected?.lang || conversationLanguage() || lang,
+      language_mode: expected ? "fixed" : languageMode() }, streamLead ? begin : null, signal);
     if (ticket !== turn || signal?.aborted) return;
     // Entre le récapitulatif et le oui, les vols et le contexte peuvent changer.
     // Ne jamais lancer un autre trajet en utilisant la confirmation précédente.
@@ -2104,9 +2111,10 @@ async function ask(text, spoken = false, signal, started, expected) {
       await refineReply(answer, signal);
       if (ticket !== turn || signal?.aborted) return;
     }
+    if (!expected) recognizeLanguage(answer);
     if (answer.agent === "welcome") {
       // Un merci ou une salutation préserve aussi bien la lecture que la pause.
-      if (!plan && answer.lang !== lang) translate(answer.lang, spoken);
+      if (answer.lang !== lang) translate(answer.lang, true);
       const bye = answer.intent === "goodbye";
       if (bye) {
         forgetDialogue();
@@ -2153,7 +2161,7 @@ async function ask(text, spoken = false, signal, started, expected) {
     }
     pauseGuidance();
     if (answer.agent === "guardrails" || answer.assist) show("voiceStatus");
-    if (answer.lang !== lang) translate(answer.lang, spoken);
+    if (answer.lang !== lang) translate(answer.lang, true);
     robot.act("idle");
     if (answer.accessible) {
       accessible = true;
@@ -2767,7 +2775,9 @@ $("resume").onclick = () => {
         document.documentElement.classList.toggle("large", data.large);
       }
       $("end").hidden = false;
-      selectedLanguage ||= data.lang;
+      // Reprendre le trajet dans sa langue sans transformer la lecture
+      // du code en choix manuel sur la nouvelle borne.
+      if (!selectedLanguage) detectedLanguage = data.lang;
       translate(conversationLanguage());
       navigate(
         data.poi ? { poi: data.poi } : { flight_code: data.flight_code, flight_id: data.flight_id },

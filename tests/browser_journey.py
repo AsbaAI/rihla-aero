@@ -51,6 +51,7 @@ def exercise(browser, host):
 
     def check(p, minutes, clock, arrival):
         expect(p.locator("#destination")).to_contain_text("B04")
+        expect(p.locator("#autoLanguage")).to_have_attribute("aria-pressed", "true")
         expect(p.locator("#continuation")).to_contain_text("bon chemin")
         expect(p.locator("#stats")).to_be_hidden()
         p.locator("#schedule").click()
@@ -120,6 +121,16 @@ def exercise(browser, host):
     enter(b, once)
     expect(b.locator("#modalNotice")).to_contain_text("invalide")
     c.locator("#end").click()
+    # Plusieurs demandes au clavier, sans recréer la session ni toucher au micro.
+    for question, code, fragment in [
+        ("Hello", "en", "Hello"), ("Hola", "es", "Hola"),
+        ("كيف الحال؟", "ar", "بخير"), ("Bonjour", "fr", "Bonjour"),
+    ]:
+        c.locator("#question").fill(question)
+        c.locator("#send").click()
+        expect(c.locator("html")).to_have_attribute("lang", code)
+        expect(c.locator("#reply")).to_contain_text(fragment)
+        expect(c.locator("#autoLanguage")).to_have_attribute("aria-pressed", "true")
     for lang in ["ar", "ma", "es", "en", "fr"]:
         c.locator("#languageMenu").click()
         c.locator(f'[data-lang="{lang}"]').click()

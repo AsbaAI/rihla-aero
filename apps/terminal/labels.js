@@ -68,11 +68,11 @@ const words = {
   mapReset: ["Vue entière", "Full map", "الخريطة كاملة", "Ver todo", "الخريطة كاملة"],
   mapDemo: ["Plan simulé · Hors échelle", "Simulated map · Not to scale", "خريطة محاكاة · ليست بمقياس رسم", "Plano simulado · Sin escala", "خريطة تجريبية · ماشي بالقياس الحقيقي"],
   autoLanguage: [
-    "Auto · Détecter la langue à la première phrase",
-    "Auto · Detect the language when you speak",
-    "تلقائي · تحديد اللغة عند التحدث",
-    "Auto · Detectar el idioma al hablar",
-    "تلقائي · نعرف اللغة ملي تهضر",
+    "Auto · Détecter la langue de chaque demande",
+    "Auto · Detect the language of each request",
+    "تلقائي · تحديد لغة كل طلب",
+    "Auto · Detectar el idioma de cada consulta",
+    "تلقائي · نعرف اللغة ديال كل سؤال",
   ],
   warmIntro: [
     "Bonjour et bienvenue !", "Hello and welcome!", "أهلاً وسهلاً بك!", "¡Hola, qué gusto recibirte!", "مرحبا بيك!",

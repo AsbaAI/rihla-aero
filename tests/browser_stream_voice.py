@@ -127,30 +127,36 @@ def exercise(page, host, recovery=False):
     page.wait_for_timeout(400)
     assert page.evaluate("micTrack.enabled && commits() === 1")
     expect(ui("#checkRequest")).to_be_hidden()
-    page.evaluate("delta('a','… non, la pharmacie')")
+    page.evaluate("delta('a','… no, la farmacia')")
     wait(2, timeout=2600)
     assert page.evaluate("!micTrack.enabled")
     # La finale arrive avant la notification de commit.
     page.evaluate("""() => {
-        done("retard","Les toilettes"); done("a","La pharmacie");
+        done("retard","Les toilettes"); done("a","¿Dónde está la farmacia?");
         ack("a"); done("a","Les toilettes"); done("retard","Les toilettes");
     }""")
-    expect(ui("#intentTitle")).to_contain_text("harmacie")
+    expect(ui("#intentTitle")).to_contain_text("farmacia")
+    expect(ui("html")).to_have_attribute("lang", "es")
+    assert page.evaluate("""sent.filter(e=>e.session?.audio?.input?.transcription)
+        .at(-1).session.audio.input.transcription.languages.join() === 'es'""")
     expect(ui("#guide")).to_be_hidden()
     page.evaluate("endAudio()")
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")
-    # Un « oui » qui se transforme en « non » ne doit pas lancer le parcours.
+    # Un « sí » qui se transforme en « no » ne doit pas lancer le parcours.
     page.evaluate("speak(820)")
     wait("mic", timeout=1800)
-    page.evaluate("delta('b','oui')")
+    page.evaluate("delta('b','sí')")
     page.wait_for_timeout(460)
     assert page.evaluate("commits() === 2")
     wait(3, timeout=2100)
-    page.evaluate("() => { ack('b'); done('a','oui'); done('b','non'); }")
+    page.evaluate("() => { ack('b'); done('a','oui'); done('b','no'); }")
     expect(ui("#checkRequest")).to_be_hidden()
     expect(ui("#guide")).to_be_hidden()
     page.evaluate("endAudio()")
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+    expect(ui("html")).to_have_attribute("lang", "es")
+    assert page.evaluate("""sent.filter(e=>e.session?.audio?.input?.transcription)
+        .at(-1).session.audio.input.transcription.languages.join() === 'fr,en,ar,es'""")
     requests.clear()
     page.evaluate("speak(620)")
     wait("mic", timeout=1800)
@@ -158,6 +164,7 @@ def exercise(page, host, recovery=False):
     wait(4, timeout=2500)
     page.evaluate("() => { ack('c'); done('c','Les toilettes ?'); }")
     expect(ui("#intentTitle")).to_contain_text("toilettes")
+    expect(ui("html")).to_have_attribute("lang", "fr")
     assert sum(req.get("preview") is True for req in requests) == 1, requests
     page.evaluate("endAudio()")
     expect(ui("#mic")).to_have_attribute("data-phase", "listening")

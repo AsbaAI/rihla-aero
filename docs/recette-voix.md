@@ -96,16 +96,20 @@ Les enseignes Marjane, Café Atlas, Médina, Thé du Rif, Argan et Bab Fès sont
 
 ## Choisir la langue
 
-**Auto** est actif à l’ouverture. La borne salue brièvement dans la langue affichée avant d’entendre le passager. La première phrase reconnaissable détermine ensuite la langue de l’échange. Le bouton plein indique la langue utilisée. Toucher un nom de langue verrouille ce choix. Retoucher **Auto** relance la détection à la prochaine phrase. Un identifiant comme « RX101 » seul ne suffit pas à reconnaître une langue.
+**Auto** est actif à l’ouverture. La borne salue brièvement dans la langue affichée. À chaque nouvelle demande orale ou écrite, elle recherche des indices en français, anglais, espagnol, arabe standard et darija. Une phrase claire peut changer la langue sans rouvrir le micro. Un numéro comme « RX101 » seul conserve la langue en cours.
+
+La confirmation, sa correction éventuelle, le guidage et le QR utilisent la langue de la proposition. Après cette étape, la détection reprend. Toucher le nom d’une langue la fixe pour la visite. Toucher **Auto** réactive la détection. Le choix reste local à la visite.
 
 | Essai | Résultat à contrôler |
 | --- | --- |
 | Dire « Hola, ¿dónde están los baños? » | NourIA répond « ¡Hola, qué gusto recibirte! ¿Los aseos? » et affiche la confirmation en espagnol. |
+| Répondre « No », attendre la fin de la relance puis dire « Where are the restrooms? » | La relance reste en espagnol. La nouvelle demande, les boutons et la confirmation passent en anglais. Le mode Auto reste actif. |
+| Après une demande en anglais, saisir « فين كاينين الطواليط؟ » | La borne répond en darija et l’interface passe de droite à gauche. |
 | Toucher **English**, puis écrire « Où sont les toilettes ? » | Réponse, destination, directions et mémo QR en anglais. |
 | Toucher **Auto**, puis dire « عافاك فين كاينة الصيدلية؟ » | Darija et affichage de droite à gauche. Si le son est ambigu, choisir **الدارجة**. |
 | Terminer ou quitter durablement la zone de présence en mains libres | La prochaine personne retrouve le mode Auto. |
 
-Le choix reste local à la visite. La détection dépend de la qualité de la transcription. Whisper partage le même code audio pour les deux variétés d’arabe. Une phrase courte ou prononcée dans le bruit peut demander une sélection manuelle.
+Whisper peut compléter le texte par un indice acoustique fiable sur la phrase finale. Il partage le même code audio pour les deux variétés d’arabe. Les mots de la phrase permettent de distinguer la darija. Pour un énoncé très court ou dans le bruit, utiliser une phrase complète ou choisir la langue manuellement.
 
 ## Essai de deux minutes
 

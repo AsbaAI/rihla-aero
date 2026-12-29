@@ -119,7 +119,9 @@ class Lab:
         self.passes = self.handoffs.load(Handoff) if self.handoffs else {}
         self.coupons = {}
         self.route_links = {}
-        self.errors = deque(maxlen=8)
+        # Erreurs de code par borne : une faute de frappe à B02 ne bloque pas B03.
+        self.errors = defaultdict(lambda: deque(maxlen=8))
+        self.all_errors = deque(maxlen=16)
         self.requests = {}
         self.captures = {}
         self.latest = {}
@@ -176,7 +178,9 @@ class Lab:
     def new(self, kiosk, lang):
         with self.lock:
             self.clean()
-            if len(self.sessions) >= 32:
+            # Une borne qui ouvre trop de sessions ne prive pas les autres.
+            if (len(self.sessions) >= 96
+                    or sum(j.kiosk == kiosk for j in self.sessions.values()) >= 32):
                 raise HTTPException(429, "CAPACITY")
             sid = secrets.token_urlsafe(24)
             self.sessions[sid] = Journey(kiosk=kiosk, lang=lang)
@@ -294,11 +298,14 @@ class Lab:
         with self.lock:
             self.clean()
             now = time.monotonic()
-            if len(self.errors) >= 8 and now - self.errors[0] < 60:
+            errors = self.errors[req.kiosk]
+            if ((len(errors) >= 8 and now - errors[0] < 60)
+                    or (len(self.all_errors) >= 16 and now - self.all_errors[0] < 60)):
                 raise HTTPException(429, "WAIT")
             code = self._resolve(req.code)
             if not self._valid(code) or req.kiosk <= self.passes[code][1].origin:
-                self.errors.append(now)
+                errors.append(now)
+                self.all_errors.append(now)
                 raise HTTPException(404, "INVALID_CODE")
             expiry, saved = self.passes[code]
             minutes = saved.demo_minutes.get(ORIGINS[req.kiosk], 0) if simulation else 0

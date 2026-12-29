@@ -645,7 +645,8 @@ function voiceNotice() {
   if (state.realtime && !(handsFree && !liveNear)) {
     if (voiceMode === "fallback") {
       const why = { VOICE_KEY: "invalidKey", VOICE_QUOTA: "quota", VOICE_BILLING: "voiceBilling",
-        VOICE_RATE: "voiceRate", VOICE_ACCESS: "noAccess", VOICE_BUSY: "voiceBusy", VOICE_CONFIG: "voiceConfig" };
+        VOICE_RATE: "voiceRate", VOICE_ACCESS: "noAccess", VOICE_BUSY: "voiceBusy", VOICE_CONFIG: "voiceConfig",
+        VOICE_BUDGET: "quota" };
       notice.textContent = simplified() ? t("voiceLocal") + " · " + t("privateVoice") :
         t("speechBackup") + " · Whisper · " + t(why[voiceIssue] || "voiceOffline");
       if (direct.borrow()) {

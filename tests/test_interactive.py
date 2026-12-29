@@ -58,7 +58,7 @@ class InteractiveDemo(unittest.TestCase):
 
     def test_local_sensor_assets(self):
         c = self.client
-        for path in ("/", "/index.html"):
+        for path in ("/", "/index.html", "/sign-worker.js"):
             policy = c.get(path).headers["content-security-policy"]
             self.assertIn("script-src 'self' 'wasm-unsafe-eval';", policy)
             self.assertNotIn("'unsafe-eval'", policy)

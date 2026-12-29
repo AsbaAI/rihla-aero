@@ -1,5 +1,7 @@
 # Maillots et choix par geste
 
+L’oreille barrée ouvre le [mode signes avec micro coupé](signes.md). Sa reconnaissance locale des mains et des signes marocains est indépendante des mouvements latéraux et de la détection des maillots décrits ici.
+
 La borne peut saluer les couleurs d’une équipe pendant l’accueil. Le dialogue **Match du jour** affiche les équipes et le score, même sans caméra. Le lecteur de tickets et le choix par geste fonctionnent séparément.
 
 ## Essai privé sur téléphone

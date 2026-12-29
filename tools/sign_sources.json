@@ -1,0 +1,75 @@
+[
+  {
+    "id": "help",
+    "label": "ساعد",
+    "index": 908,
+    "path": ".devcontainer/Dataset/mosl_videos_dataset_Diverse/سَاعَدَ (إِشَارَة 1).mp4",
+    "sha256": "fbac3e623e8f68771775e371e81499ae2400949969ceabde584676b2d8f8d06f"
+  },
+  {
+    "id": "help",
+    "label": "مساعدة",
+    "index": 1668,
+    "path": ".devcontainer/Dataset/mosl_videos_dataset_Diverse/مُسَاعَدَةٌ.mp4",
+    "sha256": "0f1666553f3e405918e4063ac8b08463d38d4fc6e20df9f3fe57865dfa3ecdac",
+    "alternate": true
+  },
+  {
+    "id": "wc",
+    "label": "مرحاض",
+    "index": 1729,
+    "path": ".devcontainer/Dataset/mosl_videos_dataset_Diverse/مِرْحَاضٌ (إِشَارَة 1).mp4",
+    "sha256": "0757f149d0805c2d29814563a161864e9461a5741ba6d1b2b6a8318229aa79fb"
+  },
+  {
+    "id": "wc",
+    "label": "مرحاض",
+    "index": 1730,
+    "path": ".devcontainer/Dataset/mosl_videos_dataset_Diverse/مِرْحَاضٌ (إِشَارَة 2).mp4",
+    "sha256": "f5411349876e7dab3aa8b00a70ba7e96386bff950aa11ce8dde99af1b72937fe"
+  },
+  {
+    "id": "wc",
+    "label": "مرحاض",
+    "index": 1731,
+    "path": ".devcontainer/Dataset/mosl_videos_dataset_Diverse/مِرْحَاضٌ (إِشَارَة 3).mp4",
+    "sha256": "f060ed3f6061d6facac9ac3ec4138c98d266c9e3d24014d845e14c218e9a6283"
+  },
+  {
+    "id": "train",
+    "label": "قطار",
+    "index": 1424,
+    "path": ".devcontainer/Dataset/mosl_videos_dataset_Diverse/قِطَارٌ.mp4",
+    "sha256": "213dcacc20b51fa5bb29041933233b3b5b25e49ec5c5881bc0a963fb30ed3206"
+  },
+  {
+    "id": "coffee",
+    "label": "قهوة",
+    "index": 1406,
+    "path": ".devcontainer/Dataset/mosl_videos_dataset_Diverse/قَهْوَةٌ (إِشَارَة 1).mp4",
+    "sha256": "dd682d9dfb07a1290159b2927045d1fedffae3fb995eee9be278fa6f6b5af495"
+  },
+  {
+    "id": "coffee",
+    "label": "مقهى",
+    "index": 1603,
+    "path": ".devcontainer/Dataset/mosl_videos_dataset_Diverse/مَقْهًى.mp4",
+    "sha256": "e88f75c23193f420c704872449f0abcc734b638a54bab7a6c1db914b18895d33",
+    "alternate": true
+  },
+  {
+    "id": "elevator",
+    "label": "مصعد",
+    "index": 1741,
+    "path": ".devcontainer/Dataset/mosl_videos_dataset_Diverse/مِصْعَدٌ.mp4",
+    "sha256": "061fcc274a90bf83f7944aa4e0876409873af88a74dffad8b5d56f88bd749b86"
+  },
+  {
+    "id": "prayer",
+    "label": "صلاة",
+    "index": 1073,
+    "path": ".devcontainer/Dataset/mosl_videos_dataset_Diverse/صَلَاةٌ (إِشَارَة 1).mp4",
+    "sha256": "40695e79c31555f72cfe0f6590aa917e1f0bcbac643232614cb6c9484b91fcad",
+    "alternate": true
+  }
+]

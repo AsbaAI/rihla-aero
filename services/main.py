@@ -166,7 +166,7 @@ async def guard(request: Request, call_next):
     if request.url.path in web_demo.SENSOR_ASSETS and response.status_code == 200:
         response.headers["Cache-Control"] = "private, max-age=86400"
     if request.url.path not in ("/docs", "/redoc", "/docs/oauth2-redirect"):
-        terminal = request.url.path in ("/", "/index.html") and (
+        terminal = request.url.path in ("/", "/index.html", "/sign-worker.js") and (
             not app.state.web_demo or app.state.interactive
         )
         wasm = " 'wasm-unsafe-eval'" if terminal else ""

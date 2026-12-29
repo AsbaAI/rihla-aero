@@ -29,6 +29,7 @@
     <link rel="stylesheet" href="/portrait.css" />
     <link rel="stylesheet" href="/route-finish.css" />
     <link rel="stylesheet" href="/passenger.css" />
+    <link rel="stylesheet" href="/signs.css" />
     <script id="terminalApp" type="module" src="/terminal.js"></script>
   </head>
   <body>
@@ -54,6 +55,9 @@
       </nav>
       <div class="utilities">
         <button id="sound" class="round" aria-pressed="false"><i data-i="sound"></i></button>
+        <button id="signs" class="round" aria-haspopup="dialog" aria-controls="signDialog" aria-pressed="false" hidden>
+          <i data-i="deaf"></i><span data-t="signShort"></span>
+        </button>
         <button id="access" class="round">
           <i data-i="access"></i>
         </button>
@@ -67,6 +71,10 @@
         <strong data-t="stop"></strong><i data-i="close"></i>
       </button>
     </header>
+    <div id="signMode" hidden>
+      <i data-i="micOff"></i><span data-t="signSilent"></span>
+      <button id="exitSigns" class="minor" data-t="signExit"></button>
+    </div>
     <div id="locationBar" hidden>
       <b><i data-i="pin"></i><bdi id="kioskLocation"></bdi></b>
       <span id="pilotNotice"></span>
@@ -302,6 +310,45 @@
         <div id="content"></div>
         <p id="modalNotice" role="status" hidden></p>
       </div>
+    </dialog>
+    <dialog id="signDialog" aria-labelledby="signTitle">
+      <div class="signTop">
+        <i data-i="deaf"></i><h2 id="signTitle" data-t="signTitle"></h2>
+        <button id="signClose" class="round"><i data-i="close"></i></button>
+      </div>
+      <div class="signGrid">
+        <div class="signCapture">
+          <div class="signFrame">
+            <video id="signVideo" muted autoplay playsinline aria-hidden="true"></video>
+            <canvas id="signOverlay" aria-hidden="true"></canvas>
+            <span class="signBadge"><i data-i="micOff"></i><span data-t="signMuted"></span></span>
+            <button id="signPause" hidden></button>
+          </div>
+          <div id="signMeter" aria-hidden="true"><div></div></div>
+          <p role="status" id="signStatus"></p>
+          <button id="signRetry" class="minor" hidden data-t="signRestart"></button>
+          <div id="signCheck" hidden>
+            <strong id="signChoice" aria-live="polite"></strong>
+            <div>
+              <button id="signNo" class="minor"><i data-i="thumbDown"></i><span data-t="no"></span></button>
+              <button id="signYes" class="major"><i data-i="thumbUp"></i><span data-t="yes"></span></button>
+            </div>
+          </div>
+        </div>
+        <div class="signControls">
+          <div class="signTabs">
+            <button id="signWords" data-t="signWords" aria-pressed="true"></button>
+            <button id="signQuick" data-t="signQuick" aria-pressed="false"></button>
+          </div>
+          <p id="signHint"></p>
+          <div id="signChoices"></div>
+          <div class="signOther">
+            <button id="signText" class="minor"><i data-i="keyboard"></i><span data-t="signWrite"></span></button>
+            <button id="signServices" class="minor"><i data-i="map"></i><span data-t="services"></span></button>
+          </div>
+        </div>
+      </div>
+      <small data-t="signPrivacy"></small>
     </dialog>
   </body>
 </html>

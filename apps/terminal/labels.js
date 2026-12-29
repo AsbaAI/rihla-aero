@@ -1,6 +1,8 @@
 import { extraLabel } from "./languages-extra.js";
+import { signLabels } from "./sign-labels.js";
 // FR, EN, AR. Le texte provenant des services reste distinct de ces libellés.
 const words = {
+  ...signLabels,
   flightsOffline: [
     "Vols indisponibles. Consultez les écrans de départ. Le guidage vers les services reste disponible.",
     "Flight data unavailable. Check the departure screens. You can still find airport services.",

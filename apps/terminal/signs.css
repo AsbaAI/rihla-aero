@@ -1,0 +1,105 @@
+#signs { color: var(--primary); background: var(--mint); border-color: #9dc6b7; }
+#signs[aria-pressed="true"], #signDialog .signTabs [aria-pressed="true"], #signYes {
+  color: white; background: var(--primary);
+}
+@media (min-width: 1440px) {
+  #signs { width: auto; padding: 0 .85rem; gap: .35rem; }
+}
+@media (min-width: 651px) and (max-width: 1439px) {
+  #signs span { display: none; }
+}
+@media (max-width: 650px) {
+  #signs { flex-direction: column; border-radius: .9rem; gap: .08rem; }
+  #signs span { display: block; font-size: .64rem; font-weight: 800; line-height: 1.15; }
+  #signs i { font-size: .94rem; }
+}
+@media (max-width: 1250px) {
+  header:has(#signs:not([hidden])) { gap: .5rem; }
+  .utilities:has(#signs:not([hidden])) { gap: .3rem; }
+  .utilities:has(#signs:not([hidden])) #help span { display: none; }
+  .utilities:has(#signs:not([hidden])) #help { padding: 0; aspect-ratio: 1; }
+}
+@media (max-width: 448px) {
+  header:has(#signs:not([hidden])) .brand span { display: none; }
+  header:has(#signs:not([hidden])) .brand { font-size: 1.35rem; }
+  .utilities:has(#signs:not([hidden])) #end { padding: 0; width: 2.75rem; }
+  .utilities:has(#signs:not([hidden])) #end i { display: block; }
+  .utilities:has(#signs:not([hidden])) #end span { position: absolute; clip-path: inset(50%); }
+}
+@media (max-width: 365px) {
+  header:has(#signs:not([hidden])):has(#end:not([hidden])) .brand strong { display: none; }
+}
+body[data-signing] :is(#sound, #mic, #retryMedia, #handsFree, #resumeAudio, #voiceStatus, #voiceClock, #voiceChoices, #webNotice) {
+  display: none !important;
+}
+#signMode, .signTop, .signBadge, .signOther, #signCheck > div {
+  display: flex; align-items: center; gap: .6rem;
+}
+#signMode {
+  justify-content: center; background: var(--mint); padding: .5rem .75rem;
+  font-size: .9rem; font-weight: 700; border-radius: 1rem; margin-bottom: .65rem;
+}
+#signMode button { min-height: 2.75rem; padding: .4rem .8rem; }
+#signDialog {
+  background: var(--paper); width: min(57rem, 95vw); max-height: 95svh;
+  padding: clamp(.85rem, 2.3vw, 1.6rem); border-radius: 1.65rem; overscroll-behavior: contain;
+}
+.signTop { margin-bottom: 1rem; }
+.signTop > i { color: var(--primary); font-size: 1.4rem; }
+.signTop h2 { margin: 0; flex: 1; }
+.signTop button { min-height: 2.8rem; width: 2.8rem; }
+.signGrid {
+  display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.3rem; align-items: start;
+}
+.signCapture, .signControls { min-width: 0; }
+.signFrame {
+  position: relative; overflow: hidden; border-radius: 1rem 1rem 0 0;
+  background: #102e28; height: clamp(14rem, 36svh, 22rem);
+}
+.signFrame :is(video,canvas) {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1);
+}
+.signBadge, #signPause {
+  position: absolute; top: .65rem; color: white; background: #06231fdf;
+  border-radius: 2rem; font-size: .8rem; font-weight: 750; padding: .4rem .65rem;
+}
+.signBadge { inset-inline-start: .65rem; min-height: 2.65rem; gap: .35rem; }
+#signPause { inset-inline-end: .65rem; border: 1px solid #ffffffa6; min-height: 2.65rem; }
+#signMeter { height: .3rem; background: #abcabf; overflow: hidden; }
+#signMeter > div { height: 100%; transform-origin: left; background: #e8ab41; }
+#signStatus, #signHint { margin: 0; font-size: .96rem; line-height: 1.5; }
+#signStatus { border-radius: 0 0 1rem 1rem; background: var(--mint); font-weight: 750; text-align: center; padding: .72rem; }
+.signOffline .signFrame { height: 4rem; }
+.signOffline :is(#signVideo,#signOverlay,#signMeter) { display: none; }
+#signRetry { margin: .55rem auto 0; width: 100%; }
+#signCheck { text-align: center; margin-top: .55rem; }
+#signChoice { display: block; font-size: 1.3rem; margin-bottom: .5rem; }
+#signCheck button, .signOther button { flex: 1; }
+#signDialog button { min-height: 2.8rem; }
+#signDialog :is(.minor,.major) { padding: .6rem .5rem; gap: .45rem; line-height: 1.4; }
+.signTabs, #signChoices { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.signTabs { border-radius: 1.4rem; padding: .22rem; gap: .16rem; background: #eae8df; }
+.signTabs button { background: transparent; padding: .3rem; border: 0; border-radius: 1.2rem; font-size: .93rem; }
+#signHint { margin: .8rem .12rem; }
+#signChoices button { border-radius: .9rem; min-height: 3.45rem; }
+#signChoices i { font-size: 1.15rem; color: var(--primary); }
+.signOther { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .85rem; }
+.signOther button { background: var(--mint); color: var(--primary); }
+#signDialog small { display: block; margin-top: 1rem; font-size: .82rem; color: var(--muted); }
+@media (max-width: 720px) {
+  .signGrid { grid-template-columns: 1fr; gap: .85rem; }
+  .signFrame { height: clamp(11rem, 30svh, 18rem); }
+  .signTop { margin-bottom: .65rem; }
+  .signTop h2 { font-size: 1.25rem; }
+  .signBadge, #signPause { padding: .22rem .45rem; font-size: .75rem; }
+  #signHint { font-size: .88rem; margin: .55rem 0; }
+  #signChoices button { min-height: 2.9rem; }
+  .signOther { margin-top: .75rem; padding-top: .65rem; }
+  #signDialog small { margin-top: .7rem; }
+}
+@media (max-width: 370px) {
+  .signBadge { inset-inline-start: .35rem; }
+  #signPause { inset-inline-end: .35rem; }
+  .signTabs button { font-size: .8rem; }
+  #signMode, #signDialog :is(.minor,.major) { font-size: .85rem; }
+}

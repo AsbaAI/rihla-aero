@@ -23,6 +23,7 @@ jobs:
       - run: python -B -m unittest discover -s tests -p 'test_*.py' -v
       - run: find apps -name '*.js' -print0 | xargs -0 -n 1 node --check
       - run: node tests/budget.test.cjs
+      - run: node --test tests/sign-*.test.mjs
       - run: python -B tests/replay.py -v
       - run: python apps/budget/export.py /tmp/RIHLA_Simulateur.html
       - name: Recette de la borne avec caméra virtuelle
@@ -51,6 +52,7 @@ jobs:
           python -B tests/browser_map.py
           python -B tests/browser_camera.py
           python -B tests/browser_camera_lifecycle.py
+          SIGN_BROWSERS=chromium python -B tests/browser_signs.py
           python -B tests/browser_stream_voice.py
           python -B tests/browser_interactive.py
           python -B tests/browser_gestures.py

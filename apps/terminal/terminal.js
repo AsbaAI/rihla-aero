@@ -2043,13 +2043,19 @@ function assist(kind, message, intent) {
       try {
         const out = await request("assist", { kind: item });
         if (version !== dialogVersion) return;
+        // Confirmer d'abord ce qui compte pour le passager : la demande est
+        // partie et il doit rester là. La mention de démo vient ensuite.
+        // Face à un incendie ou un colis suspect, il faut s'éloigner :
+        // ne jamais demander de rester près de la borne.
+        const stay = intent === "security" ? "" : t("stayNear");
         content.replaceChildren(
           element("strong", location, "helpKiosk"),
-          element("p", t("sent") + " · " + out.reference),
-          element("p", t("notSent"), "warning"),
+          element("p", t("sent") + " " + out.reference, "helpSent"),
+          ...(stay ? [element("p", stay, "helpStay")] : []),
           element("p", message || t("assist")),
+          element("p", t("notSent"), "warning"),
         );
-        say(t("notSent") + " " + (message || t("assist")));
+        say(t("sent") + " " + out.reference + ". " + (stay ? stay + " " : "") + t("notSent"));
       } catch (err) {
         button.disabled = false;
         if (version === dialogVersion) problem(err);

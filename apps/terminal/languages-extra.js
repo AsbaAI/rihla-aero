@@ -3,7 +3,7 @@ import { fanLanguages } from "./fan-languages.js";
 
 const words = {
   access: ["Accesibilidad", "تسهيلات الاستعمال"],
-  help: ["Ayuda", "المساعدة"],
+  help: ["Ayuda · Urgencia", "مساعدة · طوارئ"],
   welcome: ["Casablanca · Simulación", "الدار البيضاء · تجربة"],
   hello: ["Hola,", "سلام،"],
   intro: ["soy", "أنا"],
@@ -175,7 +175,8 @@ const words = {
   lost_child: ["Menor perdido", "طفل تالف"],
   staff: ["Hablar con el personal", "نهضر مع موظف"],
   medical: ["Ayuda médica", "مساعدة طبية"],
-  sent: ["Referencia de prueba", "رقم التجربة"],
+  sent: ["Solicitud registrada para el personal · Ref.", "الطلب تسجّل للموظفين · الرقم"],
+  stayNear: ["Quédate cerca de este quiosco.", "بقا حدا هاد المحطة."],
   notSent: [
     "No se ha contactado con los servicios de emergencia.",
     "ما تصّلنا بحتى مصلحة ديال الطوارئ.",

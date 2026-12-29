@@ -6,6 +6,6 @@ opencv-python-headless==5.1.0.95
 zxing-cpp==3.2.2
 pillow==13.0.0
 httpx==0.28.1
-mcp==1.29.0
+mcp==1.30.0
 qrcode==8.3.1
 itsdangerous==2.2.0

@@ -241,11 +241,11 @@ const words = {
     "مواعيد الطلوع الجاية",
   ],
   helpTest: [
-    "Enregistrer dans la démo",
-    "Log in demo",
-    "تسجيل في المحاكاة",
-    "Registrar en la demo",
-    "سجّل فالتجربة",
+    "Prévenir un agent",
+    "Alert staff",
+    "إبلاغ أحد الموظفين",
+    "Avisar al personal",
+    "خبّر شي موظف",
   ],
   ageOptIn: [
     "Je suis majeur et j’accepte un essai local unique d’estimation d’âge pour proposer le mode confort. Aucune estimation n’est enregistrée.",
@@ -314,7 +314,7 @@ const words = {
   ],
 
   access: ["Accessibilité", "Accessibility", "إتاحة"],
-  help: ["Assistance", "Get help", "مساعدة"],
+  help: ["Aide · Urgence", "Help · Emergency", "مساعدة · طوارئ"],
   welcome: ["Casablanca · Simulation", "Casablanca · Demo", "الدار البيضاء · محاكاة"],
   hello: ["Bonjour,", "Hello,", "مرحباً،"],
   intro: ["je suis", "I’m", "أنا"],
@@ -593,7 +593,8 @@ const words = {
   lost_child: ["Enfant perdu", "Lost child", "طفل مفقود"],
   staff: ["Parler à un agent", "Speak to staff", "التحدث إلى موظف"],
   medical: ["Aide médicale", "Medical help", "مساعدة طبية"],
-  sent: ["Référence de simulation", "Demo reference", "مرجع تجريبي"],
+  sent: ["Demande enregistrée pour le personnel · Réf.", "Request logged for staff · Ref.", "تم تسجيل الطلب للموظفين · المرجع"],
+  stayNear: ["Restez près de cette borne.", "Please stay near this kiosk.", "ابقوا بالقرب من هذه الشاشة."],
   notSent: [
     "Aucun secours réel n’a été contacté.",
     "No emergency service has been contacted.",

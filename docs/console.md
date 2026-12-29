@@ -49,6 +49,7 @@ Pour le raccorder, démarrer **sans** `--demo`, sur un poste autorisé, avec les
 | `RIHLA_LLM_MODEL` | Identifiant du modèle par défaut auquel le serveur a accès. |
 | `RIHLA_LLM_MODELS` | Identifiants supplémentaires autorisés, séparés par des virgules. |
 | `RIHLA_LLM_CALLS_PER_MIN` | Maximum partagé par processus sur 60 secondes. Par défaut 8, maximum 60, 0 interdit les appels. |
+| `RIHLA_REALTIME_DAILY` | Sessions vocales Realtime autorisées par jour et par processus. Par défaut 400, 0 désactive la voix distante. |
 
 Choisir un modèle autorisé et activer l’arbitrage. Régler le débit dans la limite du serveur et la sortie de 16 à 1 024 jetons (256 par défaut). L’effort faible, moyen ou élevé requiert une API Responses et un modèle compatible. Les capacités réelles et le tarif dépendent du fournisseur. **Tester la configuration** utilise les réglages enregistrés et compare café et enregistrement. Ce test consomme le même quota et peut être facturé. Un échec, un dépassement ou une réponse hors liste laisse la main aux règles locales. **Activité & aide** indique les appels et les jetons déclarés.
 

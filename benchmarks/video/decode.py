@@ -1,6 +1,6 @@
 """Mesures FFmpeg séparées, Linux ou macOS. Python 3. Aucun fichier vidéo créé."""
 from pathlib import Path
-import subprocess,sys,json,statistics,resource
+import subprocess,json,statistics,resource
 root=Path(__file__).resolve().parents[2]
 def cpu():
  r=resource.getrusage(resource.RUSAGE_CHILDREN)

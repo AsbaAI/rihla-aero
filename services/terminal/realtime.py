@@ -1,6 +1,8 @@
 """Private WebRTC signalling. Only microphone audio goes over the peer connection."""
+from datetime import date
 import json
 import os
+from threading import Lock
 
 import httpx
 from fastapi import HTTPException
@@ -29,6 +31,24 @@ def enabled(request):
 
 
 VOICES = ("marin", "coral", "shimmer")
+_budget = {"day": None, "used": 0}
+_budget_lock = Lock()
+
+
+def within_daily_budget() -> bool:
+    """Plafond journalier de sessions vocales facturées, 400 par défaut."""
+    try:
+        limit = max(0, int(os.getenv("RIHLA_REALTIME_DAILY", "400")))
+    except ValueError:
+        return False
+    with _budget_lock:
+        today = date.today()
+        if _budget["day"] != today:
+            _budget.update(day=today, used=0)
+        if _budget["used"] >= limit:
+            return False
+        _budget["used"] += 1
+        return True
 
 
 async def connect(offer, style="marin"):
@@ -37,6 +57,9 @@ async def connect(offer, style="marin"):
         raise HTTPException(400, "SDP")
     if not router.reserve_call():
         raise HTTPException(429, "VOICE_BUSY")
+    if not within_daily_budget():
+        # Le terminal repasse sur la voix locale, comme pour VOICE_BUSY.
+        raise HTTPException(429, "VOICE_BUDGET")
     # Distance physique du micro. Un téléphone tenu à la main et un micro
     # d’ambiance de borne ne demandent pas le même traitement de bruit.
     distant = os.getenv("RIHLA_MIC_PROFILE") == "far_field"

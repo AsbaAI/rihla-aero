@@ -1,0 +1,55 @@
+/* L'aide mène aux urgences : toujours libellée et repérable, quel que soit
+   l'écran. Les règles d'origine masquaient le libellé en portrait, sur les
+   bornes étroites et quand d'autres boutons s'affichaient. */
+header .utilities #help {
+  width: auto !important;
+  aspect-ratio: auto !important;
+  padding: 0 1rem !important;
+  gap: 0.4rem;
+  color: var(--red);
+  background: #fff;
+  box-shadow: inset 0 0 0 2px var(--red), 0 0.18rem 0.6rem #64370010;
+  font-weight: 800;
+}
+header .utilities #help:hover {
+  background: #fff1f3;
+}
+header .utilities #help span {
+  display: inline !important;
+}
+/* Téléphone : la place manque, l'icône reste seule mais garde sa couleur. */
+@media (max-width: 520px) {
+  header .utilities #help {
+    width: 2.75rem !important;
+    padding: 0 !important;
+    aspect-ratio: 1 !important;
+  }
+  header .utilities #help span {
+    display: none !important;
+  }
+}
+
+/* Confirmation d'une demande d'aide : lisible de loin. */
+.helpSent {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #0f6b3f;
+}
+.helpStay {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+/* Mode Auto : la langue détectée reste signalée, sans paraître choisie.
+   Un seul bouton plein à l'écran, celui que le passager a touché. */
+.languages:has(#autoLanguage[aria-pressed="true"]) [data-lang][aria-pressed="true"] {
+  background: #fff;
+  color: var(--primary);
+  box-shadow: inset 0 0 0 2px var(--primary);
+  font-weight: 800;
+}
+.languages #autoLanguage[aria-pressed="true"] {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 0.18rem 0.4rem #00453021;
+}

@@ -67,7 +67,7 @@ def render():
             input=git("show", f"{commit}:{path}"),
         ).decode()
 
-        def rewrite(match):
+        def rewrite(match, path=path):
             attr, ref = match.groups()
             parts = urlsplit(html.unescape(ref))
             if parts.scheme or parts.netloc:

@@ -36,6 +36,7 @@ class Terminal(unittest.TestCase):
         lab.configure(Settings())
         lab.requests.clear()
         lab.errors.clear()
+        lab.all_errors.clear()
         self.admin = {"Authorization": "Bearer " + key}
         self.c = self.enterContext(TestClient(app, headers={"X-Rihla": "1"}))
         self.sid = self.post("session", kiosk="B01", lang="fr")["session_id"]

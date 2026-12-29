@@ -52,7 +52,7 @@ function voiceIssue(error) {
 // Un seul tour peut remettre une transcription à la borne.
 export function realtime(session, device, local, progress, result, ui, fail) {
   const aborter = new AbortController();
-  let peer, channel, source, options, fallback, stopped = false;
+  let peer, channel, source, lipDelay, options, fallback, stopped = false;
   let started = false, connected = false, poll, timeout, speechTimer, item, partial = "";
   let committedAt;
   let playing = false, generating = false, output, serial = 0;
@@ -375,6 +375,7 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     aborter.abort();
     sender?.stop();
     source?.disconnect();
+    lipDelay?.disconnect();
     channel?.close();
     peer?.close();
     finish();
@@ -612,7 +613,11 @@ export function realtime(session, device, local, progress, result, ui, fail) {
       peer.ontrack = ({ track }) => {
         if (stopped || fallback) return;
         source = device.context.createMediaStreamSource(new MediaStream([track]));
-        source.connect(device.context.destination);
+        // Les lèvres suivent l’analyseur avec environ 40 ms de retard. Retarder
+        // la voix de 60 ms place l’image légèrement en avance, ce que l’oreille tolère.
+        lipDelay = device.context.createDelay(.2);
+        lipDelay.delayTime.value = .06;
+        source.connect(lipDelay).connect(device.context.destination);
         const node = device.context.createAnalyser();
         node.fftSize = 1024;
         source.connect(node);

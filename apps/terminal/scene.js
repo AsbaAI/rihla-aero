@@ -113,7 +113,7 @@ export function scene(stage) {
   }
   function speak(value, info) {
     speaking = value;
-    avatar?.setSpeaking(value);
+    avatar?.setSpeaking(value, info?.level);
     stage.classList.toggle("speaking", value);
     portrait.speak(value ? info : null);
   }

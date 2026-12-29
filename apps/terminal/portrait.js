@@ -114,7 +114,8 @@ export function welcomePortrait(stage) {
     cues = articulation(voice.text);
     cursor = 0;
     elapsed = performance.now();
-    let envelope = 0, previousShape, lastChange = 0;
+    let envelope = 0, peak = .02, previousShape, lastChange = 0;
+    const order = { "": 0, "04": 1, "05": 2, "06": 3 };
     function lips(shape) {
       if (shape && shape !== "01" && current === "01") {
         if (holder.dataset.mouth !== shape) holder.dataset.mouth = shape;
@@ -126,12 +127,16 @@ export function welcomePortrait(stage) {
       // Utiliser la sortie distante, jamais le micro. Respecter les silences.
       if (voice.level) {
         const rms = voice.level();
-        // Attaque rapide, relâchement plus lent. Ne pas changer de bouche à
-        // chaque échantillon quand une voyelle oscille autour d’un seuil.
-        envelope += (rms - envelope) * (rms > envelope ? .78 : .44);
-        const shape = envelope < .013 ? "" : envelope > .135 ? "06" : envelope > .064 ? "05" : "04";
+        // Seuils relatifs au pic récent : la bouche s’ouvre de la même façon
+        // quel que soit le volume de la voix choisie. Ouverture immédiate,
+        // fermeture retenue 90 ms pour ne pas battre sur une voyelle.
         const now = performance.now();
-        if (shape !== previousShape && (!shape || !previousShape || now - lastChange >= 90)) {
+        peak = Math.max(rms, peak * Math.exp(-16 / 2000));
+        envelope += (rms - envelope) * (rms > envelope ? .9 : .5);
+        const relative = envelope / Math.max(peak, .02);
+        const shape = relative < .2 ? "" : relative > .72 ? "06" : relative > .45 ? "05" : "04";
+        const closing = order[shape] < order[previousShape ?? ""];
+        if (shape !== previousShape && (!closing || now - lastChange >= 90)) {
           previousShape = shape;
           lastChange = now;
         }
@@ -150,7 +155,8 @@ export function welcomePortrait(stage) {
       let index = cursor;
       while (index < cues.length && phase >= cues[index].duration) phase -= cues[index++].duration;
       lips(cues[index]?.shape);
-    }, 40);
+      // 60 images par seconde pour suivre la voix temps réel, 25 suffisent au texte.
+    }, voice.level ? 16 : 40);
   }
   function boundary(index) {
     const next = cues?.findIndex(c => c.index >= index);

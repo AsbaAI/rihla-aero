@@ -111,6 +111,7 @@ const words = {
   cloudChat: ["NourIA · Formulations assistées par OpenAI. Données fictives uniquement.", "NourIA · Wording assisted by OpenAI. Test data only.", "نوريا · اختيار الصياغة بمساعدة OpenAI. بيانات تجريبية فقط.", "NourIA · Formulación asistida por OpenAI. Solo datos ficticios.", "نوريا · اختيار الجواب بمعاونة OpenAI. غير معلومات خيالية."],
   liveCamera: ["Caméra", "Camera", "الكاميرا", "Cámara", "الكاميرا"],
   police: ["Police", "Police", "الشرطة", "Policía", "البوليس"],
+  security: ["Alerte sécurité", "Security alert", "تنبيه أمني", "Alerta de seguridad", "تنبيه ديال الأمن"],
   handsFree: ["Mains libres", "Hands-free", "دون لمس", "Manos libres", "بلا لمس"],
   shareNearVoice: [
     "Transcrire avec GPT Live à proximité (Realtime). Le micro envoie le son à OpenAI pendant le dialogue, y compris les voix voisines. Essai privé uniquement.",

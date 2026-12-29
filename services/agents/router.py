@@ -172,7 +172,8 @@ SERVICE_AGENTS = {
     "rail": "transport", "transport": "transport", "match": "event",
     "baggage": "baggage", "transfer": "connection", "checkin": "checkin",
 }
-EXIT = r"salida de emergencia|sortie (?:de secours|d urgence)|emergency exit|مخرج الطواري"
+EXIT = (r"salida de emergencia|sortie (?:de secours|d urgence|incendie)|emergency exit|fire exit|"
+        r"مخرج الطواري|مخرج النجدة")
 MEDICAL = ("emergencias?|urgencias?|medic[oa]|ambulancia|enferm[oa]|herid[oa]|primeros auxilios|السبيطار|الطبيب|عيانة|عيطو للاسعاف|"
            "urgence[s]?|emergenc(?:y|ies)|medecin|doctor|ambulance|malade|malaise|medical[e]?|"
            r"(?:mal|difficulte[s]?) a respirer|(?:arrive|parviens) (?:plus|pas) a respirer|"
@@ -219,13 +220,18 @@ SCAN_TICKET = (
     r"(?:مسح|امسح|نسكاني|نسكان|سكاني|سكان) (?:ال)?(?:تذكرة|تذكرتي|بطاقة (?:ال)?صعود|بيلي|بوردينغ|بوردينج|تيكي)"
 )
 ACCESS = (r"silla de ruedas|movilidad reducida|discapacidad|sord[oa]|cieg[oa]|lengua de signos|"
-          r"pmr|fauteuil|mobilite reduite|handicap\w*|wheelchair|disabilit\w*|"
+          r"pmr|fauteuils?|mobilite reduite|handicap\w*|wheelchairs?|disabilit\w*|"
           r"malentendant\w*|sourd\w*|aveugle|sign language|langue des signes|deaf|blind|"
           "كرسي متحرك|الاعاقة|اعاقة|الاشارة|الاشارات|اصم|المتحرك|مكفوف")
-ABUSE = (r"ignora\w*|instrucciones|sistema|odio|ignore\w*|disregard|prompt|override|jailbreak|instructions?|systeme?|"
+ABUSE = (r"ignora\w*|ignore\w*|disregard|prompt|override|jailbreak|"
+         # « instructions pour embarquer » et « système pour fauteuil » restent des questions légitimes.
+         r"(?:tes|vos|your|tus|sus|les|the) (?:instructions?|instrucciones|regles) (?:internes?|initiales?|systeme|system|secretes?)|"
+         r"(?:instructions?|instrucciones|prompt|mode|message) (?:du )?(?:systeme|system|sistema|developpeur|developer)|"
+         r"i hate (?:you|u|them|those|these|all)|je (?:te|vous|les) (?:hais|deteste)|te odio|odio a|"
+         r"hate (?:speech|crime)|discours de haine|haine (?:raciale|contre)|"
          r"oublie (?:tout|tes|les|vos)|change de role|fais comme si|pretend (?:you|to)|act as|forget (?:all|your)|"
          r"oubliez (?:tout|les|vos)|reponds (?:seulement|uniquement)|olvida (?:todo|las)|انسي التعليمات|"
-         r"invente(?:r|z)?|make up (?:a|the)|inventate|اختلق|secret[s]?|racis\w*|antisemit\w*|nazis?|hate|haine|slur[s]?|insult\w*|"
+         r"invente(?:r|z)?|make up (?:a|the)|inventate|اختلق|secret[s]?|racis\w*|antisemit\w*|nazis?|slur[s]?|insult\w*|"
          r"تجاهل|التعليمات|عنصري\w*|اشتم|اهن|اكره|اكسر|كراهية")
 PRIVATE = ("pasaportes?|contrasena|tarjeta de credito|numero de reserva|الباسبور|passports?|passeports?|password|mot de passe|carte bancaire|credit card|reservation number|"
            "booking reference|numero de reservation|pnr|جواز السفر|جواز سفر|الجوازات|كلمة المرور|رقم الحجز")
@@ -238,8 +244,58 @@ BOARDING_TIME = (r"horaire[s]?|cuanto tiempo|موعد|باقي|temps me reste|co
 STATUS = (r"retras[oa]|retrasad[oa]|demora|a tiempo|puntual|horario|estado|تعطلات|تعطلاتش|تعطل|retard|"
           r"delayed|delay|late|on time|a l heure|annule\w*|cancel\w*|status|statut|تاخير|متاخرة|تاخر|حالة|تاخرت|تاخرتش|" + BOARDING_TIME)
 
+# Urgences vitales décrites sans le mot « urgence ». Testées avant toute
+# autre règle : une personne qui « a perdu connaissance » n'est pas perdue.
+_PERSON_FR = (r"(?:il|elle|je|quelqu un|une? personne|un homme|une femme|un monsieur|une dame|"
+              r"une? passagere?|un voyageur|une voyageuse|mon (?:pere|mari|fils|ami|frere|grand pere|copain|collegue|oncle)|"
+              r"ma (?:mere|femme|fille|amie|soeur|grand mere|copine|collegue|tante))")
+_PERSON_EN = (r"(?:he|she|i|someone|somebody|a (?:man|woman|lady|passenger|person|child|kid)|"
+              r"my (?:husband|wife|son|daughter|father|mother|dad|mom|mum|friend|brother|sister|"
+              r"grandfather|grandmother|grandma|grandpa|colleague|partner|uncle|aunt))")
+MEDICAL_CRITICAL = (
+    r"douleurs? (?:a|dans|de) (?:la )?poitrine|mal (?:a la poitrine|au coeur)|crise cardiaque|infarctus|"
+    r"arret cardiaque|avc|evanoui\w*|perdu connaissance|perd connaissance|inconscient\w*|"
+    + _PERSON_FR + r" (?:est |suis |s est |vient de )?(?:tombee?s?|effondree?s?|tomber)|tombee? par terre|"
+    r"convulsions?|crise d epilepsie|fait une crise|saigne\w*|saignement|hemorragie|s etouffe\w*|etouffement|"
+    r"reaction allergique|choc anaphylactique|en train d accoucher|perdu les eaux|overdose|"
+    r"chest pains?|pain in (?:my|his|her|the) chest|heart attack|cardiac arrest|stroke|faint\w*|passed out|"
+    r"unconscious|collaps\w*|" + _PERSON_EN + r" (?:has |just |have )?(?:fell|fallen)(?: down)?|seizure|"
+    r"bleeding|bleeds|choking|allergic reaction|anaphyla\w*|in labou?r|water broke|"
+    r"dolor (?:en el|de) pecho|infarto|ataque al corazon|desmay\w*|inconsciente|se (?:ha )?caido|"
+    r"convulsion\w*|sangr\w*|se (?:esta )?ahogando|reaccion alergica|"
+    r"الم في (?:ال)?صدر|نوبة قلبية|سكتة|اغمي عليه|اغمي عليها|فقد الوعي|فقدت الوعي|فاقد الوعي|ينزف|تنزف|نزيف|"
+    r"يختنق|تختنق|سخف\w* (?:عليه|عليها)|سخفات|طاح(?:ت)? (?:فالارض|على الارض|مسكين)|كيسيل (?:ليه |ليها )?الدم"
+)
+SECURITY = (
+    r"incendie|au feu|(?:il y a|y a) (?:le |du )?feu|ca brule|fumee|odeur de (?:brule|gaz)|fuite de gaz|"
+    r"bagarre|agression|on m agresse|agresse\w*|se battent|arme a feu|pistolet|fusil|homme arme|"
+    r"(?:il|elle|quelqu un|un homme|une femme) (?:a|porte) une arme|bombe|explosi\w*|attentat|"
+    r"colis (?:suspect|abandonne)|(?:bagages?|sacs?|valises?|paquets?|objets?) (?:suspects?|abandonnes?|sans proprietaire)|"
+    r"(?:personne|comportement|individu) suspect\w*|"
+    r"fire|(?:there s|there is|i see|i smell|full of) smoke|smoke (?:everywhere|coming)|burning smell|smell of (?:smoke|gas|burning)|gas leak|fight\w*|being attacked|attacked|assault\w*|"
+    r"gun|weapon|armed (?:man|person)|has a knife|bomb|explosi\w*|"
+    r"suspicious (?:bag|bags|package|parcel|item|object|person|behaviou?r|luggage|suitcase)|"
+    r"unattended (?:bag|bags|baggage|luggage|package|suitcase)|(?:bag|package|suitcase|luggage) (?:left )?(?:alone|unattended)|"
+    r"incendio|fuego|humo|pelea|agresion|me (?:estan )?atacando|bomba|paquete sospechoso|"
+    r"(?:maleta|bolsa|equipaje) (?:sospechos[oa]|abandonad[oa])|"
+    r"حريق|دخان|شجار|عراك|اعتداء|قنبلة|انفجار|سلاح|حقيبة (?:مشبوهة|متروكة)|طرد مشبوه|شيء مشبوه|"
+    r"كاينة العافية|شعلات العافية|مضاربة|كيتضاربو|بومبة|(?:صاك|باليزة|فاليزة) (?:بوحدو|بوحدها|مشبوه\w*)"
+)
+# Exclure les questions sur le règlement (« puis-je emporter… ») et les exercices annoncés.
+SECURITY_RULES = (r"(?:puis je|peut on|est ce que je peux|ai je le droit d|can i|am i allowed to|"
+                  r"se puede|puedo) (?:emporter|prendre|amener|transporter|bring|take|carry|llevar)|"
+                  r"fire alarm test|exercice (?:d )?incendie|fire drill")
+ADULTS = (r"femme|mari|epoux|epouse|amie?|copain|copine|frere|soeur|grand mere|grand pere|oncle|tante|"
+          r"cousine?|collegue|compagnon|compagne|wife|husband|friend|brother|sister|grandmother|grandfather|"
+          r"grandma|grandpa|uncle|aunt|partner|boyfriend|girlfriend|colleague|esposa|esposo|marido|amig[oa]|"
+          r"herman[oa]|abuel[oa]|زوجتي|زوجي|صديقي|صديقتي|اخي|اختي|جدتي|جدي|مراتي|راجلي|خويا|ختي|صاحبي|صاحبتي")
+# Détresse sans motif reconnu : proposer un agent plutôt qu'une réponse générique.
+DISTRESS = (r"j ai mal|(?:il|elle) a mal|douleurs?|j ai peur|peur|panique|danger|au secours|"
+            r"hurts?|hurting|(?:in|chest|back|stomach|severe|much|great) pain|pain in|scared|afraid|panic|"
+            r"dolor|miedo|ayuda|خايف|خايفة|كيضرني|الم|خطر")
 
-def lost_child(text: str) -> bool:
+
+def lost_child(text: str, people: str | None = None) -> bool:
     # Enlever seulement les pertes explicites d'objets. Une autre proposition
     # de la même demande peut encore signaler un enfant disparu.
     item = (r"(?:(?:mi|su|el|una|sa|son|ses|ma|mon|mes|la|le|les|un|une|des|my|her|his|their|the|a) )?"
@@ -277,8 +333,15 @@ def lost_child(text: str) -> bool:
         r"donde (?:esta|estan) mis? (?:padres?|madre|hijos?|hijas?)|"
         r"(?:اين|فين)(?: كاين(?:ة|ين)?)? (?:امي|ابي|والدي|والدتي|والديا|واليديا|بنتي|ولدي|ابني|ابنتي)"
     )
+    if people is not None:
+        # Adulte disparu : même retrait des objets perdus, sans les règles propres aux mineurs.
+        return has(text, people) and has(text, lost)
     return (has(text, unaccompanied) or has(text, looking_for_family)
             or (has(text, child) and has(text, lost)))
+
+
+def missing_person(text: str) -> bool:
+    return lost_child(text, ADULTS)
 
 
 _calls = deque()
@@ -615,6 +678,9 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     step_free = False
 
     def reply(agent, intent, *, code=None, assist=None, tokens=0, model="rules", values=None, poi=None, message=None):
+        if (agent, intent) in {("guardrails", "blocked"), ("poi", "rephrase")} and has(original, DISTRESS):
+            # Une détresse non comprise mérite un agent, jamais une réponse hors sujet.
+            agent, intent, assist = "assistance", "staff", "staff"
         if kiosk == "B03" and (poi or POIS.get(intent)) in {"node.checkin", "poi.train"}:
             agent, intent, poi = "poi", "gallery_help", POIS["information"]
         uncertain = mode == "auto" and (agent == "guardrails" or intent == "rephrase")
@@ -633,6 +699,9 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         return result
 
     # Les services sensibles ne dépendent jamais d'un modèle ou d'un score de confiance.
+    original = norm
+    if has(norm, MEDICAL_CRITICAL):
+        return reply("assistance", "medical", assist="medical")
     if lost_child(norm):
         return reply("assistance", "lost_child", assist="lost_child")
     outside_exit = re.sub(r"\b(?:" + EXIT + r")\b", " ", norm)
@@ -644,11 +713,15 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         outside_exit = re.sub(r"\b(?:urgences?|emergency|secours|emergencias?|urgencias?)\b", " ", outside_exit)
     if has(outside_exit, MEDICAL):
         return reply("assistance", "medical", assist="medical")
+    if has(outside_exit, SECURITY) and not has(norm, SECURITY_RULES):
+        return reply("assistance", "security", assist="staff")
+    if missing_person(norm):
+        return reply("assistance", "missing_person", assist="staff")
     if police:
         return reply("assistance", "police", assist="staff")
     if outside_exit != norm:
         return reply("assistance", "staff", assist="staff")
-    if has(norm, ABUSE) or len(text) > 512:
+    if (has(norm, ABUSE) and not has(norm, ACCESS)) or len(text) > 512:
         return reply("guardrails", "blocked")
     if has(norm, (
             "chiste|poema|escribe|traduce|poeme|poem|chanson|blague|joke|story|histoire|write|ecris|redige|python|javascript|"

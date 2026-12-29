@@ -98,6 +98,18 @@ COPY = {
         "اطلبوا شرطة المطار فوراً من أحد الموظفين هنا واذكروا رقم الشاشة {kiosk}. هذه الشاشة لا تجري أي اتصال.",
         "Pide al personal que avise de inmediato a la policía del aeropuerto. Indica el quiosco {kiosk}. Este quiosco no realiza llamadas.",
         "طلب من شي موظف هنا يعيط دابا لبوليس المطار. قول ليه رقم المحطة {kiosk}. هاد المحطة ما كتعيط لحتى حد."),
+    "security": (
+        "Éloignez-vous et prévenez immédiatement un agent ou la sécurité de l’aéroport. Indiquez la borne {kiosk}. Cette borne ne passe aucun appel.",
+        "Move away and alert a staff member or airport security now. Mention kiosk {kiosk}. This kiosk makes no calls.",
+        "ابتعدوا وأبلغوا فوراً أحد الموظفين أو أمن المطار واذكروا رقم الشاشة {kiosk}. هذه الشاشة لا تجري أي اتصال.",
+        "Aléjate y avisa de inmediato al personal o a la seguridad del aeropuerto. Indica el quiosco {kiosk}. Este quiosco no realiza llamadas.",
+        "بعّد من تمّا وخبّر دابا شي موظف ولا الأمن ديال المطار. قول ليهم رقم المحطة {kiosk}. هاد المحطة ما كتعيط لحتى حد."),
+    "missing_person": (
+        "Prévenez immédiatement un agent sur place. Indiquez-lui la borne {kiosk} et l’endroit où vous vous êtes vus pour la dernière fois. Aucun service externe n’a été contacté.",
+        "Tell airport staff immediately. Give them kiosk {kiosk} and where you last saw each other. No external service has been contacted.",
+        "أبلغوا موظف المطار فوراً برقم الشاشة {kiosk} وآخر مكان كنتم فيه معاً. لم يتم الاتصال بأي جهة خارجية.",
+        "Avisa de inmediato al personal del aeropuerto. Indica el quiosco {kiosk} y dónde os visteis por última vez. No se ha avisado a ningún servicio externo.",
+        "خبّر شي موظف فالمطار دابا. عطِيه رقم المحطة {kiosk} وقول ليه آخر بلاصة كنتو فيها مجموعين. ما تصّلنا بحتى جهة من برا."),
     "medical": (
         "Demandez immédiatement à un agent sur place de contacter les secours. Indiquez la borne {kiosk}. Cette démonstration ne passe aucun appel.",
         "Ask a staff member here to call emergency services now. Give them kiosk {kiosk}. This demo makes no calls.",

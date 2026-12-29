@@ -171,6 +171,17 @@ class Terminal(unittest.TestCase):
             self.assertFalse(result["delivered"])
             self.post("transfer", 409, session_id=self.sid, remember=True)
 
+    def test_emergency_needs_no_flight_feed(self):
+        with patch("services.terminal.api.feed", side_effect=AssertionError("no network")):
+            for text, intent in (("Mi hijo no respira", "medical"),
+                                 ("Il y a de la fumée dans les toilettes", "security"),
+                                 ("Ma femme a disparu", "missing_person")):
+                r = self.post("ask", session_id=self.sid, text=text, language_mode="auto")
+                self.assertEqual((r["agent"], r["intent"]), ("assistance", intent))
+                self.assertIn("B01", r["message"])
+                self.assertFalse(r["poi"] or r["flight_code"])
+        self.assertFalse(lab.requests)
+
     def test_assist_and_ack(self):
         with patch("services.terminal.api.feed", side_effect=AssertionError("no network")):
             r = self.post("ask", session_id=self.sid, text="Je ne trouve plus mon enfant")

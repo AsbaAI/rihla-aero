@@ -205,7 +205,7 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
     // Le flux WebRTC décalé de 220 ms doit avoir livré la dernière syllabe.
     // Une salutation seule peut précéder une vraie demande après une
     // respiration. Un nouveau mot ou la reprise de la voix annule ce délai.
-    const end = gated && !confirmation && freshHint === "greeting" ? 1.44 :
+    const end = !confirmation && freshHint === "greeting" ? 1.44 :
       freshHint === "unfinished" ? (slow ? 1.16 : .90) :
       freshHint === "complete" && !slow && !hesitant ? (settled ? .28 : .32) :
       gated && confirmation && duration < .65 && !slow ? .34 :

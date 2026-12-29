@@ -1023,7 +1023,7 @@ function dialog(key) {
   routeFinish.cancel();
   direct.cancel();
   displayTranscript();
-  endConversation(["services", "nextBoarding", "help", "police", "staff", "medical", "lost_child",
+  endConversation(["services", "nextBoarding", "help", "police", "security", "staff", "medical", "lost_child",
     "scanning", "confirm", "sport"].includes(key));
   if (key !== "speak") camera.stop();
   dismiss();
@@ -2005,7 +2005,7 @@ function assist(kind, message, intent) {
   $("send").disabled = false;
   show("reply");
   $("comfortOffer").hidden = true;
-  dialog(intent === "police" ? "police" : kind || "help");
+  dialog(intent === "police" || intent === "security" ? intent : kind || "help");
   if (!state || state.web_demo || state.profile === "passenger") {
     content.append(element("strong", t("kiosk") + " " + kiosk, "helpKiosk"));
     if (message) content.append(element("p", message));

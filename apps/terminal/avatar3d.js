@@ -484,6 +484,7 @@ export function createAvatar(canvas) {
     seated = 0,
     attentive = 0,
     speaking = false,
+    mouth = null,
     changedAt = 0,
     transitionUntil = 0,
     frame = 0,
@@ -608,10 +609,9 @@ export function createAvatar(canvas) {
         0.084 * heart +
         0.049 * cheer,
     );
-    led.mouth.value =
-      (speaking || state === "talk") && !reduce.matches
-        ? 0.53 + 0.34 * Math.sin(t * 17.6) + 0.117 * Math.cos(t * 9.41)
-        : 0;
+    if (reduce.matches || (!speaking && state !== "talk")) led.mouth.value = 0;
+    else if (mouth) led.mouth.value = Math.max(0, Math.min(1, (mouth() - .15) * 1.3));
+    else led.mouth.value = .53 + .34 * Math.sin(t * 17.6) + .117 * Math.cos(t * 9.41);
     armRight({
       wave: wave + 0.54 * celebrate,
       point: point + right,
@@ -687,8 +687,9 @@ export function createAvatar(canvas) {
       schedule();
     },
     // La synthèse peut coïncider avec le salut ou le geste de scan.
-    setSpeaking(enabled) {
+    setSpeaking(enabled, opening = null) {
       if (closed) return;
+      mouth = enabled ? opening : null;
       if (speaking === Boolean(enabled)) return;
       speaking = Boolean(enabled);
       if (compact) schedule();

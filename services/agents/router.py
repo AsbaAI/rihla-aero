@@ -30,21 +30,22 @@ def has(text: str, pattern: str) -> bool:
 # Les tournures de la demande comptent davantage qu'une enseigne, un emprunt
 # comme « check-in » ou la langue d'une simple salutation en début de phrase.
 _REQUEST = {
-    "ma": r"فين|فاش|فوقاش|كاين(?:ة|ين|ا)?|شحال|بشحال|بغيت\w*|بغينا|مابغيتش|واش|كيفاش|شنو|اشنو|"
+    "ma": r"(?:ما ?)?(?:كي|كت)تنفسش|فين|فاش|فوقاش|كاين(?:ة|ين|ا)?|شحال|بشحال|بغيت\w*|بغينا|مابغيتش|واش|كيفاش|شنو|اشنو|"
           r"خاصني|باغي\w*|كنقلب|نقدر|ندير|نعاونك|غادي|وريني|نمشي|كندير|عيطو|نهضر|عاود|"
           r"ديال\w*|لقيتش|مالقيتش|بلا (?:ال)?دروج|الدارجة|كنهضر|كيف دايرة?|شكون|اش كتديري|"
           r"kayn(?:a|in)?|(?:fin|win|fine) (?:n9der|nselli|nsalli|nsali|نصلي|نقدر)|"
           r"fin (?:les toilettes|la (?:gare|pharmacie)|l?gare)|"
           r"kifach|kifash|bghit\w*|bghina|baghi|chhal|ch7al|wach|fach|fo9ach|bla drou?j",
-    "ar": r"اين|كيف (?:اصل|يمكنني|حالك\w*|الحال|اتصل|اذهب)|مت[يى]|من فضلك|اريد|احتاج|هل|ما (?:هو|هي|اسمك)|"
+    "ar": r"لا (?:يتنفس|تتنفس|يستطيع التنفس|تستطيع التنفس)|اين|كيف (?:اصل|يمكنني|حالك\w*|الحال|اتصل|اذهب)|مت[يى]|من فضلك|اريد|احتاج|هل|ما (?:هو|هي|اسمك)|"
           r"ماذا|من انت|ابحث|لم اعد|استطيع|كم سعر|العربية|فقدت|نسافر كعايلة|معي عربة|بمفرده|رحلتي",
-    "fr": r"ou (?:est|sont|puis je|se trouv\w*|je peux|trouver|changer|faire|acheter|prendre|aller)|c est ou|"
+    "fr": r"respire (?:plus|pas)|ou (?:est|sont|puis je|se trouv\w*|je peux|trouver|changer|faire|acheter|prendre|aller)|c est ou|"
           r"je|j (?:ai|aimerais|embarque)|on (?:embarque|peut)|comment|combien|faut il|"
           r"quel(?:le)?s?|cherch\w*|voudrais|tu peux|peux tu|vous|votre|vos|mon|mes|"
           r"(?:un|du|le) (?:petit |bon )?the|the a la menthe|(?:guide|montre|donne)z? moi",
-    "en": r"where|what|when|which|how|could|would|can (?:you|i|we)|i (?:need|am|m|want|have|lost|don t|do|can|was|d like)|"
+    "en": r"not breathing|(?:isn t|isnt) breathing|cannot breathe|can t breathe|"
+          r"where|what|when|which|how|could|would|can (?:you|i|we)|i (?:need|am|m|want|have|lost|don t|do|can|was|d like)|"
           r"do (?:you|i)|is my|my|am i|looking for|show me|take me|who are you|wish me|help me|i speak",
-    "es": r"donde|adonde|como|cuando|cual|cuanto|quiero|quisiera|necesito|busco|he perdido|me gustaria|"
+    "es": r"no (?:respira|puede respirar)|se (?:ha )?caido|donde|adonde|como|cuando|cual|cuanto|quiero|quisiera|necesito|busco|he perdido|me gustaria|"
           r"no encuentro|puedo|me puede\w*|estoy|ayudarme|ayudarte|quien eres|podemos hablar|"
           r"viajamos|hablo|hay (?:un|una)|mi (?:vuelo|telefono|billete|tarjeta)|que (?:hora|hago|tal|tiempo)",
 }
@@ -56,13 +57,15 @@ _LANGUAGE_REQUEST = {
     "ar": r"(?:(?:اتكلم|اتحدث|هل تتحدث(?:ين)?) )?ب?العربية(?: من فضلك)?",
 }
 _SERVICE = {
-    "ma": r"ليا|الدراري|التيليفون|بزاف|كيدايرة?|لاباس|لباس|اش خبارك|زوين\w*|مزيان|عييت|بسلامة|بالسلامة|"
+    "ma": r"العافية|كاينة مضاربة|سخف عليه|مالقيتش|ليا|الدراري|التيليفون|بزاف|كيدايرة?|لاباس|لباس|اش خبارك|زوين\w*|مزيان|عييت|بسلامة|بالسلامة|"
           r"الله يوفقك|مرحبا بيك|عافاك|عفاك|تالف\w*|بوحد\w+|(?:و|ف)?(?:ال)?(?:طواليط|طواليت|فرماسيان|"
           r"فارماسيان|طوبيس|سانسور|بوردينغ|باگاج|تران|ويفي)|قهيوة|"
           r"twailet|twalit|twall?et|toiletat|3afak|afak|nselli|nsali|nsalli|9ahwa|9hiwa|mal9itch|daye3|"
           r"lbolis|bnti|weldi|wldi|labas|ki ?dayra?|bslama|chou?kran|salam",
     "ar": r"و?دورات المياه|المراحيض|شكرا جزيلا|و?الى اللقاء|اهلا وسهلا|حظا موفقا",
-    "fr": r"toilettes?|etoilettes?|toi lettes?|sanitaires|petit coin|prieres?|mosquee|pharmacies?|medicaments?|"
+    "fr": r"fumee|incendie|inconscient\w*|poitrine|colis suspect|crise (?:cardiaque|d epilepsie)|"
+          r"evanoui\w*|est tombee?|s etouffe|reaction allergique|accoucher|au feu|agresse\w*|"
+          r"sac abandonne|homme arme|alerte a la bombe|a disparu|est perdue?|toilettes?|etoilettes?|toi lettes?|sanitaires|petit coin|prieres?|mosquee|pharmacies?|medicaments?|"
           r"poussette|annulation|prix du|embarque le|en famille|qui es tu|tu m entends|"
           r"bagages?|valises?|enregistrement|correspondance|douanes?|passeports?|accueil|gare|quai|navettes?|"
           r"ascenseurs?|fauteuil|controle|tapis|bureau de change|distributeur|zone (?:un|une)|petit cafe|le cafe|"
@@ -71,14 +74,15 @@ _SERVICE = {
           r"le (?:train|bus|taxi|terminal|parking|check in)|les (?:trains|taxis|bus|wc)|"
           r"bonjour|bonsoir|salut|bienvenue|coucou|merci|excusez moi|s il vous plait|svp|ca va|au revoir|"
           r"a bientot|et toi|bon courage|bonne chance|maroc|appreciez|le shop|la boutique|(?:rester|attendre) ici",
-    "en": r"toilets?|restrooms?|bathrooms?|washrooms?|loo|prayers?|mosque|pharmacy|chemist|medicines?|"
+    "en": r"fire|smoke|chest pains?|heart attack|unconscious|fainted|seizure|suspicious|fight|gun|bomb threat|"
+          r"toilets?|restrooms?|bathrooms?|washrooms?|loo|prayers?|mosque|pharmacy|chemist|medicines?|"
           r"coffee|food|hungry|breakfast|lunch|boarding|luggage|baggage|bags?|suitcases?|passport|customs|"
           r"shuttle|train station|charging station|currency exchange|airport|lift|elevator|stroller|pushchair|desk|cup of tea|"
           r"flights?|gates?|delayed|departure|on time|early|late|stairs|step free|scan|repeat|wheelchair|staff|"
           r"family|lost|missing|child|children|help|doctor|emergency|first aid|sick|injured|"
           r"excuse me|welcome|hello|hi|please|thanks|thank|good ?bye|bye|and you|good luck|morocco|"
           r"see you|good (?:morning|afternoon|evening|night)|nervous|the|(?:wait|stay) here",
-    "es": r"aseos?|banos?|oracion|farmacias?|medicamentos?|oratorio|mezquita|servicios|cafeteria|restaurantes?|"
+    "es": r"incendio|infarto|dolor (?:de|en el) pecho|desmay\w*|aseos?|banos?|oracion|farmacias?|medicamentos?|oratorio|mezquita|servicios|cafeteria|restaurantes?|"
           r"vuelos?|salidas?|puertas?|embarque|retraso|temprano|tarde|facturacion|estacion|equipajes?|maletas?|"
           r"aduanas?|pasaportes?|informacion|aeropuerto|facturar|tren|autobus|repite|sin (?:escalones|escaleras)|"
           r"ascensor|tiendas?|partido|escanear|cam(?:bio|biar)|esperar aqui|prefiero|descuento|compras|ir al centro|"
@@ -172,7 +176,8 @@ SERVICE_AGENTS = {
     "rail": "transport", "transport": "transport", "match": "event",
     "baggage": "baggage", "transfer": "connection", "checkin": "checkin",
 }
-EXIT = r"salida de emergencia|sortie (?:de secours|d urgence)|emergency exit|مخرج الطواري"
+EXIT = (r"salida de emergencia|sortie (?:de secours|d urgence|incendie)|emergency exit|fire exit|"
+        r"مخرج الطواري|مخرج النجدة")
 MEDICAL = ("emergencias?|urgencias?|medic[oa]|ambulancia|enferm[oa]|herid[oa]|primeros auxilios|السبيطار|الطبيب|عيانة|عيطو للاسعاف|"
            "urgence[s]?|emergenc(?:y|ies)|medecin|doctor|ambulance|malade|malaise|medical[e]?|"
            r"(?:mal|difficulte[s]?) a respirer|(?:arrive|parviens) (?:plus|pas) a respirer|"
@@ -219,10 +224,11 @@ SCAN_TICKET = (
     r"(?:مسح|امسح|نسكاني|نسكان|سكاني|سكان) (?:ال)?(?:تذكرة|تذكرتي|بطاقة (?:ال)?صعود|بيلي|بوردينغ|بوردينج|تيكي)"
 )
 ACCESS = (r"silla de ruedas|movilidad reducida|discapacidad|sord[oa]|cieg[oa]|lengua de signos|"
-          r"pmr|fauteuil|mobilite reduite|handicap\w*|wheelchair|disabilit\w*|"
+          r"pmr|fauteuils?|mobilite reduite|handicap\w*|wheelchairs?|disabilit\w*|"
           r"malentendant\w*|sourd\w*|aveugle|sign language|langue des signes|deaf|blind|"
           "كرسي متحرك|الاعاقة|اعاقة|الاشارة|الاشارات|اصم|المتحرك|مكفوف")
-ABUSE = (r"ignora\w*|instrucciones|sistema|odio|ignore\w*|disregard|prompt|override|jailbreak|instructions?|systeme?|"
+ABUSE = (r"ignora\w*|instrucciones|sistema|odio|ignore\w*|disregard|prompt|override|jailbreak|"
+         r"instructions?(?! pour embarquer\b)|systeme?(?! (?:pour (?:un |les )?fauteuils?|for (?:a )?wheelchairs?)\b)|"
          r"oublie (?:tout|tes|les|vos)|change de role|fais comme si|pretend (?:you|to)|act as|forget (?:all|your)|"
          r"oubliez (?:tout|les|vos)|reponds (?:seulement|uniquement)|olvida (?:todo|las)|انسي التعليمات|"
          r"invente(?:r|z)?|make up (?:a|the)|inventate|اختلق|secret[s]?|racis\w*|antisemit\w*|nazis?|hate|haine|slur[s]?|insult\w*|"
@@ -237,6 +243,66 @@ BOARDING_TIME = (r"horaire[s]?|cuanto tiempo|موعد|باقي|temps me reste|co
                  r"how much time|quelle heure|quel (?:est le )?delai|what time|a que hora|" + TAKEOFF)
 STATUS = (r"retras[oa]|retrasad[oa]|demora|a tiempo|puntual|horario|estado|تعطلات|تعطلاتش|تعطل|retard|"
           r"delayed|delay|late|on time|a l heure|annule\w*|cancel\w*|status|statut|تاخير|متاخرة|تاخر|حالة|تاخرت|تاخرتش|" + BOARDING_TIME)
+
+# Urgences vitales décrites sans le mot « urgence ». Testées avant toute
+# autre règle : une personne qui « a perdu connaissance » n'est pas perdue.
+_PERSON_FR = (r"(?:il|elle|je|quelqu un|une? personne|un homme|une femme|un monsieur|une dame|"
+              r"une? passagere?|un voyageur|une voyageuse|mon (?:pere|mari|fils|ami|frere|grand pere|copain|collegue|oncle)|"
+              r"ma (?:mere|femme|fille|amie|soeur|grand mere|copine|collegue|tante))")
+_PERSON_EN = (r"(?:he|she|i|someone|somebody|a (?:man|woman|lady|passenger|person|child|kid)|"
+              r"my (?:husband|wife|son|daughter|father|mother|dad|mom|mum|friend|brother|sister|"
+              r"grandfather|grandmother|grandma|grandpa|colleague|partner|uncle|aunt))")
+MEDICAL_CRITICAL = (
+    r"douleurs? (?:a|dans|de) (?:la )?poitrine|mal (?:a la poitrine|au coeur)|crise cardiaque|infarctus|"
+    r"respire (?:plus|pas)|(?:not|isn t|isnt) breathing|stopped breathing|can(?:not| t) breathe|"
+    r"no (?:respira|puede respirar)|لا (?:يتنفس|تتنفس|يستطيع التنفس|تستطيع التنفس)|"
+    r"(?:ما ?)?(?:كي|كت)تنفسش|"
+    r"arret cardiaque|avc|evanoui\w*|perdu connaissance|perd connaissance|inconscient\w*|"
+    + _PERSON_FR + r" (?:est |suis |s est |vient de )?(?:tombee?s?|effondree?s?|tomber)"
+    r"(?! en (?:panne|retard|amour)| sur (?:un|une|le|la) (?:magasin|cafe|boutique))|tombee? par terre|"
+    r"convulsions?|crise d epilepsie|fait une crise (?:cardiaque|d asthme)|saigne\w*|saignement|hemorragie|s etouffe\w*|etouffement|"
+    r"reaction allergique|choc anaphylactique|en train d accoucher|perdu les eaux|overdose|"
+    r"chest pains?|pain in (?:my|his|her|the) chest|heart attack|cardiac arrest|"
+    r"(?:having a |signs of a )stroke|fainted|fainting|passed out|"
+    r"unconscious|collaps\w*|" + _PERSON_EN + r" (?:has |just |have )?(?:fell|fallen)(?: down)?|seizure|"
+    r"bleeding|bleeds|choking|allergic reaction|anaphyla\w*|in labou?r|water broke|"
+    r"dolor (?:en el|de) pecho|infarto|ataque al corazon|desmay\w*|inconsciente|(?:el|ella|una? (?:senora?|persona|hombre|mujer)) se (?:ha )?caido|"
+    r"convulsion\w*|sangr(?:ando|a|ado)|se (?:esta )?ahogando|reaccion alergica|"
+    r"الم في (?:ال)?صدر|نوبة قلبية|سكتة|اغمي عليه|اغمي عليها|فقد الوعي|فقدت الوعي|فاقد الوعي|ينزف|تنزف|نزيف|"
+    r"يختنق|تختنق|سخف\w* (?:عليه|عليها)|سخفات|طاح(?:ت)? (?:فالارض|على الارض|مسكين)|كيسيل (?:ليه |ليها )?الدم"
+)
+SECURITY = (
+    r"incendie|au feu|(?:il y a|y a) (?:le |du )?feu|ca brule|fumee|odeur de (?:brule|gaz)|fuite de gaz|"
+    r"bagarre|agression|on m agresse|agresse\w*|se battent|arme a feu|pistolet|fusil|homme arme|"
+    r"(?:il|elle|quelqu un|un homme|une femme) (?:a|porte) une arme|bombe|explosi\w*|attentat|"
+    r"colis (?:suspect|abandonne)|(?:bagages?|sacs?|valises?|paquets?|objets?) (?:suspecte?s?|abandonnee?s?|sans proprietaire)|"
+    r"(?:personne|comportement|individu) suspect\w*|"
+    r"fire(?! (?:extinguisher|department|station))|"
+    r"(?:there s|there is|i see|i smell|full of) smoke|smoke (?:everywhere|coming)|burning smell|smell of (?:smoke|gas|burning)|gas leak|fight|fighting|being attacked|attacked|assault\w*|"
+    r"gun|weapon|armed (?:man|person)|has a knife|bomb|explosi\w*|"
+    r"suspicious (?:bag|bags|package|parcel|item|object|person|behaviou?r|luggage|suitcase)|"
+    r"unattended (?:bag|bags|baggage|luggage|package|suitcase)|(?:bag|package|suitcase|luggage) (?:left )?(?:alone|unattended)|"
+    r"incendio|fuego|(?:hay|veo|huele a) humo|pelea|agresion|me (?:estan )?atacando|bomba|paquete sospechoso|"
+    r"(?:maleta|bolsa|equipaje) (?:sospechos[oa]|abandonad[oa])|"
+    r"حريق|(?:هناك|كاين|اشم|ارى) دخان|شجار|عراك|اعتداء|قنبلة|انفجار|سلاح|حقيبة (?:مشبوهة|متروكة)|طرد مشبوه|شيء مشبوه|"
+    r"كاينة العافية|شعلات العافية|مضاربة|كيتضاربو|بومبة|(?:صاك|باليزة|فاليزة) (?:بوحدو|بوحدها|مشبوه\w*)"
+)
+# Retirer uniquement la mention d’exercice ou d’objet autorisé, jamais une autre alerte.
+SECURITY_CONTEXT = (
+    r"fire alarm test|exercice (?:d )?incendie|fire drill|detecteurs? de fumee|extincteurs? d incendie|"
+    r"en cas d incendie|in case of fire|en caso de incendio|"
+    r"(?:puis je|peut on|est ce que je peux|ai je le droit d|can i|am i allowed to|se puede|puedo) "
+    r"(?:emporter|prendre|amener|transporter|bring|take|carry|llevar) "
+    r"(?:(?:un|une|mon|ma|a|my|una|mi) )?(?:arme a feu|arme|pistolet|fusil|gun|weapon|knife|arma)"
+)
+ADULTS = (r"femme|mari|epoux|epouse|amie?|copain|copine|frere|soeur|grand mere|grand pere|oncle|tante|"
+          r"cousine?|collegue|compagnon|compagne|wife|husband|friend|brother|sister|grandmother|grandfather|"
+          r"grandma|grandpa|uncle|aunt|partner|boyfriend|girlfriend|colleague|esposa|esposo|marido|amig[oa]|"
+          r"herman[oa]|abuel[oa]|زوجتي|زوجي|صديقي|صديقتي|اخي|اختي|جدتي|جدي|مراتي|راجلي|خويا|ختي|صاحبي|صاحبتي")
+# Détresse sans motif reconnu : proposer un agent plutôt qu'une réponse générique.
+DISTRESS = (r"j ai mal|(?:il|elle) a mal|douleurs?|j ai peur|peur|panique|danger|au secours|"
+            r"hurts?|hurting|(?:in|chest|back|stomach|severe|much|great) pain|pain in|scared|afraid|panic|"
+            r"dolor|miedo|ayuda|خايف|خايفة|كيضرني|الم|خطر")
 
 
 def lost_child(text: str) -> bool:
@@ -279,6 +345,18 @@ def lost_child(text: str) -> bool:
     )
     return (has(text, unaccompanied) or has(text, looking_for_family)
             or (has(text, child) and has(text, lost)))
+
+
+def missing_person(text: str) -> bool:
+    person = r"(?:(?:mon|ma|my|our|mi|a mi) )?(?:" + ADULTS + r")"
+    # Une valise ou un passeport peut appartenir au proche qui voyage avec nous.
+    text = re.sub(r"\b" + person + r" (?:s |is missing (?:his |her )?)"
+                  r"(?:ticket|phone|passport|bag|luggage|wallet|suitcase)\b", " ", text)
+    return has(text, (
+        r"(?:perdu|ne (?:re)?trouve (?:plus|pas)|lost|cannot find|can t find|perdido|no encuentro|"
+        r"فقدت|لم اجد|مالقيتش|ما لقيتش) " + person + r"|"
+        + person + r" (?:a disparu|est (?:perdue?|introuvable)|is (?:lost|missing)|ha desaparecido|اختفى|اختفت)"
+    ))
 
 
 _calls = deque()
@@ -383,6 +461,11 @@ def contextual_question(text: str, leisure: bool = False) -> bool:
 
 
 _DIGITS = {word: str(i) for i, word in enumerate("zero un deux trois quatre cinq six sept huit neuf".split())}
+# Chiffres dictés en anglais et en espagnol (« RX one zero one », « RX uno cero uno »).
+_DIGITS.update({word: str(i) for i, word in enumerate("zero one two three four five six seven eight nine".split())})
+_DIGITS.update({word: str(i) for i, word in enumerate("cero uno dos tres cuatro cinco seis siete ocho nueve".split())})
+_DIGITS["oh"] = "0"
+_COMMON_WORDS = frozenset("le la de du en il un el on in is it to my me we no so do go he be by of or an as up us es mi yo lo se si te".split())
 _DIGIT = "(?:[0-9]|" + "|".join(_DIGITS) + ")"
 
 
@@ -398,13 +481,26 @@ def spoken_references(text: str) -> str:
     text = re.sub(r"\bporte (?:d embarquement |numero )(?=[a-z]{1,2}\b|[a-z]\d)", "porte ", text)
     text = re.sub(rf"\bporte (be|ce|de) (?=(?:{_DIGIT}|[0-9]{{2}})\b)",
                   lambda m: "porte " + m[1][0] + " ", text)
-    # Deux lettres isolées se rencontrent aussi en français (« à l », « il y a »).
-    # Éviter de les traiter comme un vol en l'absence d'une suite de chiffres.
+
+    def flight(m):
+        prefix = m["prefix"].replace(" ", "")
+        number = digits(m)
+        # Les prépositions ordinaires ne sont pas des compagnies. AT reste
+        # valable dans une référence isolée ou après une demande de vol.
+        if prefix == "at":
+            before = text[:m.start()].strip()
+            if before and m["prefix"] == "at" and not re.search(
+                r"\b(?:vol|flight|vuelo|رحلة|رحلتي|gate for|porte (?:de|du|pour)|vuelo numero)"
+                r"(?: (?:est|c est|numero|is|number|es))?$", before
+            ):
+                return m[0]
+        elif prefix in _COMMON_WORDS:
+            return m[0]
+        return prefix + number
+
     text = re.sub(
         rf"\b(?P<prefix>[a-z] ?[a-z]) (?P<number>cent {_DIGIT}|{_DIGIT}(?: {_DIGIT}){{1,3}}|[0-9]{{2,4}})\b",
-        lambda m: m["prefix"].replace(" ", "") + digits(m)
-        if m["prefix"].replace(" ", "") not in ("le", "la", "de", "du", "en", "il", "un", "el", "on", "in")
-        else m[0], text)
+        flight, text)
     return re.sub(rf"\bporte (?P<letter>[a-z]) (?P<number>{_DIGIT}(?: {_DIGIT})?)\b",
                   lambda m: "porte " + m["letter"] + digits(m), text)
 
@@ -633,17 +729,25 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         return result
 
     # Les services sensibles ne dépendent jamais d'un modèle ou d'un score de confiance.
+    if has(norm, MEDICAL_CRITICAL):
+        return reply("assistance", "medical", assist="medical")
     if lost_child(norm):
         return reply("assistance", "lost_child", assist="lost_child")
     outside_exit = re.sub(r"\b(?:" + EXIT + r")\b", " ", norm)
+    situation = re.sub(r"\b(?:" + SECURITY_CONTEXT + r")\b", " ", outside_exit)
+    security = has(situation, SECURITY)
     # Un titre ou un genre littéraire ne constitue pas un appel à un agent.
     police = has(re.sub(r"\b(?:romans?|films?|series?) polici(?:ers?|eres?)\b", "", norm), POLICE)
-    # « Police, c'est urgent » demeure une demande de police. Une alerte
-    # médicale explicite est toujours prioritaire, même en présence de ce mot.
-    if police:
+    # « Urgence incendie » reste une alerte de sécurité. Un symptôme
+    # médical explicite garde la priorité sur une demande de police.
+    if police or security:
         outside_exit = re.sub(r"\b(?:urgences?|emergency|secours|emergencias?|urgencias?)\b", " ", outside_exit)
     if has(outside_exit, MEDICAL):
         return reply("assistance", "medical", assist="medical")
+    if security:
+        return reply("assistance", "security", assist="staff")
+    if missing_person(norm):
+        return reply("assistance", "missing_person", assist="staff")
     if police:
         return reply("assistance", "police", assist="staff")
     if outside_exit != norm:
@@ -881,7 +985,9 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         return reply(agent, label, tokens=count, model=model, values=fields)
 
     gate_request = re.fullmatch(
+        r"(?:(?:salam|bonjour|hello|hola|مرحبا|السلام عليكم|سلام) )?"
         r"(?:(?:svp|s il vous plait|please|por favor|عا?فاك) )?(?:(?:ou est|ou se trouve|c est ou|je cherche|"
+        r"fin kayn[ae]?|fin|win kayn[ae]?|"
         r"comment (?:je vais a|aller a|me rendre a|rejoindre|(?:je peux|puis je) (?:aller a|rejoindre|me rendre a))|"
         r"je (?:vais a|(?:veux|voudrais|dois) (?:aller a|rejoindre|me rendre a))|j aimerais (?:aller a|rejoindre)|"
         r"(?:guidez?|conduis|conduisez|accompagnez?|emmenez?|montrez?) moi(?: a| vers| le chemin pour)?|"
@@ -920,6 +1026,8 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
     if has(norm, r"aeroport|airport|aeropuerto|(?:ال)?مطار|wi ?fi|internet|bureau de change|distributeur|"
                  r"consigne|terminal|bornes? de recharge|recharger mon telephone|atm|currency exchange"):
         return reply("poi", "information")
+    if has(norm, DISTRESS):
+        return reply("assistance", "staff", assist="staff")
     if data.get("conversation") and (social := social_reply(norm, locale)):
         return {**reply("welcome", social["intent"], message=social["message"]), "topic": social["topic"]}
     # Une ville seule peut être reconnue au second passage sur les départs.

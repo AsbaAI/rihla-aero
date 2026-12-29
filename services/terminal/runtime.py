@@ -17,6 +17,9 @@ from .navigation import navigate
 from .schemas import Settings
 
 
+SESSIONS_PER_KIOSK = 32
+
+
 def advance_demo(data, minutes):
     """Seul le jeu de données fictif a une horloge figée entre les bornes."""
     if not minutes:
@@ -176,7 +179,9 @@ class Lab:
     def new(self, kiosk, lang):
         with self.lock:
             self.clean()
-            if len(self.sessions) >= 32:
+            # Préserver les places des autres bornes même si une borne est saturée.
+            if (len(self.sessions) >= SESSIONS_PER_KIOSK * len(ORIGINS)
+                    or sum(s.kiosk == kiosk for s in self.sessions.values()) >= SESSIONS_PER_KIOSK):
                 raise HTTPException(429, "CAPACITY")
             sid = secrets.token_urlsafe(24)
             self.sessions[sid] = Journey(kiosk=kiosk, lang=lang)

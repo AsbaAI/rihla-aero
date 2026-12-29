@@ -101,6 +101,9 @@ export function pauseHint(text, confirmation) {
   const words = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   if (confirmation && spokenDecision(text) !== "other") return "complete";
+  if (!confirmation &&
+      /^(?:bonjour|bonsoir|salut|excusez moi|hello|hi|good (?:morning|evening)|excuse me|hola|buenos dias|buenas (?:tardes|noches)|مرحبا|مرحبا بك|سلام|(?:ال)?سلام عليكم|عافاك|salam(?: alaykoum)?|marhba)(?: (?:nouria|نوريا))?$/u.test(words))
+    return "greeting";
   if (/(?:^| )(?:euh+|heu+|hum+|uh+|um+|je cherche|je voudrais|plutot|en fait|sans|mais|ou|et|a la|les|le|la|non|not|and|or|but|instead|looking for|the|quiero|busco|pero|sin|y|o|no|بغيت|ماشي|فين|اين|اريد|بدون|او|و|bghit|fin|machi)$/u.test(words))
     return "unfinished";
   return matchesEnding(requestEnding(text)) ? "complete" : null;

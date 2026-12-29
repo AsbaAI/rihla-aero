@@ -18,6 +18,11 @@ for (const [language, languages] of [[null, ["fr", "en", "ar", "es"]], ["ma", ["
 }
 for (const phrase of ["Où sont les toilettes ?", "Where are the restrooms?", "¿Los baños?",
   "أين دورات المياه؟", "فين الطواليط؟"]) assert.equal(pauseHint(phrase), "complete", phrase);
+for (const phrase of ["Bonjour NourIA !", "Hello", "¡Hola!", "مَرْحَبًا", "السلام عليكم", "سلام", "عافاك"]) {
+  assert.equal(pauseHint(phrase), "greeting");
+  assert.notEqual(pauseHint(phrase, true), "greeting");
+}
+assert.equal(pauseHint("Bonjour, les toilettes ?"), "complete");
 for (const phrase of ["Je voudrais…", "La salle de prière ou la…", "The pharmacy or…", "The pharmacy but", "Busco la…",
   "Los baños o…", "أريد", "الصيدلية أو…", "بغيت", "La gare… non…"])
   assert.equal(pauseHint(phrase), "unfinished", phrase);
@@ -31,7 +36,7 @@ function endpoint(hint, { slow, continuing, pause, confirmation, floor = .01, fr
   if (pause) for (let i = 0; i < pause / 20; i++) assert.equal(block(false), undefined);
   if (continuing) for (let i = 0; i < (continuing === true ? 25 : continuing / 20); i++)
     assert.equal(block(true), undefined);
-  for (let i = 1; i <= 70; i++) if (block(false)) return 20 * i;
+  for (let i = 1; i <= 80; i++) if (block(false)) return 20 * i;
 }
 // 220 ms de décalage WebRTC, puis au moins trois trames de marge.
 assert.equal(endpoint("complete"), 280);
@@ -39,6 +44,8 @@ assert.equal(endpoint("complete", { frames: 16, continuing: 160 }), 280);
 assert.equal(endpoint("complete", { frames: 16, continuing: 160, floor: .29 }), 640);
 assert.equal(endpoint("complete", { frames: 16, continuing: 220 }), 640);
 assert.equal(endpoint("complete", { continuing: true }), 400);
+assert.equal(endpoint("greeting"), 1440);
+assert.equal(endpoint("greeting", { pause: 1280, continuing: true }), 640);
 assert.equal(endpoint("complete", { floor: .29 }), 320);
 assert.equal(endpoint("complete", { frames: 12 }), 320);
 assert.equal(endpoint(undefined, { floor: .29 }), 480);

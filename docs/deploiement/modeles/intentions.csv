@@ -1,0 +1,6 @@
+secteur,langue,demande,intention,donnee_fiable,decision_si_valide,repli,etat
+Transversal,fr,Où est le point d’aide ?,information,plan approuvé,guider vers poi.help,relais humain,EXEMPLE
+Stade,fr,Bloc 112 sans escalier,acces_tribune,sectorisation et ouverture,guider si accès autorisé,agent de tribune,A_DEVELOPPER
+Gare,fr,Mon train a changé de voie,voie_train,départ et voie confirmés,recalculer le trajet,affichage officiel,A_DEVELOPPER
+Hôpital,fr,Je cherche la consultation,accueil_public,annuaire public,guider vers accueil,personnel hospitalier,A_DEVELOPPER
+Centre commercial,fr,La pharmacie est-elle ouverte ?,horaires,annuaire à jour,afficher les horaires,information du centre,A_DEVELOPPER

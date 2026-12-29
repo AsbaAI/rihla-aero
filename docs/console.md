@@ -1,10 +1,12 @@
 # Piloter les bornes NourIA
 
+> La console agit sur le laboratoire local. Elle reste inaccessible dans les profils web interactifs et le kit plan. Voir la [matrice des installations](deploiement/README.md).
+
 Lancer `python3.12 demarrer.py --demo` (Windows `py -3.12 demarrer.py --demo`). Ouvrir la [console](http://127.0.0.1:8765/admin/) sur le poste d’administration et la [borne B01](http://127.0.0.1:8765/) dans un second onglet. Saisir dans la console la clé affichée dans le terminal privé. La démo emploie les vols fictifs et ignore le fournisseur de modèle externe.
 
 ## Régler le parcours passager
 
-Dans **Parcours passager**, les réglages concernent les deux bornes, sauf l’orientation qui se mesure séparément. Les aperçus du motif et des directions montrent le brouillon. **Appliquer les réglages** publie les modifications de tous les onglets. **Annuler les modifications** recharge le profil en vigueur. Ces réglages n’imposent aucun redémarrage des capteurs.
+Dans **Parcours passager**, les réglages concernent les trois bornes, sauf l’orientation qui se mesure séparément. Les aperçus du motif et des directions montrent le brouillon. **Appliquer les réglages** publie les modifications de tous les onglets. **Annuler les modifications** recharge le profil en vigueur. Ces réglages n’imposent aucun redémarrage des capteurs.
 
 ### Accueil et confort
 

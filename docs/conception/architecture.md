@@ -1,5 +1,7 @@
 # Décisions à prendre en atelier
 
+> Pour les installations actuelles, voir [l’architecture exécutable et les flux de données](../deploiement/architecture.md).
+
 > Document initial du Sprint 0. Le [guide de la version 0.2](../exploitation.md) précise les fonctions effectivement intégrées.
 
 Statut initial des dix décisions • proposées. Aucun accord du site n’est supposé. Inscrire date, décision, responsable et preuve lors de la revue. Les responsabilités sont des rôles à attribuer.

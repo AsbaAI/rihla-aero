@@ -1,0 +1,23 @@
+digraph site {
+  graph [bgcolor="#F7FAF8" pad=0.28 nodesep=0.32 ranksep=0.45
+         fontname="DejaVu Sans" fontsize=13 fontcolor="#103F39" color="#A3C5B9" style=rounded]
+  node [shape=box style="filled,rounded" color="#90BEB1" fillcolor="#FFFFFF"
+        fontname="DejaVu Sans" fontsize=12 fontcolor="#143E38" margin="0.18,0.12"]
+  edge [arrowsize=0.72 penwidth=1.35 color="#227362" fontname="DejaVu Sans" fontsize=11 fontcolor="#254E46"]
+  browser [label="Écran tactile • navigateur administré\nPermissions locales du poste" fillcolor="#105447" fontcolor=white]
+  subgraph cluster_host {
+    label="HÔTE DÉDIÉ   /   un seul profil actif" margin=17
+    proxy [label="NGINX • certificat client requis\nFiltrage du nom DNS et des accès"]
+    multi [label="Borne multimédia\nservices.main • 8765" fillcolor="#D2EDE4"]
+    plan [label="Kit plan\nservices.integration • 8770" fillcolor="#D2EDE4"]
+    local [label="Terminal fictif\nWhisper • YOLO • YuNet"]
+    data [label="site.json versionné\nGraphe • libellés • orientation"]
+    proxy -> multi [label="  A · HTTP local"]
+    proxy -> plan [label="  B · HTTP local"]
+    multi -> local [label="  lecture"]
+    plan -> data [label="  lecture"]
+  }
+  browser -> proxy [label="  HTTPS 443 • mTLS"]
+  fids [label="Départs de recette\nLecture seule" fillcolor="#FFF1CE" color="#BE9640"]
+  plan -> fids [label="  Option HTTPS" style=dashed color="#A37924"]
+}

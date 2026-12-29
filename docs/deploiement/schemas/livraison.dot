@@ -1,0 +1,20 @@
+digraph livraison {
+  graph [bgcolor="#F7FAF8" pad=0.28 nodesep=0.32 ranksep=0.45
+         fontname="DejaVu Sans" fontsize=13 fontcolor="#103F39" color="#A3C5B9" style=rounded]
+  node [shape=box style="filled,rounded" color="#90BEB1" fillcolor="#FFFFFF"
+        fontname="DejaVu Sans" fontsize=12 fontcolor="#143E38" margin="0.18,0.12"]
+  edge [arrowsize=0.72 penwidth=1.35 color="#227362" fontname="DejaVu Sans" fontsize=11 fontcolor="#254E46"]
+  build [label="01   Figer le lot\nCode • plan • dépendances • empreintes" fillcolor="#105447" fontcolor=white]
+  test [label="02   Recette isolée\nSondes • TLS • pannes • accessibilité"]
+  gate [label="03   Validation terrain signée ?" shape=diamond style=filled fillcolor="#FFF1CE" color="#BE9640" margin="0.08,0.04"]
+  pilot [label="04   Un poste supervisé\nRéservé aux testeurs" fillcolor="#D2EDE4"]
+  hold [label="Bloquer l’accès • corriger le lot\nReprendre toute la recette" color="#B57660" fillcolor="#FCEDE7"]
+  back [label="Restaurer le lot validé\nSinon maintenir hors service" color="#B57660" fillcolor="#FCEDE7"]
+  report [label="05   Bilan et nouvelle décision\nAucune ouverture automatique"]
+  build -> test -> gate
+  gate -> pilot [label="  Oui"]
+  gate -> hold [label="  Non"]
+  pilot -> report [label="  Conforme"]
+  pilot -> back [label="  Incident"]
+  {rank=same; pilot;hold}
+}

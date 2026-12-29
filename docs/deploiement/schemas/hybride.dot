@@ -1,0 +1,25 @@
+digraph hybride {
+  graph [bgcolor="#F7FAF8" pad=0.28 nodesep=0.32 ranksep=0.45
+         fontname="DejaVu Sans" fontsize=13 fontcolor="#103F39" color="#A3C5B9" style=rounded]
+  node [shape=box style="filled,rounded" color="#90BEB1" fillcolor="#FFFFFF"
+        fontname="DejaVu Sans" fontsize=12 fontcolor="#143E38" margin="0.18,0.12"]
+  edge [arrowsize=0.72 penwidth=1.35 color="#227362" fontname="DejaVu Sans" fontsize=11 fontcolor="#254E46"]
+  request [label="Demande tactile • borne et révision contrôlées\nInterprétation locale" fillcolor="#105447" fontcolor=white]
+  board [label="Vol\nVérifier fraîcheur et porte"]
+  graphie [label="Service\nValider la destination"]
+  social [label="Courtoisie\nFormule locale par défaut"]
+  request -> board
+  request -> graphie
+  request -> social
+  feed [label="FIDS de recette\nGET • départs" color="#BE9640" fillcolor="#FFF1CE"]
+  route [label="Graphe du site\nTrajet autorisé et accessible ?"]
+  selector [label="Modèle de langage\nChoix parmi deux variantes" color="#BE9640" fillcolor="#FFF1CE"]
+  board -> feed [dir=both label="  HTTPS" style=dashed color="#A37924"]
+  board -> route [label="  Si valide"]
+  graphie -> route
+  social -> selector [dir=both label="  HTTPS" style=dashed color="#A37924"]
+  {rank=same;feed;route;selector}
+  reply [label="Affichage local • trajet validé ou refus explicite\nLe point d’aide reste accessible" fillcolor="#D2EDE4"]
+  route -> reply
+  social -> reply [label="  Texte validé"]
+}

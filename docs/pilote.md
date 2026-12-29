@@ -1,5 +1,7 @@
 # NOURIA · Une demande, trois bornes
 
+> Cette démonstration de reprise utilise un serveur partagé. Les installations [sur site](deploiement/sur-site.md) décrites pour une borne fixe n’activent pas la reprise interbornes.
+
 Le passager choisit un trajet à l’accueil. Il peut le reprendre aux formalités, directement en galerie B ou aux deux endroits. Le serveur recalcule les étapes depuis la borne utilisée. Le trajet reste fictif dans tous les profils. Les coordonnées, les temps de marche, les vols, la présence des services et le relais des secours doivent être validés avant une exploitation réelle.
 
 ## Choisir l’écran

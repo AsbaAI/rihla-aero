@@ -1,0 +1,28 @@
+[Unit]
+Description=NOURIA - borne de recette interne
+After=network.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=nouria
+Group=nouria
+WorkingDirectory=/opt/nouria/current
+EnvironmentFile=/etc/nouria/borne.env
+ExecStartPre=/opt/nouria/current/.venv/bin/python -B deploy/verifier.py fichiers
+ExecStart=/opt/nouria/current/.venv/bin/python -B -m uvicorn services.main:app --host 127.0.0.1 --port 8765 --workers 1 --no-access-log --no-proxy-headers
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

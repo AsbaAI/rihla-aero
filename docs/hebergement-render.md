@@ -1,5 +1,7 @@
 # Héberger la démonstration NourIA sur Render
 
+> Render héberge la démonstration. Pour garder le calcul sur site et autoriser uniquement certaines dépendances distantes, consulter le [guide hybride](deploiement/hybride.md).
+
 Le dépôt GitHub peut rester privé. **Pour un essai personnel avec micro et caméra, sélectionner explicitement `render-private.yaml`.** Le fichier par défaut `render.yaml` correspond à une autre démonstration, publique et sans capteurs. Un seul service suffit.
 
 ## Démo personnelle sur téléphone et ordinateur

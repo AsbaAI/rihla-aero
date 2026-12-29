@@ -1,0 +1,23 @@
+digraph voix {
+  graph [bgcolor="#F7FAF8" pad=0.28 nodesep=0.32 ranksep=0.45
+         fontname="DejaVu Sans" fontsize=13 fontcolor="#103F39" color="#A3C5B9" style=rounded]
+  node [shape=box style="filled,rounded" color="#90BEB1" fillcolor="#FFFFFF"
+        fontname="DejaVu Sans" fontsize=12 fontcolor="#143E38" margin="0.18,0.12"]
+  edge [arrowsize=0.72 penwidth=1.35 color="#227362" fontname="DejaVu Sans" fontsize=11 fontcolor="#254E46"]
+  user [label="Navigateur • choix de l’utilisateur" fillcolor="#105447" fontcolor=white]
+  signs [label="Signes • caméra\nMicro coupé • gestes isolés"]
+  vad [label="Voix • micro autorisé\nFiltrage et détection de parole"]
+  user -> signs
+  user -> vad
+  local [label="Serveur multimédia\nWhisper • audio PCM"]
+  cloud [label="OpenAI • GPT Live\nAudio WebRTC direct" color="#BE9640" fillcolor="#FFF1CE"]
+  render [label="Render privé\nSession et échange SDP" color="#BE9640" fillcolor="#FFF1CE"]
+  vad -> local [label="  Sur site"]
+  vad -> render [label="  Offre SDP" color="#A37924" style=dashed]
+  render -> cloud [label="  HTTPS" style=dashed color="#A37924"]
+  vad -> cloud [label="  Micro" color="#A37924" style=dashed dir=both]
+  result [label="Interface de la borne\nValider la demande et lancer une action" fillcolor="#D2EDE4"]
+  local -> result [label="  Texte"]
+  cloud -> result [label="  Transcription" color="#A37924" style=dashed]
+  signs -> result [label="  Commande locale"]
+}

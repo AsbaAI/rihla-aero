@@ -1,0 +1,3 @@
+site,revision,origine,destination,sens,minutes,sans_escalier,ouvert,repere,restriction,verification_terrain,validateur
+XXX,exemple-fictif-01,node.atrium,poi.help,aller,1,true,true,Information,aucune,NON_TESTE,
+XXX,exemple-fictif-01,node.atrium,node.gallery,aller,1,false,true,Galerie,escalier,NON_TESTE,

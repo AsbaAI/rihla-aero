@@ -1,5 +1,7 @@
 # Démo interactive de NourIA sur téléphone et ordinateur
 
+> Pour une installation interne avec certificats et traitement local, suivre [la procédure sur site](deploiement/sur-site.md). Les fonctions du profil privé Render sont détaillées dans [les flux de voix](deploiement/architecture.md).
+
 Ouvrir la borne dans un onglet de navigateur via un accès HTTPS privé ou sur `http://127.0.0.1:8765` depuis le serveur lui-même. Sur téléphone, utiliser Safari ou Chrome directement. Les permissions du navigateur et du système restent nécessaires. Un refus laisse le clavier, les services et les trois vols fictifs accessibles.
 
 ## Démarrage sur Render privé

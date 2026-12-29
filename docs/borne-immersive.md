@@ -35,6 +35,12 @@ Les annonces de bienvenue et de scan sont disponibles dans les cinq langues. L�
 
 Les réponses dynamiques utilisent la synthèse du navigateur. En profil interactif, la conversation continue réutilise le micro et limite chaque extrait à 10 secondes. Le [démarrage personnel](demo-interactive.md) est propre au déploiement privé. Après accord, la confirmation d’un vol peut aussi se faire via **Répondre à voix haute**, puis « oui » ou « non ». La reconnaissance vocale Web Speech peut envoyer le son au fournisseur du navigateur. Désactiver la voix depuis la console si cette configuration ne convient pas. La borne n’enregistre pas les conversations dans une base.
 
+### Piste de développement pour un avatar articulé
+
+Sur un poste de test équipé d’un processeur graphique, comparer l’affichage actuel à un prototype articulé. Conserver le costume et valider les droits du modèle et de l’interprète. Préparer les gestes d’attente, de salut, de marche et de direction. Rejouer les mouvements sur un squelette et tester les collisions des cheveux avec les épaules. Une piste d’étude utilise [MetaHuman Animator](https://dev.epicgames.com/documentation/en-us/metahuman/metahuman-animator-in-unreal-engine) et la [simulation physique des cheveux](https://dev.epicgames.com/documentation/en-us/unreal-engine/hair-physics-in-unreal-engine).
+
+Synchroniser bouche et gestes sur l’horloge du son effectivement joué. L’accès aux échantillons de la synthèse du navigateur varie selon le système. Vérifier la fermeture des lèvres pendant les silences, les sons « m », « p » et « ou », les reprises de parole autorisées et le maintien du guidage protégé. Mesurer le retard image-son et la charge face au rendu actuel en français et en darija. Une [diffusion vidéo interactive](https://dev.epicgames.com/documentation/en-us/unreal-engine/pixel-streaming-in-unreal-engine) ajouterait un flux à qualifier séparément. Ces options ne sont pas incluses dans les gabarits de déploiement.
+
 ## Présence sans clic
 
 - Choisir une source de borne dans la console, ou définir `RIHLA_USB_KIOSK=B01` et `RIHLA_USB_INDEX=1` dans l’environnement du processus avant de démarrer pour ouvrir automatiquement une caméra USB dédiée à l’indice 1. Vérifier l’indice et les autorisations sur le poste. Une seule source de présence par processus, associée à B01, B02 ou B03. Utiliser un périphérique distinct pour les billets.

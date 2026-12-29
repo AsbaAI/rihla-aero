@@ -1,5 +1,7 @@
 # NourIA Aéro · 0.5.0-dev
 
+**[Documentation complète](docs/README.md)** · [Déploiement sur site ou hybride](docs/deploiement/README.md) · [Schémas](docs/deploiement/architecture.md) · [Adaptation à une autre infrastructure](docs/deploiement/adapter.md)
+
 Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa destination, présente un billet fictif ou pose une question. NourIA calcule le trajet, explique la marge avant l’embarquement et ouvre un film local de 12 à 37 secondes selon le nombre de tronçons. Dans le film et la visite 3D, NourIA marche dans le sens des flèches et salue à l’arrivée. Des échanges comme « Comment allez-vous ? » ou « Merci » préservent la lecture et le trajet. Le plan reste accessible.
 
 **Ce laboratoire utilise un terminal fictif.** Les vols, portes, manœuvres et durées servent à la démonstration. Aucun service d’urgence ni système d’exploitation aéroportuaire réel n’est relié par défaut. Ne pas utiliser ces indications pour un déplacement sur site.

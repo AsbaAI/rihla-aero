@@ -32,3 +32,8 @@ runtime/
 *.avi
 *.mkv
 !fixtures/guidage/*.mp4
+/deploy/*.env
+/deploy/site.json
+/deploy/*.crt
+/deploy/*.p12
+/deploy/tls/

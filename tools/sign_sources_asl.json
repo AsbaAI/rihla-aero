@@ -1,0 +1,62 @@
+[
+  {
+    "id": "wc",
+    "label": "Bathroom",
+    "index": 1,
+    "path": "SG ASL Bathroom (Short) 2 2024-2-4 CC.mp4",
+    "sha256": "fa97bd44bae4e8b874ce84c7564a76f9490a291ce3d27f218111b3084cd73141",
+    "url": "https://huggingface.co/datasets/gaurannggg7/asl-dictionary/resolve/ceb8c60bd822e5b7d3ce0493970eabaf7a6c0097/dictionary/SG%20ASL%20B%20/SG%20ASL%20Bathroom%20%28Short%29%202%202024-2-4%20CC.mp4",
+    "source": "https://github.com/StudioGalt/Sign-Language-Mocap-Archive",
+    "author": "Studio Galt",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "range": [
+      0,
+      108
+    ],
+    "alternate": true
+  },
+  {
+    "id": "coffee",
+    "label": "Coffee",
+    "index": 2,
+    "path": "SG ASL Coffee 2025-3-4 CC.mp4",
+    "sha256": "a3f697926f0ee6f2994ecffd0c3dbdef445472f3977a1f1f3fa8bcfd8d0e239a",
+    "url": "https://huggingface.co/datasets/gaurannggg7/asl-dictionary/resolve/ceb8c60bd822e5b7d3ce0493970eabaf7a6c0097/dictionary/SG%20ASL%20C%20/SG%20ASL%20Coffee%202025-3-4%20CC.mp4",
+    "source": "https://github.com/StudioGalt/Sign-Language-Mocap-Archive",
+    "author": "Studio Galt",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "range": [
+      24,
+      160
+    ],
+    "alternate": true
+  },
+  {
+    "id": "train",
+    "label": "Bullet train",
+    "index": 3,
+    "path": "SG ASL Bullet Train 2024-8-13 CC.mp4",
+    "sha256": "69bfb7147614f83cb379086661cb11828180ea36167fb318e6ed0e5eb8176f9b",
+    "url": "https://huggingface.co/datasets/gaurannggg7/asl-dictionary/resolve/ceb8c60bd822e5b7d3ce0493970eabaf7a6c0097/dictionary/SG%20ASL%20B%20/SG%20ASL%20Bullet%20Train%202024-8-13%20CC.mp4",
+    "source": "https://github.com/StudioGalt/Sign-Language-Mocap-Archive",
+    "author": "Studio Galt",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "alternate": true
+  },
+  {
+    "id": "help",
+    "label": "Assist",
+    "index": 4,
+    "path": "SG ASL Assist 2023-9-25 CC.mp4",
+    "sha256": "95270a682d923707dee3843f452f645dc63ebc8255b0d3a905120f58109085b2",
+    "url": "https://huggingface.co/datasets/gaurannggg7/asl-dictionary/resolve/ceb8c60bd822e5b7d3ce0493970eabaf7a6c0097/dictionary/SG%20ASL%20A%20/SG%20ASL%20Assist%202023-9-25%20CC.mp4",
+    "source": "https://github.com/StudioGalt/Sign-Language-Mocap-Archive",
+    "author": "Studio Galt",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "alternate": true
+  }
+]

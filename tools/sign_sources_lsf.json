@@ -1,0 +1,94 @@
+[
+  {
+    "id": "wc",
+    "label": "Toilettes",
+    "index": 1,
+    "path": "LL-Q33302 (fsl)-Hugo en résidence-toilettes.webm",
+    "sha256": "eed0d14d026dfeaa0b61422d0cc7bf89e0b8da77c075651ec1f39462d09d52b1",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/7/7b/LL-Q33302_%28fsl%29-Hugo_en_r%C3%A9sidence-toilettes.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q33302_(fsl)-Hugo_en_r%C3%A9sidence-toilettes.webm",
+    "author": "Hugo en résidence",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "alternate": true
+  },
+  {
+    "id": "coffee",
+    "label": "Café",
+    "index": 2,
+    "path": "LL-Q33302 (fsl)-Laura Jauvert-Café.webm",
+    "sha256": "4cf3cd6fd190b66a7ed37cbcfa78689c0334e97b4782ed0c14a3b7b36e82b9dd",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/0/0b/LL-Q33302_%28fsl%29-Laura_Jauvert-Caf%C3%A9.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q33302_(fsl)-Laura_Jauvert-Caf%C3%A9.webm",
+    "author": "Laura Jauvert, montage Edouard-lopez",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "range": [
+      16,
+      88
+    ],
+    "alternate": true
+  },
+  {
+    "id": "train",
+    "label": "Gare",
+    "index": 3,
+    "path": "LL-Q33302 (fsl)-Laura Jauvert-Gare.webm",
+    "sha256": "26f564ce14682bfa5ea6c44000df0c5e1b0c89c5575c447e5b4758082c7b0ed0",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/1/1d/LL-Q33302_%28fsl%29-Laura_Jauvert-Gare.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q33302_(fsl)-Laura_Jauvert-Gare.webm",
+    "author": "Laura Jauvert, montage Edouard-lopez",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "range": [
+      23,
+      65
+    ],
+    "alternate": true,
+    "crop": [
+      120,
+      0,
+      935,
+      720
+    ]
+  },
+  {
+    "id": "elevator",
+    "label": "Ascenseur",
+    "index": 4,
+    "path": "LL-Q33302 (fsl)-Hugo en résidence-ascenseur.webm",
+    "sha256": "1dda882c8912f5db006eca15944ad405ad658beeee46158bb14f843e627ce84f",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/5/55/LL-Q33302_%28fsl%29-Hugo_en_r%C3%A9sidence-ascenseur.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q33302_(fsl)-Hugo_en_r%C3%A9sidence-ascenseur.webm",
+    "author": "Hugo en résidence",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "alternate": true
+  },
+  {
+    "id": "elevator",
+    "label": "Ascenseur",
+    "index": 5,
+    "path": "LL-Q33302 (fsl)-Taliba31-ascenseur.webm",
+    "sha256": "21ae7a7df6b94680d63883c8f565b3d9c533e0511ea54d32183337e37c9f6002",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/d/d9/LL-Q33302_%28fsl%29-Taliba31-ascenseur.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q33302_(fsl)-Taliba31-ascenseur.webm",
+    "author": "Taliba31",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "alternate": true
+  },
+  {
+    "id": "advice",
+    "label": "Demander conseil",
+    "index": 6,
+    "path": "LL-Q33302 (fsl)-Hugo en résidence-demander conseil.webm",
+    "sha256": "89050abf0480d26761ca0b6dfdec753d4bcc748f5e4fbf56eedbdf1fb9a14ab5",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/1/1c/LL-Q33302_%28fsl%29-Hugo_en_r%C3%A9sidence-demander_conseil.webm",
+    "source": "https://commons.wikimedia.org/wiki/File:LL-Q33302_(fsl)-Hugo_en_r%C3%A9sidence-demander_conseil.webm",
+    "author": "Hugo en résidence",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "alternate": true
+  }
+]

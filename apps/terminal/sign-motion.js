@@ -100,7 +100,12 @@ function sequence(frames, aspect, reference = false) {
   if (movement < 3) return null;
   // Des sauts entre images aussi grands que le déplacement sur la moitié
   // du geste indiquent une perte de suivi ou une séquence incohérente.
-  const span = meanMotion(path, SAMPLES / 2);
+  // Avec deux mains, le moulinet de « café » en LSF peut revenir exactement
+  // à sa position initiale à mi-parcours. Comparer aussi les décalages voisins.
+  const half = SAMPLES / 2;
+  const span = two > visible.length * .75
+    ? Math.max(meanMotion(path, half - 2), meanMotion(path, half), meanMotion(path, half + 2))
+    : meanMotion(path, half);
   if (meanMotion(path, 1) > span * .75 + .05) return null;
   return { path, two: two / visible.length, span };
 }

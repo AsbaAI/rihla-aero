@@ -56,11 +56,17 @@ const actions = [
   ["prayer", "poi.prayer", "signPrayer"],
   ["elevator", "elevator", "signElevator"],
   ["help", "help", "signHelp", "Open_Palm", "palm"],
-  [null, "poi.help", null, "Pointing_Up", "finger"],
+  ["advice", "poi.help", null, "Pointing_Up", "finger"],
 ];
-const wordIcons = { wc: "restrooms", coffee: "cup", train: "train", prayer: "prayer", elevator: "elevator", help: "headset" };
+const wordIcons = { wc: "restrooms", coffee: "cup", train: "train", prayer: "prayer", elevator: "elevator", help: "headset", advice: "pin" };
+// Le vocabulaire tactile reste accessible si l'autorisation vidéo est refusée.
+const vocabularies = {
+  mosl: ["wc", "coffee", "train", "prayer", "elevator", "help"],
+  lsf: ["wc", "coffee", "train", "elevator", "advice"],
+  asl: ["wc", "coffee", "train", "help"],
+};
 
-export function openSigns({ t, lang, shared, pois, interact, onClose, select }) {
+export function openSigns({ t, lang, language, setLanguage, shared, pois, interact, onClose, select }) {
   const panel = $("signDialog"), canvas = $("signOverlay");
   const video = document.createElement("video");
   video.id = "signVideo";
@@ -73,8 +79,10 @@ export function openSigns({ t, lang, shared, pois, interact, onClose, select }) 
     if (!poi && id.startsWith("poi.")) return [];
     return [{ word, id, gesture, symbol, label: key ? t(key) : poi[lang], name: poi?.[lang] || t(key) }];
   });
-  let closed = false, quick = false, active = false, pending = null, library;
-  let request, stopEngine, stream, watchdog, version = 0, started, seen, frames = [], release = false;
+  const languages = $("signLanguages").querySelectorAll("[data-sign-lang]");
+  const libraries = new Map();
+  let closed = false, quick = false, active = false, pending = null, loading, after = 0;
+  let stopEngine, stream, watchdog, version = 0, started, seen, frames = [], release = false;
 
   function message(key, progress = 0) {
     if (status.dataset.state !== key) {
@@ -89,18 +97,58 @@ export function openSigns({ t, lang, shared, pois, interact, onClose, select }) 
     commands.reset();
     release = false;
   }
+  function ready() {
+    if (!active) return;
+    if (pending || quick) return message(pending ? "signConfirm" : "signOne");
+    message(libraries.has(language) ? "signReady" : loading ? "signModel" : "signFailed");
+  }
+  async function loadLibrary() {
+    loading?.abort();
+    loading = null;
+    if (quick || !stream || libraries.has(language)) return ready();
+    const code = language;
+    const controller = loading = new AbortController();
+    ready();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch("/vendor/signs/" + code + ".json", {
+        signal: controller.signal, mode: "same-origin",
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      const words = vocabularies[code];
+      if (loading !== controller || data.version !== 1 || (data.language ?? "mosl") !== code ||
+          !Array.isArray(data.signs) || !data.signs.every(s => words.includes(s.id) && Array.isArray(s.frames)) ||
+          !words.every(id => data.signs.some(s => s.id === id))) return;
+      libraries.set(code, data);
+    } catch {
+      // Aucun repli sur une autre langue. Conserver la saisie et les raccourcis.
+    } finally {
+      clearTimeout(timeout);
+      if (loading === controller) {
+        loading = null;
+        ready();
+      }
+    }
+  }
   function showChoices() {
+    for (const button of languages)
+      button.setAttribute("aria-pressed", !quick && button.dataset.signLang === language);
     $("signQuick").setAttribute("aria-pressed", quick);
     $("signWords").setAttribute("aria-pressed", !quick);
     $("signHint").textContent = t(quick ? "signPoses" : "signIntro");
     $("signChoices").replaceChildren();
     for (const option of options) {
-      if (!(quick ? option.gesture : option.word)) continue;
+      if (!(quick ? option.gesture : vocabularies[language].includes(option.word))) continue;
       const button = document.createElement("button");
       button.className = "minor";
       button.dataset.sign = option.id;
       button.append(icon(document.createElement("i"), quick ? option.symbol : wordIcons[option.word]));
-      button.append(document.createTextNode(option.label));
+      let label = option.label;
+      if (!quick && option.word === "advice") label = t("signAdvice");
+      if (!quick && option.word === "train" && language === "lsf") label = option.name;
+      if (!quick && option.word === "train" && language === "asl") label = t("signFastTrain");
+      button.append(document.createTextNode(label));
       button.onclick = () => propose(option);
       $("signChoices").append(button);
     }
@@ -110,7 +158,7 @@ export function openSigns({ t, lang, shared, pois, interact, onClose, select }) 
     check.hidden = true;
     $("signChoice").textContent = "";
     resetCapture();
-    if (active) message(quick ? "signOne" : "signReady");
+    ready();
   }
   function propose(option, byCamera = false) {
     if (closed || !option) return;
@@ -130,9 +178,11 @@ export function openSigns({ t, lang, shared, pois, interact, onClose, select }) 
     select(pending.id);
   }
   function switchMode(value) {
+    after = performance.now();
     quick = value;
     clearChoice();
     showChoices();
+    loadLibrary();
   }
   function shortcut(hands, now) {
     const { command, status, progress, accepted } = commands.sample(hands, now);
@@ -150,6 +200,7 @@ export function openSigns({ t, lang, shared, pois, interact, onClose, select }) 
     else message(pending ? "signConfirm" : "signOne");
   }
   function frame(hands, now) {
+    if (now < after) return; // Image en cours de traitement avant un changement de langue.
     const ratio = video.videoHeight ? video.videoWidth / video.videoHeight : 1;
     overlay(canvas, hands, ratio);
     // Pour les raccourcis et les décisions, conserver toutes les mains
@@ -159,9 +210,11 @@ export function openSigns({ t, lang, shared, pois, interact, onClose, select }) 
       if (hands.length) seen = now;
       if (hands.length || now - (seen ??= now) < 250) return message("signRelease");
       resetCapture();
-      message(pending ? "signConfirm" : quick ? "signOne" : "signReady");
+      ready();
     }
     if (pending || quick) return shortcut(hands, now);
+    const library = libraries.get(language);
+    if (!library) return;
     if ((seen != null && now - seen > 450) || (started != null && now - started >= 4000)) {
       const match = recognizeSign(frames, library, ratio);
       resetCapture();
@@ -180,7 +233,8 @@ export function openSigns({ t, lang, shared, pois, interact, onClose, select }) 
   function stop(key) {
     ++version;
     clearTimeout(watchdog);
-    request?.abort();
+    loading?.abort();
+    loading = null;
     stopEngine?.();
     stopEngine = null;
     active = false;
@@ -203,7 +257,6 @@ export function openSigns({ t, lang, shared, pois, interact, onClose, select }) 
     if (closed) return stopTracks(borrowed);
     stop();
     const id = version;
-    request = new AbortController();
     panel.classList.remove("signOffline");
     $("signRetry").hidden = true;
     $("signPause").hidden = false;
@@ -226,20 +279,15 @@ export function openSigns({ t, lang, shared, pois, interact, onClose, select }) 
       message("signModel");
       clearTimeout(watchdog);
       watchdog = setTimeout(() => stop("signFailed"), 30000);
-      const [{ createSignEngine }, data] = await Promise.all([
-        import("./sign-engine.js"),
-        library || fetch("/vendor/signs/mosl.json", { signal: request.signal, mode: "same-origin" })
-          .then(response => response.json()),
-      ]);
+      loadLibrary();
+      const { createSignEngine } = await import("./sign-engine.js");
       if (id !== version) return;
       clearTimeout(watchdog);
-      if (data.version !== 1 || !data.signs?.length) throw Error("dictionary");
-      library = data;
       stopEngine = createSignEngine(video, {
         onReady() {
           if (id !== version) return;
           active = true;
-          message(pending ? "signConfirm" : quick ? "signOne" : "signReady");
+          ready();
         },
         onFrame(hands, now) {
           if (id === version && active && !document.hidden) frame(hands, now);
@@ -260,6 +308,14 @@ export function openSigns({ t, lang, shared, pois, interact, onClose, select }) 
   $("signPause").onclick = () => stop("signTouch");
   $("signRetry").onclick = () => start();
   $("signQuick").onclick = () => switchMode(true);
+  for (const button of languages) button.onclick = () => {
+    const code = button.dataset.signLang;
+    if (!Object.hasOwn(vocabularies, code)) return;
+    interact();
+    language = code;
+    setLanguage(code);
+    switchMode(false);
+  };
   $("signWords").onclick = () => switchMode(false);
   $("signYes").onclick = confirm;
   $("signNo").onclick = clearChoice;
@@ -274,7 +330,7 @@ export function openSigns({ t, lang, shared, pois, interact, onClose, select }) 
       closed = true;
       stop();
       clearChoice();
-      library = null;
+      libraries.clear();
       $("signChoices").replaceChildren();
       for (const button of panel.querySelectorAll("button")) button.onclick = null;
       panel.oncancel = null;

@@ -5,10 +5,13 @@ import { recognizeSign } from "../apps/terminal/sign-motion.js";
 // Les coordonnées d'exemple sont des paires normalisées. La caméra
 // fournit des objets MediaPipe dans les proportions de sa propre image.
 function capture(sign, { aspect = 1, mirror = false, shift = 0 } = {}) {
+  // En portrait, cadrer les deux mains sans modifier leurs proportions.
+  const xs = sign.frames.flat(2).filter(Boolean).map(p => p[0]);
+  const center = aspect < 1 ? (Math.min(...xs) + Math.max(...xs)) / 2 : .5;
   return sign.frames.map((row, i) => row.filter(Boolean).map((hand, j) => ({
     side: j ? "Left" : "Right",
     points: hand.map(([x, y]) => ({
-      x: .5 + (mirror ? -1 : 1) * (x - .5) * .75 * sign.width / sign.height / aspect,
+      x: .5 + (mirror ? -1 : 1) * (x - center) * .75 * sign.width / sign.height / aspect,
       y: y * .75 + shift + Math.sin(i) * .001,
       z: 0,
     })),
@@ -56,17 +59,25 @@ for (const aspect of [NaN, 0, Infinity, -1]) assert.equal(recognizeSign(input, l
 
 // Autocontrôle des variantes distribuées. La même trajectoire rejouée
 // avec une autre cadence ne mesure pas la précision sur de nouveaux usagers.
-const bundled = JSON.parse(readFileSync(new URL("../apps/terminal/vendor/signs/mosl.json", import.meta.url)));
-assert.equal(bundled.version, 1);
-assert.ok(bundled.signs.length);
-for (const sign of bundled.signs) {
-  for (const [aspect, mirror] of [[1, false], [16 / 9, true], [9 / 16, true]]) {
-    const frames = capture(sign, { aspect, mirror, shift: .12 });
-    const observed = mirror ? frames.filter((_, i) => i % 5 !== 1) : frames;
-    const hit = recognizeSign(observed, bundled, aspect);
-    assert.equal(hit?.id, sign.id, sign.id + (mirror ? " miroir" : ""));
-    assert.ok(hit.distance >= 0 && hit.margin > 0);
-    assert.equal(recognizeSign(Array(20).fill(frames[Math.floor(frames.length / 2)]), bundled, aspect), null);
+const vocabularies = {
+  mosl: ["wc", "coffee", "train", "prayer", "elevator", "help"],
+  lsf: ["wc", "coffee", "train", "elevator", "advice"],
+  asl: ["wc", "coffee", "train", "help"],
+};
+for (const [code, words] of Object.entries(vocabularies)) {
+  const bundled = JSON.parse(readFileSync(new URL("../apps/terminal/vendor/signs/" + code + ".json", import.meta.url)));
+  assert.equal(bundled.version, 1);
+  assert.equal(bundled.language ?? "mosl", code);
+  assert.deepEqual(new Set(bundled.signs.map(s => s.id)), new Set(words));
+  for (const sign of bundled.signs) {
+    for (const [aspect, mirror] of [[1, false], [16 / 9, true], [9 / 16, true]]) {
+      const frames = capture(sign, { aspect, mirror, shift: .12 });
+      const observed = mirror ? frames.filter((_, i) => i % 5 !== 1) : frames;
+      const hit = recognizeSign(observed, bundled, aspect);
+      assert.equal(hit?.id, sign.id, code + " " + sign.id + (mirror ? " miroir" : ""));
+      assert.ok(hit.distance >= 0 && hit.margin > 0);
+      assert.equal(recognizeSign(Array(20).fill(frames[Math.floor(frames.length / 2)]), bundled, aspect), null);
+    }
   }
+  console.log(code, "· DTW, miroir, rythme, refus et", bundled.signs.length, "variantes contrôlées");
 }
-console.log("NOURIA · DTW, miroir, rythme, refus et", bundled.signs.length, "variantes contrôlées");

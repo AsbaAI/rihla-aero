@@ -195,7 +195,7 @@ function hasSpeech(config) {
   return !!(config?.transcription || (config?.interactive && config.realtime && window.RTCPeerConnection));
 }
 const personal = createLocalFocus();
-let signing = false, signPanel;
+let signing = false, signPanel, signLanguage = "mosl";
 const direct = directMedia({
   framing: () => state?.preview_focus || personal.focus.guarded() ? personal : null,
   lostCamera: () => { endConversation(); stopSpeech(); },
@@ -2426,6 +2426,7 @@ function setSigning(enabled) {
 }
 function leaveSigns() {
   closeSigns();
+  signLanguage = "mosl";
   setSigning(false);
 }
 $("exitSigns").onclick = leaveSigns;
@@ -2453,6 +2454,7 @@ $("signs").onclick = () => {
   dismiss();
   signPanel = openSigns({
     t, lang, shared, pois: state.pois, interact, onClose: closeSigns,
+    language: signLanguage, setLanguage(value) { signLanguage = value; },
     select(id) {
       closeSigns();
       if (!signing || state.alert || document.hidden) return;

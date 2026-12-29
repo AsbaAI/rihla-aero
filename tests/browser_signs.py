@@ -35,16 +35,17 @@ HANDS = Path(__file__).with_name("sign-commands.test.mjs").read_text().split("fu
 ENGINE = "function hand(" + HANDS.split("for (const name", 1)[0] + """
 export function createSignEngine(video, {onFrame, onReady, onError}) {
   window.running = true;
-  let time = 0;
-  const frame = hands => onFrame(hands, time += 80);
+  let time = performance.now();
+  const frame = hands => onFrame(hands, time = Math.max(performance.now(), time + 80));
   window.hideHands = () => {for (let i=0; i<10; i++) frame([])};
   window.pose = name => {for (let i=0; i<12; i++) frame([hand(name)])};
-  window.motion = async id => {
-    const data = await (await fetch("/vendor/signs/mosl.json")).json();
+  window.motion = async (id, language = 'mosl') => {
+    const data = await (await fetch("/vendor/signs/" + language + ".json")).json();
     const ref = data.signs.find(sign => sign.id === id);
     for(const row of ref.frames) frame(row.filter(Boolean).map(points => ({
       points: points.map(([x, y]) => ({
-        x: .5 + (x - .5) * .75 * video.videoHeight / video.videoWidth, y: y * .75, z: 0,
+        x: .5 + (x - .5) * .75 * ref.width / ref.height * video.videoHeight / video.videoWidth,
+        y: y * .75 + .12, z: 0,
       }))
     })));
     hideHands();
@@ -81,9 +82,30 @@ def run(page, host):
     start = page.evaluate("speechCount")
     sent.clear()
     capture(page, "signs")
+    expect(ui("[data-sign-lang=mosl]")).to_have_attribute("aria-pressed", "true")
     page.evaluate("motion('wc')")
     expect(ui("#signChoice")).to_contain_text("Toilettes")
     expect(ui("#guide")).to_be_hidden()
+    # Une proposition dans une langue ne peut pas être validée dans la suivante.
+    ui("[data-sign-lang=lsf]").click()
+    expect(ui("#signCheck")).to_be_hidden()
+    expect(ui("#signStatus")).to_have_attribute("data-state", "signReady")
+    expect(ui("#signChoices [data-sign=elevator]")).to_be_visible()
+    expect(ui('#signChoices [data-sign="poi.train"]')).to_have_text("Gare")
+    expect(ui('#signChoices [data-sign="poi.prayer"]')).to_have_count(0)
+    capture(page, "lsf")
+    page.evaluate("motion('elevator', 'lsf')")
+    expect(ui("#signChoice")).to_contain_text("Ascenseur")
+    ui("[data-sign-lang=asl]").click()
+    expect(ui("#signCheck")).to_be_hidden()
+    expect(ui("#signStatus")).to_have_attribute("data-state", "signReady")
+    expect(ui("#signChoices [data-sign=elevator]")).to_have_count(0)
+    expect(ui("#signChoices")).to_contain_text("grande vitesse")
+    page.evaluate("motion('coffee', 'asl')")
+    expect(ui("#signChoice")).to_contain_text("Café")
+    expect(ui("#guide")).to_be_hidden()
+    assert page.evaluate("calls.length === 1 && live('audio') === 0 && live('video') === 1")
+    capture(page, "asl")
     page.evaluate("hideHands(); pose('Thumb_Down'); hideHands()")
     expect(ui("#signCheck")).to_be_hidden()
     ui("#signQuick").click()
@@ -105,12 +127,16 @@ def run(page, host):
     expect(ui("#mic")).to_be_hidden()
     ui("#signs").click()
     expect(ui("#signStatus")).to_have_attribute("data-state", "signReady")
+    expect(ui("[data-sign-lang=asl]")).to_have_attribute("aria-pressed", "true")
     ui("#signPause").click()
     expect(ui("#signVideo")).to_have_count(0)
     assert page.evaluate("!running && !live('audio') && !live('video')")
     page.evaluate("window.deny = true")
     ui("#signRetry").click()
     expect(ui("#signStatus")).to_have_attribute("data-state", "signDenied")
+    ui("[data-sign-lang=lsf]").click()
+    expect(ui("#signStatus")).to_have_attribute("data-state", "signDenied")
+    ui("[data-sign-lang=asl]").click()
     ui('[data-sign="help"]').click()
     ui("#signYes").click()
     expect(ui("#modal")).to_be_visible()
@@ -129,6 +155,7 @@ def run(page, host):
     ui("#signText").click()
     expect(ui("#question")).to_be_focused()
     ui("#end").click()
+    page.route("**/vendor/signs/lsf.json", lambda route: route.fulfill(status=503))
     for lang, width in [("en", 1280), ("es", 375), ("ma", 390), ("ar", 320)]:
         page.set_viewport_size(dict(width=width, height=800))
         if ui("#languageMenu").is_visible():
@@ -136,6 +163,19 @@ def run(page, host):
         ui(f"[data-lang={lang}]").click()
         ui("#signs").click()
         expect(ui("#signStatus")).to_have_attribute("data-state", "signReady")
+        if lang == "en":
+            expect(ui("[data-sign-lang=mosl]")).to_have_attribute("aria-pressed", "true")
+            ui("[data-sign-lang=lsf]").click()
+            expect(ui("#signStatus")).to_have_attribute("data-state", "signFailed")
+            page.evaluate("motion('wc')")
+            expect(ui("#signCheck")).to_be_hidden()
+            ui("[data-sign=elevator]").click()
+            expect(ui("#signCheck")).to_be_visible()
+            page.unroute("**/vendor/signs/lsf.json")
+        ui("[data-sign-lang=asl]").click()
+        expect(ui("#signStatus")).to_have_attribute("data-state", "signReady")
+        expect(ui("#signCheck")).to_be_hidden()
+        assert page.evaluate("!live('audio') && live('video') === 1")
         capture(page, lang)
         assert page.evaluate("""[document.documentElement, document.querySelector('#signDialog')].every(
           el => el.scrollWidth <= el.clientWidth + 2)"""), lang

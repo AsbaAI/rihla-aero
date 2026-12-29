@@ -80,8 +80,17 @@ body[data-signing] :is(#sound, #mic, #retryMedia, #handsFree, #resumeAudio, #voi
 .signTabs, #signChoices { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .signTabs { border-radius: 1.4rem; padding: .22rem; gap: .16rem; background: #eae8df; }
 .signTabs button { background: transparent; padding: .3rem; border: 0; border-radius: 1.2rem; font-size: .93rem; }
+#signLanguages { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: .85rem; }
+#signLanguages button { gap: .45rem; line-height: 1.25; }
+#signLanguages span { font-size: .85em; font-weight: 500; overflow-wrap: anywhere; }
+#signLanguages bdi { font-weight: 800; letter-spacing: .04em; }
+@media (max-width: 37rem) {
+  #signLanguages button { flex-direction: column; gap: .05rem; padding: .28rem .12rem; }
+  #signLanguages { margin-bottom: .6rem; }
+}
 #signHint { margin: .8rem .12rem; }
 #signChoices button { border-radius: .9rem; min-height: 3.45rem; }
+#signChoices button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 #signChoices i { font-size: 1.15rem; color: var(--primary); }
 .signOther { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .85rem; }
 .signOther button { background: var(--mint); color: var(--primary); }

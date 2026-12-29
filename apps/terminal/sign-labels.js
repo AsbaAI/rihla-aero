@@ -1,4 +1,4 @@
-// Langue de l'interface indépendante de la langue des signes marocaine.
+// La langue de l'interface et celle des signes sont deux choix indépendants.
 export const signLabels = {
   signs: ["Langue des signes · Sourds et malentendants", "Sign language · Deaf and hard of hearing", "لغة الإشارة للصم وضعاف السمع", "Lengua de signos · Personas sordas o con pérdida auditiva", "لغة الإشارة للصم واللي سمعهم ضعيف"],
   signTitle: ["Langue des signes", "Sign language", "لغة الإشارة", "Lengua de signos", "لغة الإشارة"],
@@ -6,7 +6,12 @@ export const signLabels = {
   signSilent: ["Micro coupé · Réponses à l’écran", "Mic off · On-screen replies", "الميكروفون مغلق · الردود على الشاشة", "Micrófono apagado · Respuestas en pantalla", "الميكرو طافي · الجواب فالشاشة"],
   signExit: ["Quitter le mode signes", "Exit sign mode", "إنهاء وضع الإشارة", "Salir del modo de signos", "خرج من وضع الإشارة"],
   signMuted: ["Micro coupé", "Mic off", "الميكروفون مغلق", "Micrófono apagado", "الميكرو طافي"],
-  signWords: ["Signes marocains", "Moroccan signs", "إشارات مغربية", "Signos marroquíes", "إشارات مغربية"],
+  signWords: ["Signes isolés", "Single signs", "إشارات منفردة", "Signos aislados", "إشارة بوحدها"],
+  signMoroccan: ["Marocaine", "Moroccan", "المغربية", "Marroquí", "المغربية"],
+  signFrench: ["Française", "French", "الفرنسية", "Francesa", "الفرنسية"],
+  signAmerican: ["Américaine", "American", "الأمريكية", "EE. UU.", "الأمريكية"],
+  signAdvice: ["Demander conseil", "Ask for advice", "طلب نصيحة", "Pedir consejo", "نطلب نصيحة"],
+  signFastTrain: ["Train à grande vitesse", "High-speed train", "القطار فائق السرعة", "Tren de alta velocidad", "القطار السريع"],
   signQuick: ["Gestes rapides", "Shortcuts", "إيماءات سريعة", "Gestos rápidos", "حركات سريعة"],
   signIntro: ["En test · Signez un seul des mots proposés, puis baissez les mains. Vous pouvez aussi toucher un mot.", "Trial · Sign one listed word, then lower your hands. You can also tap a word.", "تجريبي · أشِر بكلمة واحدة من القائمة ثم اخفض يديك. يمكنك أيضًا لمس الكلمة.", "En pruebas · Signa una palabra de la lista y baja las manos. También puedes tocar una palabra.", "تجريبي · دير إشارة وحدة من اللائحة وهبط يديك. تقدر حتى تضغط على الكلمة."],
   signPoses: ["Ces gestes sont des raccourcis. Gardez une main immobile jusqu’à ce que la barre soit pleine.", "These gestures are shortcuts. Hold one hand still until the bar fills.", "هذه الإيماءات اختصارات. ثبّت يدًا واحدة حتى يمتلئ الشريط.", "Estos gestos son atajos. Mantén una mano quieta hasta llenar la barra.", "هاد الحركات غير اختصارات. ثبّت يد وحدة حتى يعمر الشريط."],

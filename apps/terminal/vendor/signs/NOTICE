@@ -35,3 +35,29 @@ https://creativecommons.org/licenses/by/4.0/
 Extraits rééchantillonnés et convertis en trajectoires des mains par
 NOURIA via MediaPipe. Fichiers sources
 https://github.com/soufianeboulahcen/Multimodal-Moroccan-SLG/tree/0f24da323f9708e9ce024ad7eae1c634989218f5/.devcontainer/Dataset/mosl_videos_dataset_Diverse
+
+lsf.json — langue des signes française, extraits de Wikimedia Commons.
+Trajectoires des mains extraites par NOURIA, découpage, recadrage du signe
+« Gare », rééchantillonnage et variantes en miroir. Les œuvres originales
+et leur attribution sont détaillées dans tools/sign_sources_lsf.json.
+https://creativecommons.org/licenses/by/3.0/
+https://creativecommons.org/publicdomain/zero/1.0/
+Toilettes — Hugo en résidence (CC0)
+https://commons.wikimedia.org/wiki/File:LL-Q33302_(fsl)-Hugo_en_r%C3%A9sidence-toilettes.webm
+Café — Laura Jauvert, montage Edouard-lopez (CC BY 3.0)
+https://commons.wikimedia.org/wiki/File:LL-Q33302_(fsl)-Laura_Jauvert-Caf%C3%A9.webm
+Gare — Laura Jauvert, montage Edouard-lopez (CC BY 3.0)
+https://commons.wikimedia.org/wiki/File:LL-Q33302_(fsl)-Laura_Jauvert-Gare.webm
+Ascenseur — Hugo en résidence (CC0)
+https://commons.wikimedia.org/wiki/File:LL-Q33302_(fsl)-Hugo_en_r%C3%A9sidence-ascenseur.webm
+Ascenseur — Taliba31 (CC0)
+https://commons.wikimedia.org/wiki/File:LL-Q33302_(fsl)-Taliba31-ascenseur.webm
+Demander conseil — Hugo en résidence (CC0)
+https://commons.wikimedia.org/wiki/File:LL-Q33302_(fsl)-Hugo_en_r%C3%A9sidence-demander_conseil.webm
+
+asl.json — American Sign Language. Animations de Studio Galt, CC0 1.0.
+Bathroom (Short) 2, Coffee, Bullet Train, Assist. Extraits et variantes
+en miroir convertis en trajectoires des mains par NOURIA.
+https://github.com/StudioGalt/Sign-Language-Mocap-Archive
+https://creativecommons.org/publicdomain/zero/1.0/
+Fichiers et empreintes dans tools/sign_sources_asl.json.

@@ -1,4 +1,4 @@
-"""Recréer les références MoSL avec le moteur vidéo de la borne, hors ligne par défaut."""
+"""Recréer les références LSM, LSF et ASL avec le moteur local de la borne."""
 import argparse
 from base64 import b64encode
 from hashlib import sha256
@@ -49,10 +49,11 @@ def serve_local(route):
 
 
 def source(item, args, folder):
-    name = f"{item['index']}.mp4"
+    name = str(item["index"]) + Path(item["path"]).suffix
     if args.download:
-        with urlopen(BASE + REVISION + "/" + quote(item["path"]), timeout=30) as response:
-            data = response.read(1024 * 1024)
+        url = item.get("url") or BASE + REVISION + "/" + quote(item["path"])
+        with urlopen(url, timeout=30) as response:
+            data = response.read(16 * 1024 * 1024)
         video = folder / name
         video.write_bytes(data)
     else:
@@ -80,18 +81,30 @@ def export_example(page, video, item, *, alternate=False):
         fps = 15 if alternate else source_fps / 2
         if source_fps <= 0:
             raise ValueError(f"Vidéo illisible {video}")
+        if "url" in item:
+            fps = min(source_fps, 12 if alternate else 15)
+        first, end = item.get("range", [0, None])
         while True:
             ok, image = reader.read()
             if not ok:
                 break
             # Le second échantillonnage part de l’image suivante et approche
             # la cadence du Worker de la borne. Chaque passe recrée le modèle.
-            target = int(alternate) + round(len(frames) * source_fps / fps)
+            target = first + int(alternate) + round(len(frames) * source_fps / fps)
+            if end is not None and target >= end:
+                break
             if int(reader.get(cv2.CAP_PROP_POS_FRAMES)) - 1 == target:
+                if "crop" in item:
+                    x, y, w, h = item["crop"]
+                    image = image[y:y+h, x:x+w]
                 if alternate:
                     # Cadrage horizontal de webcam, miroir et marge symétrique.
                     image = cv2.copyMakeBorder(cv2.flip(image, 1), 10, 10, 90, 90, cv2.BORDER_REPLICATE)
                 height, width = image.shape[:2]
+                if "url" in item and max(height, width) > 480:
+                    scale = 480 / max(height, width)
+                    width, height = round(width * scale), round(height * scale)
+                    image = cv2.resize(image, (width, height))
                 jpeg = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 95])[1]
                 frames.append(b64encode(jpeg).decode("ascii"))
     finally:
@@ -114,11 +127,13 @@ def export_example(page, video, item, *, alternate=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source_group = parser.add_mutually_exclusive_group(required=True)
-    source_group.add_argument("--sources", type=Path, help="Dossier du corpus ou des MP4 numérotés")
-    source_group.add_argument("--download", action="store_true", help="Télécharger les seuls MP4 du manifeste")
-    parser.add_argument("--output", type=Path, default=TERMINAL / "vendor/signs/mosl.json")
+    source_group.add_argument("--sources", type=Path, help="Dossier des vidéos du corpus")
+    source_group.add_argument("--download", action="store_true", help="Télécharger uniquement les vidéos du manifeste")
+    parser.add_argument("--language", choices=["mosl", "lsf", "asl"], default="mosl")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    items = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    manifest = MANIFEST if args.language == "mosl" else MANIFEST.with_name(f"sign_sources_{args.language}.json")
+    items = json.loads(manifest.read_text(encoding="utf-8"))
     with TemporaryDirectory() as temp, sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which("chromium"),
                                      args=["--enable-unsafe-swiftshader", "--disable-dev-shm-usage"])
@@ -132,8 +147,12 @@ def main():
             if item.get("alternate"):
                 signs.append(export_example(page, video, item, alternate=True))
         browser.close()
-    text = json.dumps({"version": 1, "signs": signs}, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    args.output.write_text(text + "\n", encoding="utf-8")
+    library = {"version": 1, "signs": signs}
+    if args.language != "mosl":
+        library["language"] = args.language
+    text = json.dumps(library, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    output = args.output or TERMINAL / f"vendor/signs/{args.language}.json"
+    output.write_text(text + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

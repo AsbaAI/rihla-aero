@@ -4,7 +4,7 @@ Borne multilingue de guidage aéroportuaire. Un passager choisit sa langue et sa
 
 **Ce laboratoire utilise un terminal fictif.** Les vols, portes, manœuvres et durées servent à la démonstration. Aucun service d’urgence ni système d’exploitation aéroportuaire réel n’est relié par défaut. Ne pas utiliser ces indications pour un déplacement sur site.
 
-[Essayer NourIA V2](docs/rihla-v2.md) · [Flèche de départ](docs/guidage-v2.md) · [Langue des signes marocaine](docs/signes.md) · [Maillots et gestes](docs/gestes-et-maillots.md) · [Bons et caisse](docs/commerce.md)
+[Essayer NourIA V2](docs/rihla-v2.md) · [Flèche de départ](docs/guidage-v2.md) · [Langues des signes LSM, LSF et ASL](docs/signes.md) · [Maillots et gestes](docs/gestes-et-maillots.md) · [Bons et caisse](docs/commerce.md)
 
 [Accueil NourIA Live et voix](docs/borne-immersive.md#rendu-et-voix) · [Tester le micro, la conversation, la caméra et le guidage](docs/demo-interactive.md) · [Étalonner l’accueil mains libres](docs/proximite.md) · Profil privé pour téléphone et ordinateur avec OpenCV, YOLO et Whisper optionnels.
 

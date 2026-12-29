@@ -51,7 +51,8 @@ class AirportFAQ(unittest.TestCase):
         for topic, texts in QUESTIONS.items():
             for lang, text in zip(LANGUAGES, texts, strict=True):
                 with self.subTest(topic=topic, lang=lang):
-                    response = answer(text, "en" if lang == "fr" else "fr",
+                    prior = {"fr": "en", "ar": "ma", "ma": "ar"}.get(lang, "fr")
+                    response = answer(text, prior,
                                       dict(DEMO, language_mode="auto", conversation=True))
                     self.assertEqual((response.get("detected_language"), response["intent"]), (lang, topic))
 

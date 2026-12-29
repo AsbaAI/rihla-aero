@@ -32,10 +32,11 @@ class AutomaticLanguage(unittest.TestCase):
         for case in json.loads(cases.read_text(encoding="utf-8")):
             question, target = case["question"], case["lang"]
             with self.subTest(question=question):
-                result = answer(question, "es" if target == "fr" else "fr", AUTO)
-                self.assertEqual((result["lang"], result.get("detected_language")), (target, target))
                 fixed = answer(question, target, dict(AUTO, language_mode="fixed"))
-                self.assertEqual((result["intent"], result["message"]), (fixed["intent"], fixed["message"]))
+                for prior in ("fr", "en", "ar", "es", "ma"):
+                    result = answer(question, prior, AUTO)
+                    self.assertEqual((result["lang"], result.get("detected_language")), (target, target))
+                    self.assertEqual((result["intent"], result["message"]), (fixed["intent"], fixed["message"]))
 
     def test_switches_match_the_request_before_loanwords_and_salutations(self):
         current = "fr"
@@ -44,6 +45,8 @@ class AutomaticLanguage(unittest.TestCase):
             ("Hello, ¿dónde queda el check-in?", "es", "checkin"),
             ("Salam, où se trouvent les toilettes ?", "fr", "toilet"),
             ("عافاك فين les toilettes ؟", "ma", "toilet"),
+            ("كيف الحال؟", "ar", "how_are_you"),
+            ("كيف داير؟", "ma", "how_are_you"),
             ("أَيْنَ دَوْرَةُ المِيَاهِ؟", "ar", "toilet"),
             ("Fin n9der nsalli ?", "ma", "prayer"),
             ("Where is the prayer room?", "en", "prayer"),

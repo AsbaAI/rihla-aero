@@ -124,7 +124,8 @@ def exercise(browser, host):
     # Plusieurs demandes au clavier, sans recréer la session ni toucher au micro.
     for question, code, fragment in [
         ("Hello", "en", "Hello"), ("Hola", "es", "Hola"),
-        ("كيف الحال؟", "ar", "بخير"), ("Bonjour", "fr", "Bonjour"),
+        ("كنهضر بالدارجة", "ary", "مرحبا"), ("كيف الحال؟", "ar", "بخير"),
+        ("كيف داير؟", "ary", "لاباس"), ("Bonjour", "fr", "Bonjour"),
     ]:
         c.locator("#question").fill(question)
         c.locator("#send").click()

@@ -32,11 +32,12 @@ def has(text: str, pattern: str) -> bool:
 _REQUEST = {
     "ma": r"فين|فاش|فوقاش|كاين(?:ة|ين|ا)?|شحال|بشحال|بغيت\w*|بغينا|مابغيتش|واش|كيفاش|شنو|اشنو|"
           r"خاصني|باغي\w*|كنقلب|نقدر|ندير|نعاونك|غادي|وريني|نمشي|كندير|عيطو|نهضر|عاود|"
-          r"ديال\w*|لقيتش|مالقيتش|بلا (?:ال)?دروج|الدارجة|كنهضر|"
+          r"ديال\w*|لقيتش|مالقيتش|بلا (?:ال)?دروج|الدارجة|كنهضر|كيف دايرة?|شكون|اش كتديري|"
           r"kayn(?:a|in)?|(?:fin|win|fine) (?:n9der|nselli|nsalli|nsali|نصلي|نقدر)|"
           r"fin (?:les toilettes|la (?:gare|pharmacie)|l?gare)|"
           r"kifach|kifash|bghit\w*|bghina|baghi|chhal|ch7al|wach|fach|fo9ach|bla drou?j",
-    "ar": r"اين|كيف (?:اصل|يمكنني|حالك\w*)|متي|من فضلك|اريد|احتاج|هل|ما (?:هو|هي)|ابحث|لم اعد|استطيع|كم سعر|العربية",
+    "ar": r"اين|كيف (?:اصل|يمكنني|حالك\w*|الحال|اتصل|اذهب)|مت[يى]|من فضلك|اريد|احتاج|هل|ما (?:هو|هي|اسمك)|"
+          r"ماذا|من انت|ابحث|لم اعد|استطيع|كم سعر|العربية|فقدت|نسافر كعايلة|معي عربة|بمفرده|رحلتي",
     "fr": r"ou (?:est|sont|puis je|se trouv\w*|je peux|trouver|changer|faire|acheter|prendre|aller)|c est ou|"
           r"je|j (?:ai|aimerais|embarque)|on (?:embarque|peut)|comment|combien|faut il|"
           r"quel(?:le)?s?|cherch\w*|voudrais|tu peux|peux tu|vous|votre|vos|mon|mes|"
@@ -52,7 +53,7 @@ _LANGUAGE_REQUEST = {
     "es": r"(?:(?:hablo|hablas|en) )?espanol(?: por favor)?",
     "fr": r"(?:(?:je parle|parlez vous|en) )?francais(?: svp| s il vous plait)?",
     "ma": r"(?:كنهضر )?ب?الدارجة(?: عافاك)?|darija",
-    "ar": r"(?:اتكلم |اتحدث )?ب?العربية(?: من فضلك)?",
+    "ar": r"(?:(?:اتكلم|اتحدث|هل تتحدث(?:ين)?) )?ب?العربية(?: من فضلك)?",
 }
 _SERVICE = {
     "ma": r"ليا|الدراري|التيليفون|بزاف|كيدايرة?|لاباس|لباس|اش خبارك|زوين\w*|مزيان|عييت|بسلامة|بالسلامة|"
@@ -60,6 +61,7 @@ _SERVICE = {
           r"فارماسيان|طوبيس|سانسور|بوردينغ|باگاج|تران|ويفي)|قهيوة|"
           r"twailet|twalit|twall?et|toiletat|3afak|afak|nselli|nsali|nsalli|9ahwa|9hiwa|mal9itch|daye3|"
           r"lbolis|bnti|weldi|wldi|labas|ki ?dayra?|bslama|chou?kran|salam",
+    "ar": r"و?دورات المياه|المراحيض|شكرا جزيلا|و?الى اللقاء|اهلا وسهلا|حظا موفقا",
     "fr": r"toilettes?|etoilettes?|toi lettes?|sanitaires|petit coin|prieres?|mosquee|pharmacies?|medicaments?|"
           r"poussette|annulation|prix du|embarque le|en famille|qui es tu|tu m entends|"
           r"bagages?|valises?|enregistrement|correspondance|douanes?|passeports?|accueil|gare|quai|navettes?|"
@@ -100,6 +102,8 @@ def _auto_language(text: str, request: str, prior: str | None = None) -> str | N
         # Donner la priorité à la darija sur l'alphabet commun aux deux variétés.
         if has(part, _SERVICE["ma"]):
             return "ma"
+        if has(part, _SERVICE["ar"]):
+            return "ar"
         if re.search("[ء-ي]", part):
             return "ma" if prior == "ma" else "ar"
         hits = [lang for lang in ("fr", "en", "es") if has(part, _SERVICE[lang])]

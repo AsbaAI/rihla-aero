@@ -61,7 +61,11 @@ const actions = [
 const wordIcons = { wc: "restrooms", coffee: "cup", train: "train", prayer: "prayer", elevator: "elevator", help: "headset" };
 
 export function openSigns({ t, lang, shared, pois, interact, onClose, select }) {
-  const panel = $("signDialog"), video = $("signVideo"), canvas = $("signOverlay");
+  const panel = $("signDialog"), canvas = $("signOverlay");
+  const video = document.createElement("video");
+  video.id = "signVideo";
+  video.muted = video.autoplay = video.playsInline = true;
+  video.setAttribute("aria-hidden", "true");
   const check = $("signCheck"), status = $("signStatus"), meter = $("signMeter").firstElementChild;
   const commands = createSignCommands();
   const options = actions.flatMap(([word, id, key, gesture, symbol]) => {
@@ -188,6 +192,7 @@ export function openSigns({ t, lang, shared, pois, interact, onClose, select }) 
     }
     video.pause();
     video.srcObject = null;
+    video.remove();
     canvas.width = 0;
     $("signPause").hidden = true;
     $("signRetry").hidden = false;
@@ -213,6 +218,7 @@ export function openSigns({ t, lang, shared, pois, interact, onClose, select }) 
       const track = media.getVideoTracks()[0];
       if (track?.readyState !== "live") return stop("signDenied");
       track.onended = () => { if (id === version) stop("signDenied"); };
+      canvas.before(video);
       video.srcObject = media;
       watchdog = setTimeout(() => stop("signDenied"), 8000);
       await video.play();

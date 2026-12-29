@@ -95,6 +95,7 @@ def run(page, host):
     page.evaluate("hideHands(); pose('Thumb_Up')")
     expect(ui("#destination")).to_contain_text("Toilettes")
     expect(ui("#signDialog")).to_be_hidden()
+    expect(ui("#signVideo")).to_have_count(0)
     expect(ui("#signMode")).to_be_visible()
     assert page.evaluate("!running && !live('audio') && !live('video')")
     assert page.evaluate("speechCount") == start and not sent, sent
@@ -105,6 +106,7 @@ def run(page, host):
     ui("#signs").click()
     expect(ui("#signStatus")).to_have_attribute("data-state", "signReady")
     ui("#signPause").click()
+    expect(ui("#signVideo")).to_have_count(0)
     assert page.evaluate("!running && !live('audio') && !live('video')")
     page.evaluate("window.deny = true")
     ui("#signRetry").click()

@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import re
 import unicodedata
 
+from . import fuzzy
 from .catalog import LANGUAGES, POIS, phrase
 from .courtesy import passenger_request
 from .scope import social_reply
@@ -1030,6 +1031,29 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         return reply("assistance", "staff", assist="staff")
     if data.get("conversation") and (social := social_reply(norm, locale)):
         return {**reply("welcome", social["intent"], message=social["message"]), "topic": social["topic"]}
+    # Transcription approximative (« toilé », « farmassi ») : rapprocher le mot
+    # d'un lieu connu, puis repasser par les règles et la confirmation.
+    if not data.get("approximate") and (guess := fuzzy.closest(norm, _vocabulary())):
+        heard, word, score = guess
+        term = _SPOKEN.get(word, word)
+        # Un mot coupé (« toi lettes ») est remplacé d'un bloc.
+        retry = answer(re.sub(r"\b" + re.escape(heard) + r"\b", term, norm) if heard in norm.split()
+                       else norm.replace(heard, term), lang, {**data, "approximate": True}, flight_code, llm)
+        if not retry.get("unrecognized") and retry["agent"] not in {"assistance", "guardrails"}:
+            return {**retry, "approximate": {"heard": heard, "understood": word, "score": round(score, 2)}}
     # Une ville seule peut être reconnue au second passage sur les départs.
     # Un refus explicite ou une alerte ne doit jamais atteindre ce passage.
     return {**reply("guardrails", "blocked"), "unrecognized": True}
+
+
+_VOCABULARY: list[tuple[str, str]] = []
+# Formes orales sans règle propre, et le terme reconnu par les règles.
+_SPOKEN = {"vece": "wc"}
+
+
+def _vocabulary() -> list[tuple[str, str]]:
+    """Termes des lieux et services, sans les alertes (urgence, police, aide)."""
+    if not _VOCABULARY:
+        _VOCABULARY.extend(fuzzy.build_vocabulary({**SERVICE_RULES, "pharmacy": PHARMACY, "customs": CUSTOMS}))
+        _VOCABULARY.extend((word, "toilet") for word in _SPOKEN)
+    return _VOCABULARY

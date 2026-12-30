@@ -68,6 +68,7 @@ jobs:
           python -B tests/browser_map.py
           python -B tests/browser_camera.py
           python -B tests/browser_camera_lifecycle.py
+          python -B tests/browser_visitor.py
           SIGN_BROWSERS=chromium python -B tests/browser_signs.py
           python -B tests/browser_sign_lessons.py
           python -B tests/browser_stream_voice.py

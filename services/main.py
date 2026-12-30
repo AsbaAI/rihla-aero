@@ -142,6 +142,8 @@ async def guard(request: Request, call_next):
                 limit = 320000  # 10 secondes à 16 kHz, PCM mono 16 bits.
             if request.url.path == "/v2/vision/proximity":
                 limit = 131072  # Une vignette JPEG, côté long de 448 px maximum.
+            if request.url.path in {"/v2/visitor/save", "/v2/visitor/recognise"}:
+                limit = 262144
             if not length.isdecimal() or len(length) > 6 or int(length) > limit:
                 return JSONResponse({"detail": "REQUEST_SIZE"}, status_code=413)
     if (app.state.protected and request.method in {"GET", "HEAD"}

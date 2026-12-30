@@ -41,7 +41,10 @@ def allowed(method, path, interactive=False, protected=False):
             return True
         if protected and method == "POST" and path in {
             "/v2/transfer", "/v2/resume", "/v2/resume-qr", "/v2/forget",
+            "/v2/visitor/save", "/v2/visitor/recognise", "/v2/visitor/answer", "/v2/visitor/forget",
         }:
+            return True
+        if protected and method == "GET" and path == "/v2/visitor/expected":
             return True
         if method == "POST" and path in {
             "/v2/vision/frame", "/v2/vision/reset", "/v2/vision/proximity", "/v2/transcribe", "/v2/realtime",

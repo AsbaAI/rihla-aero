@@ -25,7 +25,7 @@ const SIDE = 448;
 
 export function createProximity({ api, lang, onZone, onError, onStop, onFocus }) {
   const focus = createVoiceFocus(onFocus);
-  let current;
+  let current, sensor;
   function stop() {
     if (!current) return;
     const release = current;
@@ -181,6 +181,7 @@ export function createProximity({ api, lang, onZone, onError, onStop, onFocus })
         return false;
       }
       attachCameraSensor(video, stream);
+      sensor = video;
       video.onerror = fail;
       track = stream.getVideoTracks()[0];
       track.onended = fail;
@@ -202,5 +203,5 @@ export function createProximity({ api, lang, onZone, onError, onStop, onFocus })
     if (document.hidden) stop();
   });
   window.addEventListener("pagehide", stop);
-  return { start, stop, take, focus, active: () => !!current };
+  return { start, stop, take, focus, active: () => !!current, video: () => current ? sensor : null };
 }

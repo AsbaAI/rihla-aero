@@ -53,7 +53,7 @@ export function createProximity({ api, lang, onZone, onError, onStop, onFocus })
       : document.createElement("canvas");
     canvas.width = canvas.height = SIDE;
     const ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
-    let timer, expire, watchdog, lastFrame = -1, failures = 0, previous, zone = "away";
+    let timer, expire, watchdog, lastFrame = -1, failures = 0, zone = "away";
     let track, interrupted = 0;
     const request = new AbortController();
     function release(transfer = false) {
@@ -81,8 +81,8 @@ export function createProximity({ api, lang, onZone, onError, onStop, onFocus })
       const key = error?.name === "NotAllowedError" ? "denied" : "failed";
       onError(errors[key][{ fr: 0, en: 1, es: 2, ar: 3, ma: 4 }[lang()] ?? 0]);
     }
-    let lastSide, streak = 0, nearFrames = 0;
-    function report(next, side, framing = {}) {
+    let lastSide, streak = 0, nearFrames = 0, missing = 0;
+    function report(next, side, framing = {}, lost = false) {
       if (!live()) return;
       const single = next === "focus" && validFrame(framing.frame);
       const several = next === "group" && framing.candidates?.some(t => t.close && validFrame(t.frame, false));
@@ -101,10 +101,14 @@ export function createProximity({ api, lang, onZone, onError, onStop, onFocus })
       streak = vote ? (lastSide === vote ? streak + 1 : 1) : 0;
       lastSide = vote;
       nearFrames = next === "near" ? nearFrames + 1 : 0;
+      // Une tête tournée fait rater une ou deux images. Attendre la troisième
+      // (environ 1,5 s) avant de conclure au départ. Une panne de caméra ou de
+      // réseau coupe toujours immédiatement.
+      missing = next === "near" ? 0 : missing + 1;
+      if (zone === "near" && next !== "near" && !lost && missing < 3) return;
       // Après un groupe, attendre trois vues consécutives d’un seul interlocuteur.
       const stable = (next !== "near" || nearFrames >= (zone === "group" ? 3 : 2)) &&
-        (zone !== "near" || next !== "middle" || previous === "middle");
-      previous = next;
+        (zone !== "near" || next !== "middle" || missing >= 3);
       // Si les deux premiers indices concordent, attendre une seule image de plus.
       // Ne jamais retarder l’ouverture lorsque les couleurs sont absentes ou ambiguës.
       if (zone !== "near" && streak === 2) return;
@@ -150,12 +154,13 @@ export function createProximity({ api, lang, onZone, onError, onStop, onFocus })
           // refermer le micro, y compris si fetch n'a pas encore échoué.
           const validFor = FRESH - (performance.now() - begin);
           clearTimeout(expire);
-          if (validFor > 0) expire = setTimeout(() => report("away"), validFor);
-          report(validFor > 0 && epoch === interrupted && !track.muted ? next : "away", side, framing);
+          if (validFor > 0) expire = setTimeout(() => report("away", null, {}, true), validFor);
+          const usable = validFor > 0 && epoch === interrupted && !track.muted;
+          report(usable ? next : "away", side, framing, !usable);
         }
       } catch (error) {
         if (!live()) return;
-        report("away");
+        report("away", null, {}, true);
         if ((error.status && error.status !== 429) || ++failures >= 3) return fail(error);
       }
       if (live()) timer = setTimeout(sample, Math.max(30, PERIOD - (performance.now() - sentAt)));
@@ -179,7 +184,7 @@ export function createProximity({ api, lang, onZone, onError, onStop, onFocus })
       track.onended = fail;
       track.onmute = () => {
         interrupted++;
-        report("away");
+        report("away", null, {}, true);
       };
       watchdog = setTimeout(fail, 8000);
       await video.play();

@@ -1,6 +1,8 @@
 import { createVoiceFocus } from "./voice-focus.js";
 import { SIDE } from "./yunet.js";
 
+const FRESH = 2500;
+
 // L'aperçu personnel reste local. Une seule image en vol, jamais de file
 // d'attente et aucun envoi de secours vers le serveur en cas de panne.
 export function createLocalFocus() {
@@ -66,9 +68,10 @@ export function createLocalFocus() {
         if (data.ready) return sample();
         const age = performance.now() - sent;
         clearTimeout(expire);
-        if (age < 1200 && !document.hidden && !video.paused) {
+        // Un appareil lent met parfois plus d'une seconde par image.
+        if (age < FRESH && !document.hidden && !video.paused) {
           focus.observe(video, data, true);
-          expire = setTimeout(block, 1200 - age);
+          expire = setTimeout(block, FRESH - age);
         } else block();
         timer = setTimeout(sample, Math.max(100, 450 - age));
       };

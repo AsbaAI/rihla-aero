@@ -134,23 +134,36 @@ try {
     tick();
   };
   for (let i = 0; i < 20; i++) step();
-  assert.ok(!focus.permits(), "Une voix seule ne suffit pas");
+  assert.ok(focus.permits() && !focus.aligned(), "Seul et visible, écouté même sans mouvement de lèvres");
   const mask = {zone:"near", frame, covered:true, close:true};
   focus.observe(video, mask);
   step();
-  assert.ok(!focus.permits(), "Masque isolé");
+  assert.ok(focus.permits() && !focus.active(), "Masque isolé");
   focus.observe(video, mask);
   step();
   assert.ok(focus.permits() && focus.active());
   for (let i = 0; i < 12; i++) step(false);
+  assert.ok(focus.permits(), "Aperçu figé un instant pendant une phrase");
+  for (let i = 0; i < 16; i++) step(false);
   assert.ok(!focus.permits(), "Image figée");
   step();
   assert.ok(focus.permits());
   focus.observe(video, {...mask, covered:false});
-  assert.ok(!focus.permits(), "Masque retiré");
-  focus.observe(video, {...mask, close:false});
-  assert.equal(tick, undefined);
-  assert.ok(!focus.permits(), "Visage éloigné");
+  assert.ok(focus.permits(), "Masque retiré");
+  focus.observe(video, {...mask, covered:false, close:false});
+  step();
+  assert.ok(focus.permits() && focus.mode() === "solo", "Seul à la distance d’accueil");
+  // Une tête tournée ne coupe pas la phrase, un départ si.
+  const circuit = focus.revision();
+  focus.observe(video, {zone:"away"});
+  for (let i = 0; i < 20; i++) step();
+  assert.ok(focus.permits() && focus.revision() === circuit, "Visage perdu une seconde");
+  focus.observe(video, {zone:"near", frame:[.3,.35,.2,.2], close:true});
+  step();
+  assert.ok(focus.permits() && focus.revision() === circuit, "Tête déplacée sans couper le son");
+  now += 2600;
+  focus.observe(video, {zone:"away"});
+  assert.ok(!focus.permits() && focus.mode() === "wait", "Personne partie");
   const group = {zone:"group", candidates:[
     {frame:[.24,.4,.2,.2],close:true}, {frame:[.56,.4,.2,.2],close:true}
   ]};
@@ -167,12 +180,10 @@ try {
   assert.ok(focus.permits());
   focus.observe(video, {zone:"away"});
   assert.ok(!focus.permits());
-  focus.observe(video, {zone:"near",frame});
-  assert.ok(!focus.permits() && !tick, "Pas de distance confirmée");
   focus.observe(video, {zone:"paused"});
   assert.ok(!focus.permits() && focus.mode() === "paused", "Caméra transférée");
   focus.observe(video, {zone:"unavailable"});
-  assert.ok(!focus.permits() && focus.mode() === "unavailable", "Échec du filtre");
+  assert.ok(focus.permits() && focus.active() && focus.mode() === "unavailable", "Échec du filtre");
   release();
   focus.reset();
   assert.ok(focus.permits() && !focus.guarded(), "Mode audio sans caméra");

@@ -19,7 +19,8 @@ from browser_directions import demo
 from browser_interactive import mock_realtime
 from services.terminal import speech
 A = Path(__file__).with_name("out")
-TEXT=dict(toilettes="Où sont les toilettes ?",pharmacie="Je cherche la pharmacie",cafe="Où est le café ?",merci="Comment allez-vous ?",borne="Bonjour, je suis Nouria. Je vais bien, merci.")
+TEXT=dict(toilettes="Où sont les toilettes ?",pharmacie="Je cherche la pharmacie",cafe="Où est le café ?",merci="Comment allez-vous ?",borne="Bonjour, je suis Nouria. Je vais bien, merci.",
+          longue="Bonjour, je cherche la porte d'embarquement pour le vol de Paris, et aussi une pharmacie s'il vous plaît")
 if "--voix" in sys.argv:
     A.mkdir(exist_ok=True)
     for k, line in TEXT.items():

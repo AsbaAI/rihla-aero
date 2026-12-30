@@ -57,7 +57,7 @@ Choisir **Mains libres**, autoriser les capteurs et se placer au centre. [Voice 
 
 - `node tests/speaker-sync.test.mjs` vérifie les décalages positifs et négatifs, les mouvements silencieux, la voix faible, les confirmations, le cadrage de secours, le changement de personne et la libération de l’analyseur.
 - `node benchmarks/speaker-sync.mjs` avec FFmpeg mesure la continuité sur dix annonces en français, anglais, espagnol, arabe et darija. Une ouverture de bouche **synthétique** est calculée à partir de l’énergie des mêmes enregistrements toutes les 60 ms. Chaque extrait est joué avec une avance de 80 ms de l’image, sans décalage, avec 80 ms de retard et avec une bouche immobile. La simulation calcule l’énergie du signal transmise et la plus longue coupure continue au-dessus de 0,006 RMS par blocs de 20 ms. Sur le banc local, après réglage, le maximum des coupures avec mouvement est de 40 ms. Avec une bouche immobile, aucune énergie n’est transmise. Ces résultats portent sur la temporisation du filtre. Ils ne mesurent ni la compréhension en conditions réelles ni la séparation de deux voix.
-- `python -B tests/browser_interactive.py` avec Chromium teste la piste PCM et une connexion Realtime simulée. Observer le rejet lorsque les lèvres de la personne au centre sont immobiles, puis quand le son commence 350 ms après leur fermeture. Vérifier qu’une phrase synchrone passe et que le retour au mode solo laisse le micro disponible sans nouvelle demande de permission.
+- `python -B tests/browser_interactive.py` avec Chromium teste la piste PCM et une connexion Realtime simulée. En groupe, observer le rejet lorsque les lèvres de la personne au centre sont immobiles, puis quand le son commence 350 ms après leur fermeture. Seule, la personne est écoutée dans tous les cas. Vérifier qu’une phrase synchrone passe et que le retour au mode solo laisse le micro disponible sans nouvelle demande de permission.
 
 - `python -B tests/browser_camera_lifecycle.py` teste le vrai détecteur YuNet du navigateur avec un portrait de démonstration. La même voix est jouée devant une bouche immobile, une bouche animée, puis un masque simulé. Le test vérifie les appels de transcription, la confirmation en cas de masque et l’absence de transfert d’image. Rejouer sur WebKit avec `tests/browser_webkit.py`.
 
@@ -81,7 +81,7 @@ Aucune réverbération n’est simulée. À retard nul, le filtre ne dispose d�
 | Essai avec volontaires | Vérification |
 | --- | --- |
 | Une personne seule parle doucement, puis garde la bouche masquée | Si le visage reste détecté, vérifier que les deux demandes sont reçues. Comparer avec le bouton micro manuel. |
-| La cible remue les lèvres en silence, puis un voisin parle après une demi-seconde | Contrôler que le son reste bloqué. Refaire avec un véritable « oui » et « non » synchronisés. |
+| En groupe, la cible remue les lèvres en silence, puis un voisin parle après une demi-seconde | Contrôler que le son reste bloqué. Refaire avec un véritable « oui » et « non » synchronisés. |
 | Deux voisins parlent pendant que la personne centrée garde la bouche immobile | Ni transcription ni changement de destination. Refaire en contre-jour et avec un passant hors champ. |
 | Les trois parlent ensemble en proposant des lieux différents | Contrôler la destination reformulée avant de confirmer. Relever chaque confusion avec et sans le filtre stéréo. |
 | Une personne arrive pendant le compte à rebours | Le silence ne déclenche plus le trajet en présence de voisins proches. |

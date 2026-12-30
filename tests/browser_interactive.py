@@ -408,7 +408,7 @@ def exercise_focus(page, host):
 
 
 def exercise_focus_solo(page, host):
-    """Même seul, l’interlocuteur visible doit parler en synchronie avec le son."""
+    """Seul face à l’écran, l’interlocuteur est écouté même si ses lèvres se voient mal."""
     setup(page)
     page.add_init_script("window.synthetic = window.crowd = true")
     ui = page.locator
@@ -425,11 +425,6 @@ def exercise_focus_solo(page, host):
         zone = {"zone": "near", **FRONT}
         expect(ui("#zone")).to_contain_text("Caméra active")
         page.evaluate("talk()")
-        page.wait_for_timeout(1450)
-        assert recognize.call_count == 0
-        expect(ui("#checkRequest")).to_be_hidden()
-        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
-        page.evaluate("talk(true)")
         expect(ui("#intentTitle")).to_contain_text("toilettes")
         expect(ui("#voiceClock")).to_be_visible()
         assert recognize.call_count >= 1 and page.evaluate("tracks.length === 2 && lastHeight === 2")
@@ -466,10 +461,12 @@ def exercise_focus_group(page, host):
         ui("#handsFree").click()
         ui("#content .major").click()
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
-        # La personne est dans la zone d’accueil, encore trop loin pour dicter.
+        # Seule dans la zone d’accueil, la personne peut déjà parler.
         page.evaluate("talk(true)")
-        page.wait_for_timeout(1450)
-        assert recognize.call_count == 0
+        expect(ui("#intentTitle")).to_contain_text("toilettes")
+        ui("#checkNo").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=10000)
+        recognize.reset_mock()
         # Un second visage entre dans le champ et bouge les lèvres en même temps.
         page.evaluate("window.neighbor = 'talking'")
         left = {**FRONT, "frame": [.18, .4, .2, .2]}

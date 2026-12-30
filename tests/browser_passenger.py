@@ -57,7 +57,7 @@ def exercise(page, url):
     expect(loc(".flight").first).to_have_attribute("data-flight", "RX102")
     fits()
     shot("01-accueil")
-    page.wait_for_function("typeof window.source?.onmessage === 'function'")
+    page.wait_for_function("() => typeof window.source?.onmessage === 'function'")
     page.evaluate("signal({kiosk:'B01',state:'present'})")
     expect(loc("#salute")).to_be_visible()
     shot("02-salut")

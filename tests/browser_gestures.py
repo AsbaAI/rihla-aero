@@ -110,7 +110,7 @@ def check(page):
         page.wait_for_timeout(1450)
         assert not page.evaluate("picks")
     page.evaluate("movement='left'")
-    page.wait_for_function("picks.length===1")
+    page.wait_for_function("() => picks.length===1")
     assert page.evaluate("picks") == ["coffee"]
     assert page.evaluate("track.readyState==='ended' && calls.every(c=>c.audio===false)")
 
@@ -118,7 +118,7 @@ def check(page):
     button.click()
     expect(status).to_contain_text("ثانية")
     page.evaluate("movement='right'")
-    page.wait_for_function("picks.length===2")
+    page.wait_for_function("() => picks.length===2")
     assert page.evaluate("picks") == ["coffee", "shop"]
     assert page.evaluate("track.readyState==='ended'")
     page.evaluate("movement='deny';start('es')")
@@ -129,7 +129,7 @@ def check(page):
     page.evaluate("movement='defer';start('en')")
     button.click()
     page.evaluate("panel.close();track=null;accept()")
-    page.wait_for_function("track?.readyState==='ended'")
+    page.wait_for_function("() => track?.readyState==='ended'")
     camera_calls = page.evaluate("calls.length")
     for lang, cheer, colours in [("es", "Mucha suerte", "colores"), ("ma", "بالتوفيق", "ألوان")]:
         page.evaluate("lang=>openFan(lang,{event_id:'OTHER',side:'team'})", lang)

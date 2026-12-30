@@ -84,7 +84,7 @@ def exercise(page, url):
         assert lang == locale and part in text, (lang, text)
 
     def presence(side, *, event="MATCH01", kiosk="B01"):
-        page.wait_for_function("typeof window.presence?.onmessage === 'function'")
+        page.wait_for_function("() => typeof window.presence?.onmessage === 'function'")
         page.evaluate("data => sendPresence(data)", {
             "kiosk": kiosk, "state": "present", "jersey_hint": {"event_id": event, "side": side},
         })

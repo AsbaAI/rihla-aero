@@ -73,7 +73,8 @@ export function createLocalFocus() {
           focus.observe(video, data, true);
           expire = setTimeout(block, FRESH - age);
         } else block();
-        timer = setTimeout(sample, Math.max(100, 450 - age));
+        // Voir arriver quelqu'un plus vite que suivre une personne déjà là.
+        timer = setTimeout(sample, Math.max(60, (focus.present() ? 450 : 220) - age));
       };
     } catch {
       fail();

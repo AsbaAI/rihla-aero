@@ -23,12 +23,15 @@ export function mouthLevel(readLevel) {
   };
 }
 
-export function welcomePortrait(stage) {
+// Le moteur animé est facultatif : la présentation hors ligne s'en passe.
+export function welcomePortrait(stage, engine) {
   const holder = stage.querySelector(".portrait");
   const main = holder.querySelector("img");
   const photos = new Map([["01", main]]);
   let current = "01", wanted = "01", gesture, interval, blink, lastZone;
   let voice, cursor, cues, elapsed;
+  let live, rising = false, idleTimer;
+  const seated = zone => ["away", "far", "middle"].includes(zone);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const active = () => !document.hidden && !reduced.matches;
   function display(number) {
@@ -43,6 +46,16 @@ export function welcomePortrait(stage) {
     photos.get(current).classList.replace("front", "previous");
     next.classList.add("front");
     current = number;
+    live?.show(number);
+  }
+  // Démarrer quand toutes les poses sont là, et s'arrêter si la personne
+  // demande moins d'animations.
+  function animate() {
+    if (!engine || live || reduced.matches || ![...photos.values()].every(p => p.complete)) return;
+    live = engine.createLivePortrait(holder, photos);
+    if (!live) return engine = null;
+    live.show(current);
+    holder.dataset.live = "";
   }
   function prepare() {
     if (!main.naturalWidth) {
@@ -56,7 +69,10 @@ export function welcomePortrait(stage) {
       picture.alt = "";
       picture.dataset.frame = number;
       picture.decoding = "async";
-      picture.onload = () => { if (number === wanted) display(number); };
+      picture.onload = () => {
+        if (number === wanted) display(number);
+        animate();
+      };
       picture.onerror = () => { if (number === wanted) display("01"); };
       photos.set(number, picture);
       holder.append(picture);
@@ -77,20 +93,55 @@ export function welcomePortrait(stage) {
     blink = setTimeout(() => {
       if (!active() || !["01", "04"].includes(current)) return;
       holder.dataset.blink = "";
+      live?.blink();
       blink = setTimeout(expression, 125);
     }, 2600 + Math.random() * 2600);
   }
+  // Entre deux échanges, de petits signes d'attention à intervalles irréguliers.
+  function idle() {
+    clearTimeout(idleTimer);
+    if (!live || !active()) return;
+    idleTimer = setTimeout(() => {
+      const { pose, approach } = stage.dataset;
+      if (live && active() && !voice && !rising && (!pose || pose === "idle") && !seated(approach) &&
+          ["01", "04"].includes(current)) {
+        const rest = current;
+        display(rest === "01" ? "04" : Math.random() < .3 ? "11" : "01");
+        gesture = setTimeout(() => { display(rest); expression(); }, 1900);
+      }
+      idle();
+    }, 7000 + Math.random() * 6000);
+  }
   function update() {
+    const guiding = ["point", "left", "right"].includes(stage.dataset.pose);
+    // Aucun ordre ne coupe le lever à mi-hauteur, sauf une direction à donner.
+    if (rising && !guiding && !seated(stage.dataset.approach)) return;
+    rising = false;
     clearTimeout(gesture);
     const { approach, pose } = stage.dataset;
-    const entering = lastZone !== approach;
+    live?.listen(pose === "listen");
+    const wasSeated = current === "17" && seated(lastZone);
     lastZone = approach;
     const move = (...frames) => {
       const [number, delay] = frames.shift();
       display(number);
       expression();
+      if (!frames.length) idle();
       if (frames.length && active()) gesture = setTimeout(() => move(...frames), delay);
     };
+    if (active() && wasSeated && approach === "near" && !guiding) {
+      rising = true;
+      const steps = live ? engine.RISE : [["18", 350], ["19", 430], ["20", 540], ["04", 200]];
+      const stand = ([number, delay], ...rest) => {
+        display(number);
+        gesture = setTimeout(() => {
+          if (rest.length) return stand(...rest);
+          rising = false;
+          update();
+        }, delay);
+      };
+      return stand(...steps);
+    }
     // Une indication conserve le geste du bon côté, même pendant la lecture.
     if (pose === "point") return move(["13", 1450], ["04"]);
     if (pose === "left" || pose === "right") {
@@ -101,22 +152,21 @@ export function welcomePortrait(stage) {
     if (stage.classList.contains("speaking") && voice && active()) {
       // Le salut décalé ne peut pas porter les lèvres de face. Seul le
       // clip d’origine possède une pause calée après « bonjour ».
-      if (pose === "wave" && !voice.greeting) return move(["01"]);
+      if (pose === "wave" && !voice.greeting) return live ? move(["03", 1150], ["01"]) : move(["01"]);
       if (pose === "wave") return move(["03", 555], ["01"]);
       if (pose === "heart") return move(["02", 420], ["01"]);
       return move(["01"]);
     }
+    if (active() && seated(approach) && (!pose || ["idle", "wave"].includes(pose))) return move(["17"]);
     if (pose === "listen") return move(["11", 2450], ["04", 1880], ["01"]);
     if (pose === "think") return move(["10", 370], ["11"]);
     if (pose === "wave") {
       if (active() && !approach) return move(["03", 720], ["02"]);
+      if (active() && approach === "near") return move(["03", 1250], ["04", 1500], ["01"]);
       return move([approach === "far" ? "03" : "02"]);
     }
     if (pose === "heart") return move(["02"]);
     if (stage.classList.contains("speaking")) return move(["04"]);
-    if (active() && approach === "away") return move(["17"]);
-    if (active() && entering && approach === "middle")
-      return move(["18", 350], ["19", 430], ["20", 540], ["04"]);
     if (active() && pose === "present") return move(["13", 1150], ["04"]);
     if (active() && current === "11") return move(["10", 285], ["04"]);
     move([approach === "middle" || approach === "near" ? "04" : "01"]);
@@ -124,6 +174,7 @@ export function welcomePortrait(stage) {
   function speak(info) {
     clearInterval(interval);
     delete holder.dataset.mouth;
+    live?.voice(info?.mouth || null);
     voice = info;
     update();
     if (!voice || !active()) return;
@@ -135,6 +186,7 @@ export function welcomePortrait(stage) {
       if (shape && shape !== "01" && current === "01") {
         if (holder.dataset.mouth !== shape) holder.dataset.mouth = shape;
       } else if (holder.dataset.mouth) delete holder.dataset.mouth;
+      live?.lips(holder.dataset.mouth);
     }
     interval = setInterval(() => {
       if (!active()) return lips();
@@ -172,11 +224,21 @@ export function welcomePortrait(stage) {
     cursor = next;
     elapsed = performance.now();
   }
-  reduced.addEventListener?.("change", update);
+  reduced.addEventListener?.("change", () => {
+    if (reduced.matches) {
+      live?.dispose();
+      live = null;
+      delete holder.dataset.live;
+    } else animate();
+    rising = false;
+    update();
+  });
   document.addEventListener("visibilitychange", update);
   if (main.complete) prepare();
   else main.onload = main.onerror = prepare;
-  return { update, speak, boundary };
+  return { update, speak, boundary,
+    // Temps restant avant que la personne debout puisse dire bonjour.
+    standing: () => rising ? live ? engine.RISE_MS : 1520 : 0 };
 }
 
 // Approximation par groupes de voyelles, recalée à chaque frontière de mot.

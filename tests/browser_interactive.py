@@ -453,15 +453,22 @@ def exercise_focus_group(page, host):
     setup(page)
     page.add_init_script("window.synthetic = window.crowd = window.solo = true")
     ui = page.locator
-    zone = {"zone": "near", **FRONT, "close": False}
+    zone = {"zone": "near", **FRONT, "close": False, "distance": 1.5}
     with patch.object(proximity, "detect_zone", side_effect=lambda raw, *, framing: zone), \
             patch.object(api, "face_available", return_value=True), \
             patch.object(speech, "recognize", return_value="Où sont les toilettes ?") as recognize:
         page.goto(host)
         ui("#handsFree").click()
         ui("#content .major").click()
+        # À 1,5 m, la caméra voit la personne mais le micro reste éteint.
+        page.wait_for_function("() => tracks.length > 0")
+        page.wait_for_timeout(2200)
+        assert page.evaluate("tracks.length === 1") and ui("#mic").get_attribute("data-phase") is None
+        # À 1 m elle est saluée et écoutée, puis suivie jusqu'à 1,25 m.
+        zone = {"zone": "near", **FRONT, "distance": 1.0}
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
-        # Seule dans la zone d’accueil, la personne peut déjà parler.
+        zone = {"zone": "near", **FRONT, "close": False, "distance": 1.2}
+        page.wait_for_timeout(700)
         page.evaluate("talk(true)")
         expect(ui("#intentTitle")).to_contain_text("toilettes")
         ui("#checkNo").click()

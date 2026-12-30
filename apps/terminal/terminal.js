@@ -199,6 +199,42 @@ function hasSpeech(config) {
   return !!(config?.transcription || (config?.interactive && config.realtime && window.RTCPeerConnection));
 }
 const personal = createLocalFocus();
+// Mode personnel : NourIA attend assise, se lève quand quelqu'un arrive à
+// environ 1 m, puis le salue. Le micro reste éteint tant qu'il n'y a personne.
+let personalZone = null, waitingDevice, arrival, absentSince;
+function personalPresence() {
+  const mode = handsFree || signing ? "off" : personal.focus.mode();
+  const next = ["off", "paused"].includes(mode) ? null : mode === "wait" ? "away" : "near";
+  if (next === personalZone) return;
+  const previous = personalZone;
+  personalZone = next;
+  clearTimeout(arrival);
+  if (handsFree || signing) return;
+  if (next === "away") {
+    absentSince = performance.now();
+    // Laisser finir une consigne de trajet : elle reste utile en s'éloignant.
+    if (!plan && !presenting) robot.approach("away");
+    return;
+  }
+  const delay = robot.approach(next) || 0;
+  if (next === null && !waitingDevice) return;
+  const away = previous === "away" ? performance.now() - absentSince : 0;
+  arrival = setTimeout(() => {
+    // Caméra prêtée au lecteur de carte : reprendre l'accueil à son retour.
+    if (waitingDevice) return personal.focus.mode() !== "paused" && greetPersonal();
+    if (away > 15000 && !plan && !modal.open) conversation?.guide(() => {
+      robot.act("wave");
+      say(t("greet"), "greet");
+    });
+  }, delay);
+}
+function greetPersonal() {
+  const device = waitingDevice;
+  waitingDevice = null;
+  if (!device || direct.borrow() !== device || conversation) return;
+  show("voiceStatus");
+  startConversation(true, device);
+}
 let signing = false, signPanel, signLanguage = "mosl";
 const direct = directMedia({
   framing: () => state?.preview_focus || personal.focus.guarded() ? personal : null,
@@ -211,7 +247,15 @@ const direct = directMedia({
     show("error");
     continuous = voiceAccepted = true;
     if (!soundSuppressed) setAudio(true);
-    startConversation(true, device);
+    if (personal.focus.present()) {
+      // La personne est déjà là : attendre seulement la fin du lever.
+      waitingDevice = device;
+      arrival = setTimeout(greetPersonal, personalZone === "near" ? robot.approach("near") || 0 : 0);
+      return;
+    }
+    waitingDevice = device;
+    device.stream.getAudioTracks().forEach(track => { track.enabled = false; });
+    show("voiceStatus", t("voiceApproach"));
   },
   interact,
   error: key => show("error", t(key), true),
@@ -337,6 +381,7 @@ function present(active) {
 // En mode mains libres, l’autorisation vaut pour cette page visible seulement.
 // Le flux de veille survit au départ du voyageur, jamais sa session ni son micro.
 let handsFree = false, liveNear = false, zone = "away", parked, resetDeparture, suspended = false;
+personal.focus.subscribe(personalPresence);
 let greeted = false, rearm, autoMuted = false, continuous = true;
 // Le salut ne se réarme qu'après une vraie absence. Un changement de
 // distance, un retour de carte ou une rotation de tête ne crée pas d’arrivée.
@@ -454,14 +499,22 @@ function changeZone(next, side) {
       }, 850);
     } else {
       clearTimeout(rearm);
-      robot.approach(next === "group" ? "middle" : next);
+      robot.approach(next === "group" ? "near" : next);
     }
     return;
   }
   clearTimeout(rearm);
   clearTimeout(resetDeparture);
   resetDeparture = null;
-  robot.approach("near");
+  // Se lever d'abord, dire bonjour ensuite. Repartir entre-temps annule.
+  const standing = robot.approach("near");
+  if (standing) {
+    clearTimeout(arrival);
+    arrival = setTimeout(() => { if (zone === "near") welcomeNear(side); }, standing);
+  } else welcomeNear(side);
+}
+function welcomeNear(side) {
+  if (!handsFree || suspended || document.hidden || zone !== "near") return;
   if (presenting || conversation || modal.open || camera.active() || autoMuted || $("send").disabled ||
       !canApproach() || $("question").value || $("question") === document.activeElement) return;
   const first = !welcomed;
@@ -776,6 +829,7 @@ function resumeDirect() {
   resumeTimer = setTimeout(() => {
     if (signing) return;
     const device = direct.borrow();
+    if (waitingDevice && waitingDevice === device) return;
     const nearby = handsFree && !suspended && zone === "near" && !autoMuted && !camera.active();
     if (presenting || !(nearby || (device && !handsFree)) || speech || modal.open || document.hidden ||
         !state?.voice || !hasSpeech(state) || state.alert || $("send").disabled ||
@@ -798,6 +852,7 @@ function startConversation(greeting = false, initialDevice, resume = false, kit 
     show("error");
     stopSpeech();
   }
+  waitingDevice = null;
   conversation = parked || newConversation(handsFree, initialDevice || direct.borrow());
   parked = null;
   micLabel();
@@ -2399,6 +2454,7 @@ function listen(confirmFlight = null) {
 }
 $("mic").onclick = () => {
   if (signing) return;
+  if (waitingDevice && waitingDevice === direct.borrow()) return greetPersonal();
   if (conversation || (direct.borrow() && !speech)) {
     if (handsFree) autoMuted = true;
     endConversation();

@@ -223,3 +223,5 @@ class SpeechTests(unittest.TestCase):
     def test_avatar_voice(self):
         subprocess.run(["node", str(Path(__file__).with_name("avatar-voice.test.mjs"))],
                        check=True, timeout=20)
+        subprocess.run(["node", str(Path(__file__).with_name("portrait-live.test.mjs"))],
+                       check=True, timeout=20)

@@ -150,9 +150,9 @@ try {
   assert.ok(focus.permits());
   focus.observe(video, {...mask, covered:false});
   assert.ok(focus.permits(), "Masque retiré");
-  focus.observe(video, {...mask, covered:false, close:false});
+  focus.observe(video, {...mask, covered:false, close:false, distance:1.2});
   step();
-  assert.ok(focus.permits() && focus.mode() === "solo", "Seul à la distance d’accueil");
+  assert.ok(focus.permits() && focus.present(), "Un pas de recul ne coupe pas la conversation");
   // Une tête tournée ne coupe pas la phrase, un départ si.
   const circuit = focus.revision();
   focus.observe(video, {zone:"away"});
@@ -163,7 +163,14 @@ try {
   assert.ok(focus.permits() && focus.revision() === circuit, "Tête déplacée sans couper le son");
   now += 2600;
   focus.observe(video, {zone:"away"});
-  assert.ok(!focus.permits() && focus.mode() === "wait", "Personne partie");
+  assert.ok(!focus.permits() && focus.mode() === "wait" && !focus.present(), "Personne partie");
+  focus.observe(video, {...mask, covered:false, close:false, distance:1.2});
+  assert.ok(!focus.present(), "À plus d’un mètre, une nouvelle personne n’ouvre pas le micro");
+  focus.observe(video, {...mask, covered:false, distance:.3});
+  assert.ok(focus.present(), "Tout près de l’écran");
+  now += 2600;
+  focus.observe(video, {...mask, covered:false, close:false, distance:1.5});
+  assert.ok(!focus.present(), "Éloignée au-delà de 1,25 m");
   const group = {zone:"group", candidates:[
     {frame:[.24,.4,.2,.2],close:true}, {frame:[.56,.4,.2,.2],close:true}
   ]};

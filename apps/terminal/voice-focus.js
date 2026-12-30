@@ -16,46 +16,78 @@ function mouthWindow(box) {
     w >= .4 && w <= .6 && h === .25 ? box : DEFAULT_MOUTH;
 }
 
-// Compenser les petits déplacements de la tête et les variations de lumière
-// avant de comparer le mouvement des lèvres à celui des joues.
+// Comparer la bouche au reste du visage entre deux images, après recalage de
+// la tête au demi-pixel. Le lissage 3 × 3 efface le bruit du capteur, et le
+// seuil suit le contraste : une bouche dans la pénombre bouge de peu de niveaux.
+const residual = new Float32Array(N * N);
+const peak = values => values.sort((a, b) => a - b)[Math.floor(values.length * .88)] || 0;
 export function mouthMotion(before, after, box) {
   const [x, y, w, h] = mouthWindow(box);
   const left = Math.round(x * N), right = Math.round((x + w) * N);
-  const top = Math.round(y * N), bottom = Math.min(N - 2, Math.round((y + h) * N));
-  const difference = (x, y, offset) => after[y * N + x] - before[y * N + x + offset];
-  let best = Infinity, shift, light;
-  for (let dy = -2; dy <= 2; dy++) {
-    for (let dx = -2; dx <= 2; dx++) {
-      const offset = dx + N * dy;
+  const top = Math.round(y * N), bottom = Math.min(N - 3, Math.round((y + h) * N));
+  const errors = new Float32Array(49);
+  let best = Infinity, column = 0, row = 0;
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
       let sum = 0, squares = 0, count = 0;
       for (let y = 10; y < Math.min(24, top); y += 2) {
         for (let x = 6; x < 34; x += 2) {
-          const d = difference(x, y, offset);
+          const d = after[y * N + x] - before[(y + dy) * N + x + dx];
           sum += d;
           squares += d * d;
           count++;
         }
       }
-      const error = squares / count - (sum / count) ** 2 + (dx * dx + dy * dy) * .2;
+      const variance = squares / count - (sum / count) ** 2;
+      errors[(dy + 3) * 7 + dx + 3] = variance;
+      const error = variance + (dx * dx + dy * dy) * .12;
       if (error < best) {
         best = error;
-        shift = offset;
-        light = sum / count;
+        column = dx;
+        row = dy;
       }
     }
   }
-  if (best > 18 ** 2 || Math.abs(light) > 32) return false;
-  let mouth = 0, edges = 0;
-  for (let y = top; y < bottom; y++) {
-    for (let x = 2; x < N - 2; x++) {
-      const d = Math.abs(difference(x, y, shift) - light);
-      if (x >= left && x < right) mouth += d;
-      else edges += d;
+  if (best > 22 ** 2) return false;
+  // Minimum de la parabole passant par les trois erreurs voisines.
+  const center = (row + 3) * 7 + column + 3;
+  const refine = (value, step) => {
+    if (Math.abs(value) === 3) return value;
+    const a = errors[center - step], b = errors[center], c = errors[center + step], bend = a - 2 * b + c;
+    return value + (bend > 1e-6 ? Math.max(-.5, Math.min(.5, .5 * (a - c) / bend)) : 0);
+  };
+  const dx = refine(column, 1), dy = refine(row, 7);
+  let sum = 0, squares = 0, change = 0, count = 0;
+  for (let y = 6; y < N - 1; y++) {
+    for (let x = 3; x < N - 3; x++) {
+      const u = Math.max(0, Math.min(N - 1.001, x + dx)), v = Math.max(0, Math.min(N - 1.001, y + dy));
+      const i = (v | 0) * N + (u | 0), a = u % 1, b = v % 1;
+      const d = after[y * N + x] - ((before[i] * (1 - a) + before[i + 1] * a) * (1 - b) +
+        (before[i + N] * (1 - a) + before[i + N + 1] * a) * b);
+      residual[y * N + x] = d;
+      if (y < 10 || y >= top || x < 6 || x >= 34) continue;
+      const value = after[y * N + x];
+      sum += value;
+      squares += value * value;
+      change += d;
+      count++;
     }
   }
-  const movement = mouth / ((right - left) * (bottom - top));
-  const sides = edges / ((N - 4 - right + left) * (bottom - top));
-  return movement > 5 && movement > 2.5 + 1.5 * Math.max(Math.sqrt(best), sides);
+  const light = change / count, contrast = Math.max(6, Math.sqrt(Math.max(0, squares / count - (sum / count) ** 2)));
+  if (Math.abs(light) > 32) return false;
+  const smooth = (x, y) => {
+    let total = 0;
+    for (let i = (y - 1) * N + x; i <= (y + 1) * N + x; i += N) total += residual[i - 1] + residual[i] + residual[i + 1];
+    return Math.abs(total / 9 - light);
+  };
+  const mouth = [], rest = [];
+  for (let y = Math.max(8, top - 9); y < bottom; y++) {
+    if (y === top - 1) continue;
+    for (let x = y < top ? 8 : 4; x < N - (y < top ? 8 : 4); x++)
+      (y >= top && x >= left && x < right ? mouth : rest).push(smooth(x, y));
+  }
+  const movement = peak(mouth);
+  return movement * 40 / contrast > 1.4 && movement > 1.4 * peak(rest);
 }
 
 function sameBox(frame, next) {
@@ -69,6 +101,9 @@ function sameBox(frame, next) {
 // Une tête tournée, un reflet ou une image ratée ne doivent pas couper une
 // phrase. Au-delà, la personne est considérée comme partie.
 const GRACE = 2500;
+// Rayon d'écoute : entrer à 1 m (1,10 m avec la marge de mesure), sortir à
+// 1,25 m. Sans cet écart, le micro clignoterait à la limite.
+const LEAVE = 1.25;
 // Un téléphone chargé peut figer l'aperçu un instant pendant la parole.
 const FROZEN = 1200;
 
@@ -177,14 +212,14 @@ export function createVoiceFocus(onChange) {
     const restricted = data.zone === "focus" || data.zone === "group";
     const candidates = data.zone === "group" ? (Array.isArray(data.candidates) ? data.candidates : []) :
       data.zone === "near" || data.zone === "focus" ? [data] : [];
-    // Seule, une personne est écoutée dès la distance d'accueil (1,5 m).
-    const boxes = candidates.filter(t => (t?.close === true || data.zone === "near") &&
-      validFrame(t.frame, data.zone === "focus"));
+    const inside = t => t?.close === true ||
+      (data.zone === "near" && video === sensor && alone() && t?.distance <= LEAVE);
+    const boxes = candidates.filter(t => inside(t) && validFrame(t.frame, data.zone === "focus"));
     if (boxes.length > 3) boxes.length = 0;
     clearTimeout(leaving);
     const remains = seen + GRACE - performance.now();
-    if (data.zone === "away" && video === sensor && alone() && remains > 0) {
-      leaving = setTimeout(() => observe(sensor, data, personal), remains);
+    if ((data.zone === "away" || (data.zone === "near" && !boxes.length)) && video === sensor && alone() && remains > 0) {
+      leaving = setTimeout(() => observe(sensor, { zone: "away" }, personal), remains);
       return;
     }
     if (data.zone === "near" && boxes.length) seen = performance.now();
@@ -223,6 +258,8 @@ export function createVoiceFocus(onChange) {
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = N;
       ctx = canvas.getContext("2d", { willReadFrequently: true, alpha: false });
+      // À 50 cm le visage est réduit dix fois : sans moyenne, la bouche scintille.
+      ctx.imageSmoothingQuality = "high";
     }
     clearInterval(interval);
     interval = null;
@@ -241,6 +278,8 @@ export function createVoiceFocus(onChange) {
       zone: restricted ? "focus" : "near", frame, mouth, close: true,
     }),
     guarded,
+    // Faux quand la caméra ne voit personne à portée : le micro doit s'éteindre.
+    present: () => !guarded() || targets.length > 0,
     // La validation par silence reste réservée à l'interlocuteur seul et visible.
     active: () => group || masked() || (!!video && !targets.length),
     permits: () => !guarded() || open(),

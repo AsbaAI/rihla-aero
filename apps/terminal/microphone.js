@@ -306,13 +306,14 @@ export function microphone(session, lang, progress, result, fail, device) {
     if (closed) return;
     pause();
     let node, source, filter, lowpass, delay, disconnectFocus, track, watchdog, sessionReady;
-    let speaking = false, sending = false;
+    let speaking = false, sending = false, unwatch;
     const current = { controller: new AbortController(), mute };
     turn = current;
     function mute() {
       clearTimeout(watchdog);
       clearTimeout(current.limit);
       if (context) context.onstatechange = null;
+      unwatch?.();
       if (track) {
         track.onended = track.onmute = null;
         if (!device?.continuous) track.enabled = false;
@@ -553,6 +554,11 @@ export function microphone(session, lang, progress, result, fail, device) {
         };
       }
       track.enabled = true;
+      // Personne à moins d'un mètre : couper la piste elle-même, pas
+      // seulement l'envoi. Elle se rouvre dès qu'un visage revient.
+      unwatch = focus?.subscribe(() => {
+        if (turn === current && track.enabled !== focus.present()) track.enabled = focus.present();
+      });
       // Atténuer les vibrations continues et le souffle de ventilation.
       filter = context.createBiquadFilter?.();
       if (filter) {

@@ -25,6 +25,8 @@
   opacity: 0;
   transition: opacity 215ms ease-in-out;
 }
+.livePortrait { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 3; pointer-events: none; }
+#stage.docked .livePortrait { object-position: center 20%; }
 .portrait img.previous { opacity: 1; transition: none; }
 .portrait img.front { opacity: 1; z-index: 1; }
 #guideAvatar #stage .portrait, #modal #stage .portrait, #turnCue #stage .portrait {

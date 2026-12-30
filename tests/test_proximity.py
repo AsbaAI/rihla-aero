@@ -94,7 +94,7 @@ class Proximity(unittest.TestCase):
         bystander = face(53, cx=50) + [50, 156, 38, 162, 62, 162, .97]
         raw = blank()
         crop = {"frame": [.4, .4, .2, .2], "mouth": [.275, .675, .45, .25],
-                "close": True, "covered": False}
+                "close": True, "distance": 1.0, "covered": False}
         for scene, zone in [([front], "near"), ([front, face(20)], "near"), ([bystander, front], "focus"),
                             ([front, bystander], "focus")]:
             detector.detect.return_value = None, scene
@@ -119,7 +119,7 @@ class Proximity(unittest.TestCase):
                       [128, 169, 144, 170, .96], [140, 164, 160, 175, .96]]:
             detector.detect.return_value = None, [face(60) + ([150, 157] + parts if parts else [])]
             self.assertEqual(proximity.detect_zone(blank(), framing=True),
-                             {"zone": "near", "frame": [.4, .4, .2, .2], "close": True, "covered": False})
+                             {"zone": "near", "frame": [.4, .4, .2, .2], "close": True, "distance": 1.0, "covered": False})
 
     @patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.20")
     def test_speech_distance_is_calibrated_separately_from_welcome(self):
@@ -136,6 +136,23 @@ class Proximity(unittest.TestCase):
             self.assertIs(proximity.detect_zone(raw, framing=True)["close"], False)
 
     @patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.20")
+    def test_face_against_the_screen_is_kept_when_eyes_and_mouth_are_visible(self):
+        detector = self.enterContext(patch.object(proximity, "_detector")).return_value
+        # À 25 cm environ, le front et le menton dépassent de la vignette.
+        box = [15, -30, 270, 340, 90, 110, 210, 110, 150, 170, 105, 230, 195, 230, .9]
+        detector.detect.return_value = None, [box]
+        result = proximity.detect_zone(blank(), framing=True)
+        self.assertEqual(result["zone"], "near")
+        self.assertIs(result["close"], True)
+        self.assertLess(result["distance"], .3)
+        left, top, width, height = result["frame"]
+        self.assertTrue(min(left, top) >= 0 and left + width <= 1 and top + height <= 1)
+        # Bouche hors champ : le visage n'est pas exploitable.
+        cut = [*box[:11], 310, box[12], 310, .9]
+        detector.detect.return_value = None, [cut]
+        self.assertNotEqual(proximity.detect_zone(blank(), framing=True), result)
+
+    @patch.dict(os.environ, RIHLA_FACE_WIDTH_AT_1M="0.20")
     def test_group_only_returns_close_frontal_candidates_in_spatial_order(self):
         detector = self.enterContext(patch.object(proximity, "_detector")).return_value
         raw = blank()
@@ -148,8 +165,8 @@ class Proximity(unittest.TestCase):
             self.assertEqual(proximity.detect_zone(raw), "group")
             result = proximity.detect_zone(raw, framing=True)
             self.assertEqual(result, {"zone": "group", "candidates": [
-                {"frame": [.2667, .4, .2, .2], "close": True, "covered": False},
-                {"frame": [.5333, .4, .2, .2], "close": True, "covered": False},
+                {"frame": [.2667, .4, .2, .2], "close": True, "distance": 1.0, "covered": False},
+                {"frame": [.5333, .4, .2, .2], "close": True, "distance": 1.0, "covered": False},
             ]})
         detector.detect.return_value = None, [face(60, cx) for cx in (90, 130, 170, 200)]
         self.assertEqual(len(proximity.detect_zone(raw, framing=True)["candidates"]), 3)
@@ -320,7 +337,7 @@ class Proximity(unittest.TestCase):
                 face(60) + [150, 157, 140, 169, 160, 170, .93]]
             self.assertEqual(send(packet).json(), {"zone": "near"})
             expected = {"zone": "near", "frame": [.4, .4, .2, .2], "mouth": [.275, .675, .45, .25],
-                        "close": True, "covered": False}
+                        "close": True, "distance": 1.0, "covered": False}
             for query in ["?framing=1", "?framing=1&kits=MA%2CES"]:
                 response = client.post(path + query, content=packet, headers={
                     "X-Rihla": "1", "Content-Type": "image/jpeg"})

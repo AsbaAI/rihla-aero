@@ -2482,7 +2482,11 @@ $("signs").onclick = () => {
         $("question").focus();
         $("question").scrollIntoView({ block: "center" });
       } else if (id === "help") assist();
-      else if (id === "elevator" || id === "services") {
+      else if (id === "flights") {
+        if (!$("departures").hidden && $("departures").getAttribute("aria-expanded") !== "true") $("departures").click();
+        $("flightBoard").focus({ preventScroll: true });
+        $("flightBoard").scrollIntoView({ block: "start" });
+      } else if (id === "elevator" || id === "services") {
         if (id === "elevator") {
           accessible = true;
           $("access").setAttribute("aria-pressed", "true");

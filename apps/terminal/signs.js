@@ -1,6 +1,7 @@
 import { icon } from "./icons.js";
 import { createSignCommands } from "./sign-commands.js";
-import { recognizeSign } from "./sign-motion.js";
+import { createLessons, LESSONS } from "./sign-lessons.js";
+import { nearSigns, recognizeSign } from "./sign-motion.js";
 
 const $ = id => document.getElementById(id);
 const stopTracks = stream => stream?.getTracks().forEach(track => track.stop());
@@ -57,14 +58,18 @@ const actions = [
   ["elevator", "elevator", "signElevator"],
   ["help", "help", "signHelp", "Open_Palm", "palm"],
   ["advice", "poi.help", null, "Pointing_Up", "finger"],
+  ["flight", "flights", "signFlight"],
 ];
-const wordIcons = { wc: "restrooms", coffee: "cup", train: "train", prayer: "prayer", elevator: "elevator", help: "headset", advice: "pin" };
+const wordIcons = { wc: "restrooms", coffee: "cup", train: "train", prayer: "prayer", elevator: "elevator", help: "headset", advice: "pin", flight: "flight" };
 // Le vocabulaire tactile reste accessible si l'autorisation vidéo est refusée.
 const vocabularies = {
   mosl: ["wc", "coffee", "train", "prayer", "elevator", "help"],
   lsf: ["wc", "coffee", "train", "elevator", "advice"],
   asl: ["wc", "coffee", "train", "help"],
 };
+
+// Proposé au toucher tant qu'aucun exemple n'a été enseigné.
+const extras = ["flight"];
 
 export function openSigns({ t, lang, language, setLanguage, shared, pois, interact, onClose, select }) {
   const panel = $("signDialog"), canvas = $("signOverlay");
@@ -81,6 +86,19 @@ export function openSigns({ t, lang, language, setLanguage, shared, pois, intera
   });
   const languages = $("signLanguages").querySelectorAll("[data-sign-lang]");
   const libraries = new Map();
+  // Réservé à l'équipe : ouvrir la borne avec ?signes=apprendre.
+  const teaching = new URLSearchParams(location.search).get("signes") === "apprendre";
+  const lessons = createLessons();
+  let lesson = null;
+  const near = $("signNear");
+  function library() {
+    const taught = lessons.list(language), base = libraries.get(language)?.signs;
+    return base || taught.length ? { version: 1, signs: [...taught, ...(base || [])] } : null;
+  }
+  function clearNear() {
+    near.hidden = true;
+    near.replaceChildren();
+  }
   let closed = false, quick = false, active = false, pending = null, loading, after = 0;
   let stopEngine, stream, watchdog, version = 0, started, seen, frames = [], release = false;
 
@@ -100,7 +118,9 @@ export function openSigns({ t, lang, language, setLanguage, shared, pois, intera
   function ready() {
     if (!active) return;
     if (pending || quick) return message(pending ? "signConfirm" : "signOne");
-    message(libraries.has(language) ? "signReady" : loading ? "signModel" : "signFailed");
+    if (!near.hidden) return message("signNear");
+    if (lesson) return message("signShow");
+    message(library() ? "signReady" : loading ? "signModel" : "signFailed");
   }
   async function loadLibrary() {
     loading?.abort();
@@ -136,10 +156,13 @@ export function openSigns({ t, lang, language, setLanguage, shared, pois, intera
       button.setAttribute("aria-pressed", !quick && button.dataset.signLang === language);
     $("signQuick").setAttribute("aria-pressed", quick);
     $("signWords").setAttribute("aria-pressed", !quick);
-    $("signHint").textContent = t(quick ? "signPoses" : "signIntro");
+    $("signHint").textContent = t(quick ? "signPoses" : teaching ? "signTeach" : "signIntro");
+    $("signLesson").hidden = quick || !teaching;
+    $("signForget").disabled = !lesson || !lessons.count(language, lesson);
     $("signChoices").replaceChildren();
     for (const option of options) {
-      if (!(quick ? option.gesture : vocabularies[language].includes(option.word))) continue;
+      if (!(quick ? option.gesture : teaching || vocabularies[language].includes(option.word) ||
+          extras.includes(option.word) || lessons.count(language, option.word))) continue;
       const button = document.createElement("button");
       button.className = "minor";
       button.dataset.sign = option.id;
@@ -149,13 +172,29 @@ export function openSigns({ t, lang, language, setLanguage, shared, pois, intera
       if (!quick && option.word === "train" && language === "lsf") label = option.name;
       if (!quick && option.word === "train" && language === "asl") label = t("signFastTrain");
       button.append(document.createTextNode(label));
-      button.onclick = () => propose(option);
+      if (!quick && (teaching || extras.includes(option.word))) {
+        const count = lessons.count(language, option.word);
+        const detail = teaching ? count + "/" + LESSONS : count ? "" : t("signTap");
+        if (detail) button.append(document.createElement("small"));
+        if (detail) button.lastChild.textContent = detail;
+      }
+      if (teaching && !quick) button.setAttribute("aria-pressed", lesson === option.word);
+      button.onclick = () => {
+        if (!teaching || quick) return propose(option);
+        interact();
+        lesson = lesson === option.word ? null : option.word;
+        resetCapture();
+        clearNear();
+        showChoices();
+        ready();
+      };
       $("signChoices").append(button);
     }
   }
   function clearChoice() {
     pending = null;
     check.hidden = true;
+    clearNear();
     $("signChoice").textContent = "";
     resetCapture();
     ready();
@@ -165,6 +204,7 @@ export function openSigns({ t, lang, language, setLanguage, shared, pois, intera
     interact();
     resetCapture();
     pending = option;
+    clearNear();
     release = byCamera || !!stream;
     check.hidden = false;
     const punctuation = ["ar", "ma"].includes(lang) ? "؟" : lang === "fr" ? " ?" : "?";
@@ -180,9 +220,30 @@ export function openSigns({ t, lang, language, setLanguage, shared, pois, intera
   function switchMode(value) {
     after = performance.now();
     quick = value;
+    lesson = null;
     clearChoice();
     showChoices();
     loadLibrary();
+  }
+  // Entre 60 et 80 % de ressemblance, ou deux sens trop proches : laisser la
+  // personne choisir au toucher plutôt que deviner ou répondre non reconnu.
+  function suggest(found) {
+    clearNear();
+    for (const { id, similarity } of found) {
+      const option = options.find(o => o.word === id);
+      if (!option) continue;
+      const button = document.createElement("button");
+      button.className = "minor";
+      button.dataset.near = option.id;
+      button.append(icon(document.createElement("i"), wordIcons[id]), document.createTextNode(option.name));
+      const rate = document.createElement("small");
+      rate.textContent = Math.round(similarity * 100) + " %";
+      button.append(rate);
+      button.onclick = () => propose(option);
+      near.append(button);
+    }
+    near.hidden = !near.childElementCount;
+    message(near.hidden ? "signUnsure" : "signNear");
   }
   function shortcut(hands, now) {
     const { command, status, progress, accepted } = commands.sample(hands, now);
@@ -213,17 +274,25 @@ export function openSigns({ t, lang, language, setLanguage, shared, pois, intera
       ready();
     }
     if (pending || quick) return shortcut(hands, now);
-    const library = libraries.get(language);
-    if (!library) return;
+    const references = library();
+    if (!references && !lesson) return;
     if ((seen != null && now - seen > 450) || (started != null && now - started >= 4000)) {
-      const match = recognizeSign(frames, library, ratio);
+      const captured = frames;
       resetCapture();
+      if (lesson) {
+        const saved = lessons.add(language, lesson, captured, ratio);
+        release = !!hands.length;
+        showChoices();
+        return message(saved ? "signLearned" : "signRetake");
+      }
+      const match = recognizeSign(captured, references, ratio);
       const option = match && options.find(o => o.word === match.id);
       if (option) return propose(option, true);
       release = !!hands.length;
-      return message("signUnsure");
+      return suggest(nearSigns(captured, references, ratio));
     }
     if (hands.length) {
+      if (started == null) clearNear();
       started ??= now;
       seen = now;
       message("signSeen", (now - started) / 4000);
@@ -319,6 +388,30 @@ export function openSigns({ t, lang, language, setLanguage, shared, pois, intera
   $("signWords").onclick = () => switchMode(false);
   $("signYes").onclick = confirm;
   $("signNo").onclick = clearChoice;
+  $("signForget").onclick = () => {
+    if (!lesson) return;
+    lessons.clear(language, lesson);
+    showChoices();
+  };
+  $("signExport").onclick = () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([lessons.export()], { type: "application/json" }));
+    link.download = "rihla-signes.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  $("signImport").onchange = async event => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file || file.size > 6e6) return;
+    try {
+      lessons.import(await file.text());
+      if (!closed) message("signLearned");
+    } catch {
+      if (!closed) message("signFailed");
+    }
+    if (!closed) showChoices();
+  };
   $("signText").onclick = () => select("write");
   $("signServices").onclick = () => select("services");
   switchMode(false);

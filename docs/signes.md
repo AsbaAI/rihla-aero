@@ -10,6 +10,24 @@ Le bouton **oreille barrée** en haut de la borne ouvre un mode silencieux. Il e
 4. Vérifier la proposition écrite. Confirmer avec le pouce levé ou la touche **Confirmer**. Pour corriger, baisser le pouce ou toucher **Annuler**. Entre deux gestes, retirer les mains du cadre. Un geste ambigu ne déclenche aucun parcours.
 5. Suivre la carte, les consignes visuelles et le QR. Revenir aux signes avec l’oreille barrée. **Quitter le mode signes** réaffiche les commandes audio. Le micro ne reprend que sur action volontaire.
 
+## Trois niveaux de réponse
+
+| Ressemblance avec les exemples | Réponse de la borne |
+| --- | --- |
+| 80 % ou plus, avec une nette avance sur les autres mots | Une proposition écrite, à confirmer |
+| 60 à 80 %, ou deux mots trop proches | Jusqu’à trois mots illustrés, à toucher |
+| Moins de 60 % | Signe non reconnu. **Écrire** et **Services** restent affichés |
+
+La ressemblance compare des trajectoires. Ce n’est pas un taux de réussite : seuls des essais avec des signeurs permettent de le mesurer.
+
+## Enseigner un signe
+
+Ouvrir la borne avec `?signes=apprendre`, puis l’oreille barrée. Choisir la langue, toucher un mot, faire le signe et baisser les mains. Viser trois à cinq exemples par mot, par plusieurs personnes. **Mon vol** et les mots absents d’un dictionnaire peuvent être ajoutés ainsi. Rouvrir la borne sans ce paramètre pour l’utiliser.
+
+Seules les positions des mains sont enregistrées, dans ce navigateur. **Exporter** produit un fichier à **importer** sur une autre borne. L’import remplace les exemples présents. Effacer les données du site efface aussi les exemples.
+
+Copier un signe depuis une vidéo suffit pour une démonstration. Avant un usage public, faire valider chaque signe par des personnes sourdes.
+
 ## Vocabulaire expérimental
 
 | Langue sélectionnée | Signes isolés proposés |
@@ -44,6 +62,7 @@ Depuis la racine, avec les dépendances de développement et les navigateurs Pla
 ```sh
 node --test tests/sign-*.test.mjs
 python -B tests/browser_signs.py
+python -B tests/browser_sign_lessons.py
 python -B tests/browser_sign_engine.py both
 python -B tests/browser_sign_engine.py both --examples
 ```

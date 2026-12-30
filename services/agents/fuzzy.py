@@ -40,6 +40,14 @@ petit dejeuner snacks prier pray rezar game score lagare lgare lgar tran salla n
 nselli nsalli
 """.split()) | {"petit dejeuner"}
 
+# Une longue phrase sans aucune tournure de demande vient plutôt d'une
+# conversation ou d'une télévision : « on se retrouve » n'est pas « restroom ».
+_REQUEST = re.compile(
+    r"\b(?:ou|aller|cherche|chercher|trouver|trouve|veux|voudrais|besoin|comment|direction|montre[rz]?|"
+    r"indique[rz]?|emmene[rz]?|where|find|looking|need|want|go|show|donde|busco|quiero|necesito|ir|"
+    r"fin|fayn|bghit|nemchi|kayn|kayna)\b|[\u0600-\u06ff]")
+SPEECH_WORDS, SPEECH_THRESHOLD = 7, 0.85
+
 _PLAIN = re.compile(r"^[^\W\d_]+(?: [^\W\d_]+)*$")
 
 
@@ -107,8 +115,9 @@ def _candidates(norm: str) -> list[str]:
 def closest(norm: str, vocabulary: list[tuple[str, str]]) -> tuple[str, str, float] | None:
     """(mot entendu, terme reconnu, score) si un seul service ressort nettement."""
     best: dict[str, tuple[float, str, str]] = {}
+    strict = len(norm.split()) >= SPEECH_WORDS and not _REQUEST.search(norm)
     for heard in _candidates(norm):
-        limit = THRESHOLD if len(heard) >= 5 else SHORT_THRESHOLD
+        limit = SPEECH_THRESHOLD if strict else THRESHOLD if len(heard) >= 5 else SHORT_THRESHOLD
         for word, service in vocabulary:
             # Comparer des écritures comparables : latin avec latin, arabe avec arabe.
             if heard.isascii() != word.replace(" ", "").isascii():

@@ -200,9 +200,16 @@ def exercise(page, host, recovery=False):
         await delay(220); done('d','oui');
     }""")
     expect(ui("#guide")).to_be_visible()
+    # Pendant le guidage, une phrase sans demande reste sans effet visible.
+    page.wait_for_timeout(500)
     page.evaluate("speak(700)")
-    page.wait_for_timeout(1360)
-    assert page.evaluate("""captures === 1 && commits() === 5 && !micTrack.enabled &&
+    wait(6, timeout=3500)
+    page.evaluate("() => { ack('e'); done('e','Il fait beau ce matin'); }")
+    page.wait_for_timeout(700)
+    expect(ui("#guide")).to_be_visible()
+    expect(ui("#checkRequest")).to_be_hidden()
+    expect(ui("#capturedText")).to_have_text("Les toilettes ?")
+    assert page.evaluate("""captures === 1 && commits() === 6 &&
         sourceStream.getTracks().every(t => t.readyState === "live" && t.enabled)""")
     assert not posts, posts
     ui("#voiceMetrics").evaluate("el => el.open = true")
@@ -210,7 +217,7 @@ def exercise(page, host, recovery=False):
     expect(ui("#voiceMetrics")).to_contain_text("Calculs réutilisés 1")
     expect(ui("#voiceMetrics")).to_contain_text("premiers mots avant la fin de parole 3")
     expect(ui("#voiceMetrics")).to_contain_text("après 1")
-    expect(ui("#voiceMetrics")).to_contain_text("textes définitifs 5")
+    expect(ui("#voiceMetrics")).to_contain_text("textes définitifs 6")
     expect(ui("#voiceMetrics")).not_to_contain_text("toilettes")
 
 

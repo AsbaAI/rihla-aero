@@ -851,6 +851,9 @@ function newConversation(auto, initialDevice) {
       languageMode,
       recognized: recognizeLanguage,
       consent: visitorConsent,
+      recentSpeech: () => recentSpeech.join(" "),
+      guidingTo: answer => !!plan && !!choice && !answer.accessible &&
+        (answer.poi ? answer.poi === choice.poi : !!answer.flight_code && answer.flight_code === choice.flight_code),
       audible: () => audio && state.voice,
       animate: (active, text, level) => robot.speak(active, { text, rate: 1, level }),
       mode: (key, reason) => {
@@ -1031,7 +1034,7 @@ function cancelVoice() {
 const localVoices = new Map();
 let preferredVoice;
 // Dernière phrase prononcée, pour reconnaître son écho dans le micro.
-let lastSaid;
+let lastSaid, recentSpeech = [];
 function say(text, line, directions = "", fallback, language = lang) {
   cancelVoice();
   if (signing) return;
@@ -1039,6 +1042,7 @@ function say(text, line, directions = "", fallback, language = lang) {
   text = spokenMinutes(text, language);
   directions = spokenMinutes(directions, language);
   lastSaid = { text, language };
+  recentSpeech = [...recentSpeech, text].slice(-4);
   const style = preferredVoice || state.voice_style;
   const original = style === "original";
   const useSystem = style !== "male" && !original;

@@ -53,9 +53,13 @@ def exercise_courtesy(page, host):
 
     settings = lab.settings.model_copy(update={"arrow_seconds": 3, "voice_style": "system"})
     replies = iter(["Mon vol RX101", "Comment allez-vous ?"])
+    # Paroles captées pendant le guidage, sans demande adressée à la borne.
+    overheard = ""
 
     def decode(raw, lang, *, partial=False):
-        return "" if partial else next(replies)
+        if partial:
+            return ""
+        return overheard or next(replies)
 
     with patch.object(lab, "settings", settings), patch.object(
         speech, "recognize", side_effect=decode
@@ -71,12 +75,12 @@ def exercise_courtesy(page, host):
         count = recognize.call_count
         expect(ui("#map.tracing")).to_be_visible()
         expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
+        overheard = "On se retrouve ce soir à la maison"
         page.evaluate("talk()")
         expect(ui("#turnCue")).to_be_visible(timeout=8500)
         expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
         page.evaluate("talk()")
         expect(video).to_have_js_property("paused", False, timeout=8000)
-        assert recognize.call_count == count
         expect(video).not_to_have_js_property("currentTime", 0)
         start = video.evaluate("""v => {
             window.routeVideo = v;
@@ -88,12 +92,12 @@ def exercise_courtesy(page, host):
             return v.currentTime;
         }""")
 
-        # La parole pendant la vidéo ne produit même pas un appel STT.
+        # Une parole sans demande reconnue n'interrompt ni la vidéo ni la carte.
         expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
-        expect(ui("#voiceStatus")).to_contain_text("Guidage en cours")
+        expect(ui("#voiceStatus")).to_contain_text("Vous pouvez parler")
         page.evaluate("talk()")
         page.wait_for_timeout(1450)
-        assert recognize.call_count == count
+        assert recognize.call_count > count
         assert not page.evaluate("Boolean(window.askedToConfirm || window.routePaused)")
         assert video.evaluate("(v, from) => v === routeVideo && v.currentTime > from", start)
         video.evaluate("v => v.currentTime = v.duration - .4")
@@ -101,7 +105,9 @@ def exercise_courtesy(page, host):
         # La fin de la vidéo est suivie du remerciement et du QR protégés.
         page.evaluate("talk()")
         close_route_prompt(page)
-        assert recognize.call_count == count
+        page.wait_for_timeout(900)
+        overheard = ""
+        count = recognize.call_count
         # Après fermeture volontaire du QR, une nouvelle demande est possible.
         with page.expect_response(lambda response: (
             response.url.endswith("/v2/ask") and not response.request.post_data_json.get("preview")
@@ -126,6 +132,19 @@ def exercise_courtesy(page, host):
         expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
         ui("#replay").click()
         expect(ui("#mic")).to_have_attribute("data-phase", "listening")
+        # Une vraie demande arrête la vidéo et propose le nouveau trajet.
+        ui("#replay").click()
+        expect(video).to_have_js_property("paused", False)
+        expect(ui("#mic")).to_have_attribute("data-phase", "guiding")
+        overheard = "Où est la pharmacie ?"
+        page.wait_for_timeout(400)
+        page.evaluate("talk()")
+        expect(ui("#intentTitle")).to_contain_text("pharmacie", ignore_case=True, timeout=6000)
+        expect(video).to_have_js_property("paused", True)
+        overheard = ""
+        ui("#checkNo").click()
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=10000)
+
         ui("#mic").click()
         expect(video).to_have_js_property("paused", True)
         paused = video.evaluate("v => v.currentTime")

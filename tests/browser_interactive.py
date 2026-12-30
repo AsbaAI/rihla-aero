@@ -256,18 +256,12 @@ def exercise_interrupt(page, host):
         expect(ui("#mic")).to_have_attribute("data-phase", "listening")
         page.evaluate("talk()")
         expect(ui("#reply")).to_contain_text("Très bien")
-        expect(ui("#mic")).to_have_attribute("data-phase", "answer")
+        # Pendant la réponse, la borne écoute avec le seuil d'interruption.
+        expect(ui("#mic")).to_have_attribute("data-phase", "reply")
         page.wait_for_function("() => tracks.at(-1).enabled && window.blockedSpeech")
         page.evaluate("window.onset = performance.now(); talk()")
-        page.wait_for_timeout(1600)
-        assert page.evaluate("window.blockedSpeech && !(window.interrupted > onset)")
-        expect(ui("#checkRequest")).to_be_hidden()
-        expect(ui("#capturedText")).to_have_text("Comment allez-vous ?")
-        page.evaluate("finishSpeaking()")
-        if page.evaluate("blockedSpeech"):
-            page.evaluate("finishSpeaking()")
-        expect(ui("#mic")).to_have_attribute("data-phase", "listening")
-        page.evaluate("talk()")
+        # Le passager coupe la parole : la borne se tait et traite la reformulation.
+        page.wait_for_function("() => window.interrupted > onset")
         expect(ui("#intentTitle")).to_contain_text("toilettes")
         expect(ui("#voiceClock")).to_be_hidden()
         page.wait_for_function("() => tracks.at(-1).enabled && window.blockedSpeech")
@@ -1341,13 +1335,11 @@ def run_realtime(page, host, captured, app, check_languages, check_early, check_
         page.evaluate("emit('response.output_audio_transcript.delta',{response_id:'test',delta:'Porte B99'})")
         expect(page.locator("#reply")).to_contain_text("Très bien")
         expect(page.locator("#reply")).not_to_contain_text("B99")
+        # Le passager coupe la parole : « stop » pendant la réponse est entendu
+        # et arrête la conversation sans attendre la fin de la phrase.
         page.evaluate("turn('e', 'stop')")
-        assert page.evaluate("!micTrack.enabled && micTrack.readyState === 'live'")
-        expect(captured).to_have_text("Comment allez-vous ?")
-        page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
-        expect(page.locator("#mic")).to_have_attribute("data-phase", "listening")
-        page.evaluate("turn('after-chat', 'stop')")
-        assert page.evaluate("micTrack.readyState === 'ended'")
+        page.wait_for_function("() => micTrack.readyState === 'ended'")
+        expect(page.locator("#mic")).to_have_attribute("aria-pressed", "false")
         page.locator("#mic").click()
         expect(page.locator("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
         page.evaluate("""() => {
@@ -1360,6 +1352,11 @@ def run_realtime(page, host, captured, app, check_languages, check_early, check_
         print("Fin imposée au flux WebRTC (ms)", elapsed, flush=True)
         assert 9200 < elapsed < 11200
         assert page.evaluate("sent.filter(e => e.type === 'input_audio_buffer.commit').length === 1")
+        # Un tour sans transcription ne ferme plus la conversation : le micro
+        # reste ouvert et la borne écoute de nouveau.
+        expect(page.locator("#mic")).to_have_attribute("data-phase", "listening", timeout=5000)
+        assert page.evaluate("micTrack.readyState === 'live'")
+        page.locator("#mic").click()
         expect(page.locator("#mic")).to_have_accessible_name("Parler à NourIA", timeout=5000)
         assert page.evaluate("micTrack.readyState === 'ended'")
         page.locator("#end").click()
@@ -1395,7 +1392,12 @@ def exercise_key_refused(page, host):
         expect(page.locator("#guide")).to_be_hidden()
         expect(page.locator("#mic")).to_have_attribute("data-phase", "listening")
         expect(page.locator("#voiceStatus")).to_contain_text("10 s")
-        expect(page.locator("#mic")).to_have_accessible_name("Parler à NourIA", timeout=12000)
+        # Le silence ne coupe plus le micro : la conversation reste ouverte.
+        page.wait_for_timeout(11500)
+        expect(page.locator("#mic")).to_have_attribute("aria-pressed", "true")
+        assert page.evaluate("tracks[0].readyState === 'live'")
+        page.locator("#mic").click()
+        expect(page.locator("#mic")).to_have_accessible_name("Parler à NourIA", timeout=5000)
         assert page.evaluate("tracks[0].readyState === 'ended'")
         expect(page.locator("#guide")).to_be_hidden()
 
@@ -1661,6 +1663,7 @@ if __name__ == "__main__":
             ])
             try:
                 errors = []
+                only = os.getenv("ONLY", "").split(",")
                 for test in (exercise, exercise_focus, exercise_focus_solo, exercise_focus_group, exercise_focus_mask,
                              exercise_focus_realtime, exercise_auto,
                              exercise_kits, exercise_courtesy, exercise_device, exercise_interrupt,
@@ -1668,6 +1671,8 @@ if __name__ == "__main__":
                              exercise_early, exercise_languages,
                              exercise_confidence, exercise_silent_track,
                              exercise_key_refused, exercise_recovery, exercise_near_realtime, exercise_noisy, exercise_constant_tone):
+                    if only != [""] and test.__name__ not in only:
+                        continue
                     page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
                     page.on("pageerror", lambda error: errors.append(str(error)))
 

@@ -217,6 +217,15 @@ Le scénario automatisé de fin de guidage se lance avec `python -B tests/browse
 
 ## Avatar et voix
 
+**Phrases d’attente.** Entre la fin d’une demande et la réponse, NourIA dit une courte phrase ([liste](../apps/terminal/waiting.js)) dans la même voix en ligne, ou dans la voix de l’appareil en secours. Règles :
+
+- Avant de connaître la demande, la phrase reste neutre (« Oui, je regarde. »). « Avec plaisir ! » vient après le oui, au début du trajet.
+- Aucune phrase si aucun mot n’a été entendu, si la bouche est restée immobile, pendant un oui ou un non, ou si les mots évoquent une situation grave (perte, urgence, santé).
+- La borne mesure son délai réel. Sous 0,8 s elle ne dit rien, sous 1,6 s elle choisit une phrase d’environ une seconde, au-delà une phrase plus longue.
+- La réponse attend la fin de la phrase. Si elle est prête avant que la phrase ne commence, la phrase est abandonnée.
+
+Mesure avec un fournisseur simulé, transcription en 1,5 s : premier son après 0,7 à 1,2 s au lieu de 2,3 à 2,6 s. La réponse utile arrive environ 0,6 s plus tard qu’avant.
+
 Le portrait de NourIA utilise les poses existantes, avec clignements, sourire, gestes et mouvement des lèvres piloté par le niveau de la sortie WebRTC. Il ne suit jamais l'amplitude du micro du voyageur. Le guide de marche utilise 160 poses d’un modèle 3D stylisé en tenue verte et dorée. Régénération hors ligne avec `python -B tools/guidage/build_walker.py` puis `python -B -m unittest discover -s tests -p 'test_walker.py'`.
 
 Pour passer à la vidéo photoréaliste, tester [LiveAvatar en mode LITE](https://docs.liveavatar.com/) avec la piste audio de réponse de NourIA et un avatar autorisé. [LiveKit](https://docs.livekit.io/agents/models/avatar/) documente la synchronisation des pistes audio et vidéo. Mesurer le délai jusqu’à la première image, la synchronisation des lèvres et l’arrêt sur interruption sur un iPhone réel. Ne jamais jouer les deux pistes audio en même temps. Conserver le portrait local si la vidéo décroche. Aucun de ces fournisseurs vidéo n’est activé. Vérifier les droits, les coûts et les transferts de données avant toute activation. [Azure Speech Avatar](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/text-to-speech-avatar/real-time-synthesis-avatar) propose une autre voie avec synthèse à partir du texte, qui demanderait de revalider la continuité du timbre.

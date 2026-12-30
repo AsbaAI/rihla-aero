@@ -15,6 +15,7 @@ import { createLocalFocus } from "./local-focus.js";
 import { createCamera } from "./camera.js";
 import { createProximity } from "./proximity.js";
 import { createVisitor } from "./visitor.js";
+import { acceptedLine } from "./waiting.js";
 import { createConversation, isNoise, spokenDecision } from "./conversation.js";
 import { LISTEN_MS, microphone } from "./microphone.js";
 import { renderMap } from "./map.js";
@@ -840,7 +841,7 @@ function newConversation(auto, initialDevice) {
     ready: () => !signing && conversation === current && !modal.open && !document.hidden &&
       hasSpeech(state) && state.voice && !state.alert &&
       (!auto || (handsFree && !suspended && zone === "near")),
-    speaking: () => !!(playback || utterance || current.speaking()),
+    speaking: () => !!(playback || utterance || waitingVoice || current.speaking()),
     voiceUI: {
       metric,
       localAvailable: () => !!state?.transcription,
@@ -851,6 +852,7 @@ function newConversation(auto, initialDevice) {
       languageMode,
       recognized: recognizeLanguage,
       consent: visitorConsent,
+      wait: sayWaiting,
       recentSpeech: () => recentSpeech.join(" "),
       guidingTo: answer => !!plan && !!choice && !answer.accessible &&
         (answer.poi ? answer.poi === choice.poi : !!answer.flight_code && answer.flight_code === choice.flight_code),
@@ -889,7 +891,10 @@ function newConversation(auto, initialDevice) {
       return included || api("ask", { session_id, lang: correctionLanguage || conversationLanguage() || lang,
         text, language_mode: correctionLanguage ? "fixed" : languageMode(), preview: true }, null, signal);
     },
-    execute: (text, signal, started, expected) => ask(text, true, signal, started, expected),
+    execute: (text, signal, started, expected) => {
+      warmStart = !!expected;
+      return ask(text, true, signal, started, expected);
+    },
     interrupt: () => {
       // Garder le film en mouvement jusqu’à ce que l'intention soit connue.
       silenceDirections();
@@ -1018,25 +1023,49 @@ function detachFarewell(text) {
   if (stop) direct.stopAudio(true);
   return stop;
 }
-function cancelVoice() {
+// Phrase d'attente lue par la voix de l'appareil. La réponse prend sa suite.
+let waitingVoice;
+// Le « oui » vient d'être dit : commencer la réponse par un mot chaleureux.
+let warmStart = false;
+function sayWaiting(text, language) {
+  if (signing || !audio || !state?.voice || playback || utterance || !window.speechSynthesis) return;
+  const item = new SpeechSynthesisUtterance(text);
+  item.lang = locale(language);
+  item.rate = ((state.voice_rate ?? 100) / 100) * (slowVoice ? 0.82 : 1);
+  const voice = localVoices.get((preferredVoice || state.voice_style) + "/" + item.lang);
+  if (voice) item.voice = voice;
+  waitingVoice = item;
+  recentSpeech = [...recentSpeech, text].slice(-4);
+  item.onstart = () => { if (waitingVoice === item && !utterance) robot.speak(true, { text, rate: item.rate }); };
+  item.onend = item.onerror = () => {
+    if (waitingVoice !== item) return;
+    waitingVoice = null;
+    if (!utterance) robot.speak(false);
+  };
+  speechSynthesis.speak(item);
+}
+function cancelVoice(keepWaiting = false) {
   stopFarewell?.();
   directionVoice = null;
-  conversation?.cancelSpeech();
+  conversation?.cancelSpeech(keepWaiting === true);
   if (playback) {
     playback.onplaying = playback.onended = playback.onerror = null;
     playback.pause();
     playback = null;
   }
   utterance = null;
-  window.speechSynthesis?.cancel();
-  robot.speak(false);
+  if (keepWaiting !== true || !waitingVoice) {
+    waitingVoice = null;
+    window.speechSynthesis?.cancel();
+    robot.speak(false);
+  }
 }
 const localVoices = new Map();
 let preferredVoice;
 // Dernière phrase prononcée, pour reconnaître son écho dans le micro.
 let lastSaid, recentSpeech = [];
 function say(text, line, directions = "", fallback, language = lang) {
-  cancelVoice();
+  cancelVoice(true);
   if (signing) return;
   if ((!audio && line !== "goodbye") || !state?.voice || !text || listening) return;
   text = spokenMinutes(text, language);
@@ -1093,6 +1122,7 @@ function say(text, line, directions = "", fallback, language = lang) {
   const key = line + "-" + language;
   if (useSystem || !(original ? originalLines : fixedLines)[line]?.includes(language))
     return synthesize();
+  if (waitingVoice) cancelVoice();
   const sound = new Audio((original ? "/voice/original/" : "/voice/") + key + ".mp3");
   sound.playbackRate = rate;
   playback = sound;
@@ -1790,7 +1820,9 @@ function speakGuide(detail = "") {
       if (p.advice === "PAUSE_OPTION") invitations++;
       brief.push(recommendation(p));
     }
-    return say(brief.map(part => part.replace(/[.]$/, "")).join(". "), null, "", first.turn);
+    const warm = warmStart && !["TIGHT", "LATE"].includes(p.timing) ? acceptedLine(lang) + " " : "";
+    warmStart = false;
+    return say(warm + brief.map(part => part.replace(/[.]$/, "")).join(". "), null, "", first.turn);
   }
   if (p.advice === "SERVICE" && $("map").classList.contains("tracing"))
     return say(recommendation(p), null, "", "service");

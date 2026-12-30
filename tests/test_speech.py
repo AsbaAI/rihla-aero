@@ -216,6 +216,8 @@ class SpeechTests(unittest.TestCase):
     def test_speaker_sync(self):
         subprocess.run(["node", str(Path(__file__).with_name("echo.test.mjs"))],
                        check=True, capture_output=True, text=True)
+        subprocess.run(["node", str(Path(__file__).with_name("waiting.test.mjs"))],
+                       check=True, capture_output=True, text=True)
         subprocess.run(["node", str(Path(__file__).with_name("speaker-sync.test.mjs"))],
                        check=True, timeout=20)
         subprocess.run(["node", str(Path(__file__).with_name("background-voice.test.mjs"))],

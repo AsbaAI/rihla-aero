@@ -87,7 +87,7 @@ def exercise(page, host):
     assert page.evaluate("test.dates.every((t,i,a) => !i || t-a[i-1] > 450)")
     assert not page.evaluate("test.welcome")
     page.get_by_role("button", name="Retourner").click()
-    page.wait_for_function("test.tracks.length === 2")
+    page.wait_for_function("() => test.tracks.length === 2")
     assert page.evaluate("test.side") == ["user", "environment"]
     assert page.evaluate("test.tracks[0].readyState") == "ended"
     page.evaluate("scrollTo(0, document.body.scrollHeight)")
@@ -97,7 +97,7 @@ def exercise(page, host):
     page.evaluate("test.x = null; test.qr = true; camera.open(true)")
     expect(panel.locator(".cameraSamples a")).to_have_count(3)
     start.click()
-    page.wait_for_function("test.ticket === 'RX102'", timeout=10000)
+    page.wait_for_function("() => test.ticket === 'RX102'", timeout=10000)
     assert page.evaluate("test.tracks.every(t => t.readyState === 'ended') && !camera.active()")
     assert not page.evaluate("test.errors")
 
@@ -108,7 +108,7 @@ def exercise(page, host):
     page.evaluate("test.refuse = false; test.delay = true; camera.open()")
     start.click()
     page.evaluate("camera.stop(); test.resume()")
-    page.wait_for_function("test.tracks.length === 4 && test.tracks[3].readyState === 'ended'")
+    page.wait_for_function("() => test.tracks.length === 4 && test.tracks[3].readyState === 'ended'")
     page.evaluate("test.delay = false; test.qr = false; camera.open()")
     start.click()
     expect(panel.locator(".cameraModel")).to_have_text("OpenCV")
@@ -160,7 +160,7 @@ def exercise_proximity(page):
     assert sensor.evaluate("""v => v.isConnected && v.muted && v.playsInline &&
         v.getAttribute('aria-hidden') === 'true' && v.srcObject.getVideoTracks()[0] === approach.track &&
         getComputedStyle(v).pointerEvents === 'none' && v.offsetWidth === 1 && v.offsetHeight === 1""")
-    page.wait_for_function("approach.signal && approach.zones.at(-1) === 'away'", timeout=12000)
+    page.wait_for_function("() => approach.signal && approach.zones.at(-1) === 'away'", timeout=12000)
     assert page.evaluate("approach.zones") == ["far", "middle", "away", "near", "away"]
     assert page.evaluate("standby.active() && approach.track.readyState === 'live'")
     page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide')); approach.resolve()")

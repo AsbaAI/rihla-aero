@@ -56,7 +56,9 @@ export function watchPresence(kiosk, arrive, depart, onComfort, onJersey) {
 
 export function scene(stage) {
   const canvas = stage.querySelector("canvas");
-  const portrait = welcomePortrait(stage, live);
+  // Le dessin 3D (530 Ko) ne remplace que des photos absentes : ne le charger
+  // que dans ce cas. Attendre un tour, pour que toute la scène soit déclarée.
+  const portrait = welcomePortrait(stage, live, () => queueMicrotask(load));
   let avatar,
     pose = "idle",
     zone = null,
@@ -149,6 +151,5 @@ export function scene(stage) {
     fallback();
   });
   canvas.addEventListener("webglcontextrestored", load);
-  load();
   return { act, speak, approach, boundary: portrait.boundary };
 }

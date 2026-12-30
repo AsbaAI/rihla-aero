@@ -8,11 +8,11 @@ import posixpath
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from services import web_demo
 from services.agents import dialogue, live
+from services.assets import Assets, cache_policy
 from services.core.app import ROOT, app
 from services.terminal.api import router
 from services.terminal.kiosks import ORIGINS
@@ -164,7 +164,10 @@ async def guard(request: Request, call_next):
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if app.state.web_demo:
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
-    # Seuls les fichiers publics du modèle sont réutilisables par le navigateur.
+    # Seuls les fichiers publics sont réutilisables par le navigateur, jamais une page ou une réponse.
+    if (response.status_code in {200, 206, 304} and not path.startswith("/v2/")
+            and (policy := cache_policy(path))):
+        response.headers["Cache-Control"] = policy
     if request.url.path in web_demo.SENSOR_ASSETS and response.status_code == 200:
         response.headers["Cache-Control"] = "private, max-age=86400"
     if request.url.path not in ("/docs", "/redoc", "/docs/oauth2-redirect"):
@@ -184,8 +187,8 @@ async def guard(request: Request, call_next):
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
 app.include_router(router)
 app.include_router(presence.router)
-app.mount("/tour/cmn", StaticFiles(directory=ROOT / "docs/references-3d/cmn"), name="cmn")
+app.mount("/tour/cmn", Assets(directory=ROOT / "docs/references-3d/cmn"), name="cmn")
 for name in ("budget", "tour", "tickets", "admin"):
-    app.mount("/" + name, StaticFiles(directory=ROOT / "apps" / name, html=True), name=name)
-app.mount("/clips", StaticFiles(directory=ROOT / "fixtures/videos"), name="clips")
-app.mount("/", StaticFiles(directory=ROOT / "apps/terminal", html=True), name="terminal")
+    app.mount("/" + name, Assets(directory=ROOT / "apps" / name, html=True), name=name)
+app.mount("/clips", Assets(directory=ROOT / "fixtures/videos"), name="clips")
+app.mount("/", Assets(directory=ROOT / "apps/terminal", html=True), name="terminal")

@@ -122,6 +122,6 @@ if __name__ == "__main__":
         check_map(offline, "B03", "node.hallB")
         offline.locator("#localHome").click()
         expect(offline.locator("#headline")).to_contain_text("trois bornes")
-        offline.wait_for_function("Array.from(document.images).every(i => i.complete && i.naturalWidth)", timeout=5000)
+        offline.wait_for_function("() => Array.from(document.images).every(i => i.complete && i.naturalWidth)", timeout=5000)
         assert not errors, errors
         print("Démo de 60 s, services et reprise B01 → B03 sans capteurs ni API vérifiés")

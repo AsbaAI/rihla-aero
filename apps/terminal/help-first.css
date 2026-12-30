@@ -17,6 +17,15 @@ header .utilities #help:hover {
 header .utilities #help span {
   display: inline !important;
 }
+/* Tablette en paysage : l'en-tête complet dépassait de l'écran. */
+@media (min-width: 961px) and (max-width: 1099px) {
+  header, header .utilities, header .languages { gap: .25rem !important; }
+  header .languages button { padding-inline: .5rem; }
+  header .utilities #help { padding: 0 .65rem !important; }
+}
+@media (min-width: 961px) and (max-width: 1023px) {
+  header .brand [lang="ar"] { display: none; }
+}
 /* Téléphone : la place manque, l'icône reste seule mais garde sa couleur. */
 @media (max-width: 520px) {
   header .utilities #help {

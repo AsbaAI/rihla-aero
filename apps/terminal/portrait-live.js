@@ -75,9 +75,19 @@ export function route(from, to) {
 export function createLivePortrait(holder, photos) {
   const canvas = document.createElement("canvas");
   canvas.className = "livePortrait";
-  canvas.width = 480;
-  canvas.height = 600;
-  const gl = canvas.getContext("webgl", { alpha: false, antialias: false, powerPreference: "low-power" });
+  // Net sur une grande borne, léger sur un téléphone ou dans une petite vignette.
+  let size = 0;
+  function fit() {
+    const wanted = holder.clientWidth * Math.min(2, devicePixelRatio || 1) > 520 ? 800 : 480;
+    if (wanted === size) return;
+    size = wanted;
+    canvas.width = size;
+    canvas.height = size * 1.25;
+    gl?.viewport(0, 0, canvas.width, canvas.height);
+  }
+  let gl;
+  fit();
+  gl = canvas.getContext("webgl", { alpha: false, antialias: false, powerPreference: "low-power" });
   if (!gl) return null;
   const info = gl.getExtension("WEBGL_debug_renderer_info");
   // Un rendu logiciel prendrait le temps de la caméra et de la voix.
@@ -145,6 +155,7 @@ export function createLivePortrait(holder, photos) {
     frame = requestAnimationFrame(draw);
     // Trente images par seconde suffisent et laissent respirer le téléphone.
     if (now - last < 30) return;
+    fit();
     const dt = Math.min(.12, (now - last) / 1000), t = now / 1000;
     last = now;
     while (queue.length && now - startedAt >= queue[0].ms) {

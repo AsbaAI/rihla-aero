@@ -218,6 +218,8 @@ class SpeechTests(unittest.TestCase):
                        check=True, capture_output=True, text=True)
         subprocess.run(["node", str(Path(__file__).with_name("speaker-sync.test.mjs"))],
                        check=True, timeout=20)
+        subprocess.run(["node", str(Path(__file__).with_name("background-voice.test.mjs"))],
+                       check=True, timeout=20)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js nécessaire pour les animations simulées")
     def test_avatar_voice(self):

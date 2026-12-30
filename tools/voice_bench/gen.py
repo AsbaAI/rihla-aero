@@ -1,17 +1,11 @@
 """Corpus synthétique : voix espeak + bruits d'aéroport à plusieurs SNR, en 48 kHz float32."""
-import subprocess, json, numpy as np, soundfile as sf
-from scipy.signal import resample_poly, lfilter
+import json, numpy as np
+from scipy.signal import lfilter
+from gen_voice import tts
 R = 48000
 from pathlib import Path
 OUT = Path(__file__).with_name("out"); OUT.mkdir(exist_ok=True)
 rng = np.random.default_rng(7)
-def tts(text, voice="fr", speed=150, pitch=50):
-    subprocess.run(["espeak-ng", "-v", voice, "-s", str(speed), "-p", str(pitch), "-w", "/tmp/t.wav", text], check=True)
-    x, r = sf.read("/tmp/t.wav", dtype="float32")
-    x = resample_poly(x, R, r).astype(np.float32)
-    # rognage des silences de bord
-    e = np.abs(x) > 0.01; i = np.argmax(e); j = len(x) - np.argmax(e[::-1])
-    return x[i:j] / (np.max(np.abs(x[i:j])) + 1e-9) * 0.5
 def pink(n):
     w = rng.standard_normal(n)
     b = [0.049922035, -0.095993537, 0.050612699, -0.004408786]; a = [1, -2.494956002, 2.017265875, -0.522189400]

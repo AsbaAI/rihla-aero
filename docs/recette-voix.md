@@ -88,7 +88,7 @@ Aucune réverbération n’est simulée. À retard nul, le filtre ne dispose d�
 | Dire « stop » et « gare » pendant le tracé, la flèche, le film puis la visite 3D | La présentation continue sans transcription. Rien ne se déclenche à la reprise. Une nouvelle phrase après la fin est traitée. |
 | Demander de l’aide pendant une présentation | Utiliser le tactile. L’écoute suspendue ignore aussi les demandes vocales d’urgence. Vérifier la visibilité et l’accessibilité physique de l’aide avant tout pilote. |
 
-Le navigateur peut garder le voyant du micro allumé pendant le guidage. La borne déconnecte la capture du traitement vocal et coupe la piste sortante WebRTC en conservant les autorisations. Une pause tactile, la fermeture du QR ou le retour à l’accueil permet la reprise après la voix. La fin de session, la perte de présence et la désactivation des capteurs restent prioritaires. Aucune phrase prononcée pendant le guidage n’est mise en file pour plus tard.
+Le navigateur peut garder le voyant du micro allumé pendant le guidage. La borne continue d’écouter discrètement : une nouvelle demande reconnue arrête la vidéo et affiche sa carte de confirmation. Les autres paroles, la répétition du trajet affiché et la voix de NourIA restent sans effet. En groupe, l’écoute est suspendue. Une pause tactile, la fermeture du QR ou le retour à l’accueil permet la reprise après la voix. La fin de session, la perte de présence et la désactivation des capteurs restent prioritaires.
 
 ## Continuité en mains libres
 

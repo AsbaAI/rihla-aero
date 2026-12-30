@@ -39,6 +39,16 @@ class FuzzyOrders(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIsNone(route(text)[1])
 
+    def test_background_conversation_is_not_a_request(self):
+        for text in ("On se retrouve ce soir à la maison",
+                     "Bonsoir à tous et bienvenue dans cette édition du journal",
+                     "Le gouvernement a présenté ce matin son nouveau budget",
+                     "Les marchés ont terminé la journée en légère hausse",
+                     "Good evening here are the main headlines tonight"):
+            with self.subTest(text=text):
+                self.assertIsNone(route(text)[1])
+        self.assertEqual(route("bonjour madame je voudrais aller aux toilé s'il vous plaît")[0], "toilet")
+
     def test_exact_requests_skip_the_approximation(self):
         for text in ("les toilettes", "la pharmacie", "la gare", "el baño", "wc"):
             with self.subTest(text=text):

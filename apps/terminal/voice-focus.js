@@ -98,6 +98,13 @@ function sameBox(frame, next) {
   });
 }
 
+// Mouvements [instant, visible] des dernières 450 ms.
+export function speakingMouth(moves, now) {
+  const recent = moves.filter(([at]) => now - at <= 450);
+  const count = recent.filter(([, moved]) => moved).length;
+  return count >= 3 && count >= .25 * recent.length;
+}
+
 // Une tête tournée, un reflet ou une image ratée ne doivent pas couper une
 // phrase. Au-delà, la personne est considérée comme partie.
 const GRACE = 2500;
@@ -116,6 +123,22 @@ export function createVoiceFocus(onChange) {
   // peu visibles (barbe, contre-jour, distance) : elles aident le détecteur
   // de parole sans jamais bloquer le son. Elles ne départagent qu'un groupe.
   const alone = () => !group && targets.length === 1;
+  // Mouvements récents de la bouche. Environ une image sur deux suffit à voir
+  // parler ; une seule image isolée n'est que du bruit.
+  let moves = [];
+  const scene = {
+    shown: 0, foreign: 0, level: 0, endless: 0, talked: false, watched: false,
+    // true : il parle, false : bouche immobile, undefined : on ne sait pas.
+    mouth() {
+      const now = performance.now();
+      if (!alone() || masked() || !moves.length || now - moves.at(-1)[0] > 260 || now - moves[0][0] < 180) return;
+      return speakingMouth(moves, now);
+    },
+  };
+  function newcomer() {
+    moves = [];
+    Object.assign(scene, { shown: 0, foreign: 0, level: 0, endless: 0, talked: false, watched: false });
+  }
   const listeners = new Set(), meters = new Set();
   const masked = () => targets.some(t => t.covered >= 2);
   const mode = () => !video ? "off" : !targets.length ? waiting : masked() ? "mask" : group ? "group" : "solo";
@@ -136,6 +159,7 @@ export function createVoiceFocus(onChange) {
     if (!video) return;
     clearTimeout(leaving);
     seen = -Infinity;
+    newcomer();
     clearInterval(interval);
     interval = video = ctx = null;
     targets = [];
@@ -176,7 +200,12 @@ export function createVoiceFocus(onChange) {
       let count = 0, deadline = 0;
       for (const t of targets) {
         if (t.covered >= 2) continue;
+        const compared = !!t.previous && now - last <= 300;
         const moved = fresh && motion(t, now);
+        if (fresh && compared && alone()) {
+          moves.push([now, moved]);
+          if (moves.length > 40) moves.shift();
+        }
         const until = t.sync.sample(now, rms, moved);
         if (until > now) {
           count++;
@@ -228,6 +257,7 @@ export function createVoiceFocus(onChange) {
     // son en transit et le même circuit audio.
     const follow = video === sensor && mobile === personal && alone() && !restricted && boxes.length === 1;
     const previousMask = targets.map(t => t.covered >= 2);
+    if (video !== sensor || (!boxes.length && targets.length)) newcomer();
     waiting = ["paused", "unavailable"].includes(data.zone) ? data.zone : "wait";
     const stable = video === sensor && group === restricted && mobile === personal &&
       boxes.length === targets.length && boxes.every((b, i) => sameBox(targets[i].frame, b.frame));
@@ -273,7 +303,9 @@ export function createVoiceFocus(onChange) {
   // proposition exige une confirmation explicite (voir active).
   const guarded = () => !!video && !(waiting === "unavailable" && !targets.length);
   return {
-    observe, reset, aligned, mode,
+    observe, reset, aligned, mode, scene,
+    // La dernière phrase entendue n'a été accompagnée d'aucun mouvement de lèvres.
+    unseen: () => guarded() && scene.watched && !scene.talked,
     watch: (sensor, frame, mouth, restricted = true) => observe(sensor, {
       zone: restricted ? "focus" : "near", frame, mouth, close: true,
     }),

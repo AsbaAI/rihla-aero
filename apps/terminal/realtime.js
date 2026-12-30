@@ -341,6 +341,16 @@ export function realtime(session, device, local, progress, result, ui, fail) {
         }
         if (!item) turn.onSpeech();
       },
+      // Le passager parle par-dessus une autre voix : retirer celle-ci du tour.
+      onRestart: () => {
+        if (turn !== options || ending) return;
+        if (gated) send({ type: "input_audio_buffer.clear" });
+        forget(fragment);
+        fragment = null;
+        partial = "";
+        deltaIds.clear();
+        turn.onRestart?.();
+      },
       onInterim: (text, snapshot) => {
         if (turn === options && (item || localVoice) && !ending && !partial)
           turn.onInterim(text, { ...snapshot, secondary: true });
@@ -665,6 +675,9 @@ export function realtime(session, device, local, progress, result, ui, fail) {
     hint: value => (opening || fallback || monitor)?.hint?.(value),
     pause, finish: suggestion => endInput(false, suggestion), speak, farewell, cancelSpeech,
     speaking: () => !!(output || queued),
+    // L'ancien protocole laisse le serveur décider des tours : ne pas lui
+    // confier l'écoute pendant un guidage.
+    discreet: () => !!fallback || !!opening || (connected && gated),
     abort() {
       stopped = true;
       queued = null;

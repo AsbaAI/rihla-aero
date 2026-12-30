@@ -46,7 +46,7 @@ function pcm16(samples, rate) {
 
 // Pendant la veille, seules les 320 dernières millisecondes restent en mémoire.
 // Elles préservent l'attaque des mots courts, y compris « oui » et « non ».
-export function utterance(rate, confirmation, slow, onSpeech, overlapping = () => false, partial, level, aligned, gated = false, automatic = false) {
+export function utterance(rate, confirmation, slow, onSpeech, overlapping = () => false, partial, level, aligned, gated = false, automatic = false, scene, onRestart) {
   const before = new Float32Array(Math.ceil(0.32 * rate));
   // Le premier aperçu sert aux demandes courtes. Espacer ensuite les
   // reprises pour laisser le décodeur libre pour la phrase finale.
@@ -65,9 +65,32 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
   let samples, offset = 0, voiced = 0, lastVoice = 0, noise = 0.003;
   function tail() {
     if (!samples) return;
+    // Lèvres vues puis perdues : c'était sa propre voix, pas le fond.
+    if (spoke > .3) scene.foreign = Math.max(0, scene.foreign - Math.min(added, 1.2));
+    added = 0;
     return samples.subarray(0, Math.min(offset, lastVoice + Math.round(0.16 * rate)));
   }
   let positive = 0, quiet = 0;
+  // Une télévision parle sans que les lèvres du passager bougent. `scene`
+  // garde d'un tour à l'autre ce que la caméra a appris de cette personne.
+  let watched = 0, still = 0, talkedAt = -Infinity, clock = 0, alien = 0, close = 0;
+  // Fond déjà entendu avant cette phrase, et part ajoutée depuis son début.
+  let prior = 0, added = 0, spoke = 0;
+  const background = () => samples ? prior > .9 || alien > 2 : scene.foreign > .9;
+  if (scene) scene.talked = scene.watched = false;
+  function restart() {
+    // Le passager prend la parole par-dessus la télé : oublier ce qui précède.
+    const head = samples.slice(Math.max(0, offset - before.length), offset);
+    samples.fill(0);
+    samples.set(head, before.length - head.length);
+    offset = lastVoice = before.length;
+    positive = quiet = nextPreview = consecutive = added = 0;
+    prior = scene.foreign;
+    hesitant = false;
+    hint = hintAt = undefined;
+    levels.length = 0;
+    onRestart?.();
+  }
   function receive(block, probability) {
     let energy = 0;
     for (const x of block) energy += x * x;
@@ -99,10 +122,48 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
     const assisted = !samples && !barge && !confirmation && aligned?.();
     const neural = Number.isFinite(probability);
     const speech = neural && probability > (samples ? .36 : assisted ? .48 : .60);
-    const loud = neural ? speech && rms > (barge ? .011 : .00055) :
+    let loud = neural ? speech && rms > (barge ? .011 : .00055) :
       rms > threshold * (assisted ? .8 : 1);
+    const mouth = scene?.mouth();
+    let blocked = false;
+    clock += span;
+    if (mouth) talkedAt = clock;
+    if (typeof mouth === "boolean") {
+      watched += span;
+      if (!mouth) still += span;
+      scene.watched = watched > .3 && still > .8 * watched;
+      if (loud && !barge) {
+        // Nettement plus forte que la télé : une voix toute proche du micro.
+        close = background() && rms > 2.2 * scene.level ? Math.min(.12, close + span) : Math.max(0, close - span / 2);
+        const near = close >= .06;
+        if (mouth || near) {
+          if (mouth) {
+            scene.shown = Math.min(3, scene.shown + span);
+            spoke += span;
+          } else talkedAt = clock;
+          if (samples && alien > .7 && background()) restart();
+          scene.talked = true;
+          alien = 0;
+        } else if (clock - talkedAt > .3) {
+          // Niveau des voix entendues bouche fermée, suivi par ses crêtes.
+          alien += span;
+          added += span;
+          scene.foreign = Math.min(6, scene.foreign + span);
+          scene.level = scene.level ? scene.level + (rms > scene.level ? .12 : .01) *
+            (Math.min(rms, 1.5 * scene.level) - scene.level) : rms;
+        }
+      } else if (!loud) scene.foreign *= Math.exp(-span / 9);
+      // Ses lèvres se voient d'habitude (ou la voix de fond ne s'arrête jamais) :
+      // une voix bouche fermée, pas plus forte que le fond, n'est pas la sienne.
+      const other = !mouth && clock - talkedAt > .3 && background() && rms < 1.8 * scene.level;
+      if (other && (scene.shown > .4 || scene.endless >= 2 || (samples && scene.talked))) {
+        blocked = true;
+        loud = false;
+      }
+    }
     if (!samples) {
-      onset = (barge ? .14 : confirmation ? .05 : .07) * rate;
+      // Couper la borne bouche fermée demande une voix nettement plus longue.
+      onset = (barge ? (mouth === false ? (scene.endless ? 1.2 : .36) : .14) : confirmation ? .05 : .07) * rate;
       let modulated = false;
       if (!neural && !barge && elapsed > .22 * rate && noise >= .002) {
         recent.push(rms);
@@ -144,9 +205,11 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
           return;
         }
       } else levels.length = 0;
-      if (voiced < onset && !modulated) return;
+      if (blocked || (voiced < onset && !modulated)) return;
       positive = voiced;
       peak = rms;
+      if (scene) prior = scene.foreign - added;
+      alien = added = 0;
       samples = new Float32Array(10 * rate);
       const head = offset % before.length;
       samples.set(before.subarray(head));
@@ -218,6 +281,12 @@ export function utterance(rate, confirmation, slow, onSpeech, overlapping = () =
       noise > .005 ? .50 : hesitant ? .56 : duration < .32 ? .46 :
       // Une petite pause entre le salut et la demande n'est pas une fin de tour.
       !confirmation && duration > .85 ? .40 : .32;
+    // Cinq secondes de voix sans un mouvement de lèvres : c'est le fond sonore.
+    if (scene?.watched && !scene.talked && offset > 5 * rate && scene.foreign > 3) {
+      scene.endless++;
+      receive.background = true;
+      return tail();
+    }
     if (offset === samples.length || (!loud && offset - lastVoice >= Math.round(end * rate)))
       return tail();
   }
@@ -301,8 +370,8 @@ export function microphone(session, lang, progress, result, fail, device) {
     context = null;
   }
 
-  async function start({ confirmation, handsFree, focus, paired, slow, onSpeech, onInterim, locale, duringReply, onLevel,
-                         streamText = false, language = lang, languageMode, monitor, transmit, onEvidence, gated, onFilter } = {}) {
+  async function start({ confirmation, handsFree, focus, onDiscard, paired, slow, onSpeech, onInterim, locale, duringReply, onLevel,
+                         streamText = false, language = lang, languageMode, monitor, transmit, onEvidence, gated, onFilter, onRestart } = {}) {
     if (closed) return;
     pause();
     let node, source, filter, lowpass, delay, disconnectFocus, track, watchdog, sessionReady;
@@ -415,7 +484,14 @@ export function microphone(session, lang, progress, result, fail, device) {
       const detect = utterance(rate, confirmation, slow, () => {
         voiced = true;
         speechStarted();
-      }, () => overlap, interim, onLevel, () => !focus?.active() && focus?.aligned(), gated, languageMode === "auto");
+      }, () => overlap, interim, onLevel, () => !focus?.active() && focus?.aligned(), gated, languageMode === "auto",
+      focus?.scene, () => {
+        current.partial?.abort();
+        previous = "";
+        clearTimeout(current.limit);
+        current.limit = setTimeout(() => current.finish(), LISTEN_MS);
+        onRestart?.();
+      });
       current.hint = detect.hint;
       current.marker = marker;
       let ready = false, announced = false;
@@ -511,12 +587,21 @@ export function microphone(session, lang, progress, result, fail, device) {
         }
         onEvidence?.(probability);
         const samples = detect(input, probability);
-        if (samples) submit(samples);
+        if (samples && detect.background) {
+          current.partial?.abort();
+          onDiscard?.();
+          finish("", "background");
+        } else if (samples) submit(samples);
       }
       current.finish = () => submit(detect.finish());
       function submit(samples) {
         if (turn !== current || send || sending) return;
         if (!samples) return finish("");
+        // Télévision repérée, bouche immobile : rien ne quitte le terminal.
+        if (focus?.unseen?.() && focus.scene.endless) {
+          onDiscard?.();
+          return finish("", "background");
+        }
         current.partial?.abort();
         send = () => transcribe(samples);
         mute();

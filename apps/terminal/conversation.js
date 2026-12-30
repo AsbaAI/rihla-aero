@@ -160,6 +160,9 @@ export function createConversation({
     afterReply();
   }
   let limit, partialTimer, candidate, partialVersion = 0, turnID = 0;
+  // Écoute discrète pendant le guidage : elle n'interrompt rien tant qu'une
+  // vraie demande n'est pas reconnue.
+  let discreet = false, overheard = false, overhearTimer;
   let resolving;
   let failure, quiet = 0, silentInput = false;
   let lastPacket = 0, resumeTimer, noisyPackets = 0, noisyTurn = false;
@@ -257,6 +260,8 @@ export function createConversation({
     $("intentTitle").textContent = "";
   }
   function pause() {
+    clearTimeout(overhearTimer);
+    discreet = overheard = false;
     clearTurn();
     input?.pause();
     capture(false);
@@ -282,6 +287,7 @@ export function createConversation({
   function stop(reason) {
     if (stopped) return;
     stopped = true;
+    clearTimeout(overhearTimer);
     unsubscribe?.();
     clearTurn();
     cancel.abort();
@@ -305,7 +311,20 @@ export function createConversation({
     $("mic").dataset.phase = next;
   }
   function fail(key) {
-    if (stopped || protectedTurn()) return;
+    if (stopped) return;
+    if (discreet && phase === "guiding") {
+      overheard = false;
+      if (["noSpeech", "voiceBusy", "offline", "background"].includes(key)) overhear(250);
+      return;
+    }
+    if (protectedTurn()) return;
+    if (key === "background" && active()) {
+      // Une voix de fond n'appelle ni message ni question. Reprendre l'écoute.
+      pause();
+      if (interrupted) return repeatReply();
+      voiceUI.transcript();
+      return listen();
+    }
     metric?.("reject");
     if (interrupted && key === "noSpeech" && active()) {
       pause();
@@ -331,6 +350,55 @@ export function createConversation({
     }
     stop(key);
     status(t(key || "voiceUnavailable"), true);
+  }
+  function overhear(delay = 0) {
+    clearTimeout(overhearTimer);
+    overheard = false;
+    // En groupe, un voisin ne doit pas pouvoir arrêter la visite.
+    if (!persistent || !continuous || focus?.active()) return;
+    overhearTimer = setTimeout(() => {
+      if (stopped || phase !== "guiding") return;
+      if (focus?.active()) return overhear(600);
+      if (input?.discreet && !input.discreet()) return;
+      // Haut-parleur trop fort pour l'annulation d'écho : attendre la fin de l'annonce.
+      if (performance.now() < echoUntil && speaking()) return overhear(300);
+      discreet = true;
+      status(t("guideListen"));
+      try {
+        device().start({
+          confirmation: false, handsFree, focus, paired, duringReply: speaking, streamText: false,
+          languageMode: voiceUI.languageMode(), slow: slow(), language: lang(), locale: locale(lang()),
+          onLevel: () => {}, onInterim: () => {}, onDiscard: () => {}, onRestart: () => {},
+          onSpeech: () => { overheard = true; },
+        });
+      } catch { discreet = false; }
+    }, delay);
+  }
+  async function during(text, included, options) {
+    overheard = false;
+    text = text.trim();
+    const decision = spokenDecision(text);
+    const words = spokenWords(text), said = new Set(spokenWords(voiceUI.recentSpeech?.() || ""));
+    const unseen = !!focus?.unseen();
+    // Sa propre annonce captée par le micro, ou la télévision.
+    const own = words.length > 0 && words.filter(word => said.has(word)).length / words.length >= .7;
+    if (isNoise(text) || ["yes", "no"].includes(decision) || (own && (unseen || words.length > 2)) ||
+        (unseen && focus.scene.endless)) return overhear();
+    let answer;
+    if (decision !== "stop") {
+      try {
+        answer = await preview(text, cancel.signal, included);
+      } catch { return overhear(400); }
+      if (stopped || phase !== "guiding" || !discreet) return;
+      // Redemander la destination déjà affichée ne relance pas le guidage.
+      if (!answer.assist && (answer.approximate || !shortRequest(answer, windowState()) || voiceUI.guidingTo?.(answer))) return overhear();
+    }
+    discreet = false;
+    setPhase("transcribing");
+    onRequest?.();
+    silence();
+    if (decision === "stop") return listen();
+    return result(text, answer, options);
   }
   function onVoice() {
     if (!receiving()) return;
@@ -447,7 +515,7 @@ export function createConversation({
       }
       return;
     }
-    voiceUI.transcript(text, true, gptLive);
+    if (!focus?.unseen()) voiceUI.transcript(text, true, gptLive);
     if (!matchesEnding(requestEnding(text)) || !valid()) return;
     const since = performance.now();
     partialTimer = setTimeout(async () => {
@@ -502,6 +570,14 @@ export function createConversation({
         },
         onInterim: (text, options) => {
           if (!stopped && id === turnID && text) interim(text, options);
+        },
+        onRestart: () => {
+          if (stopped || id !== turnID) return;
+          invalidate();
+          clearTimeout(limit);
+          limit = null;
+          armLimit();
+          if (!pending) voiceUI.transcript();
         },
         onDiscard: () => {
           if (stopped || id !== turnID) return;
@@ -630,7 +706,9 @@ export function createConversation({
     return go();
   }
   async function result(text, included, { uncertain = false, gptLive = false } = {}) {
+    if (discreet && phase === "guiding" && !stopped) return during(text, included, { uncertain, gptLive });
     if (!receiving() || !active()) return;
+    const unseen = !!focus?.unseen();
     // Réutiliser uniquement le calcul sans effet de bord de ce tour. Une
     // correction, même d'un seul chiffre, invalide le calcul précédent.
     metric?.("final");
@@ -654,7 +732,8 @@ export function createConversation({
     // prière ou la… »). Ne pas déduire l'accord du silence qui suit.
     if (decision === "other" && pauseHint(text) === "unfinished") uncertain = true;
     if (decision === "stop") { silence(); return stop("stop"); }
-    if (!pending || decision === "other") voiceUI.transcript(text, false, gptLive);
+    // Ne pas afficher « Vous avez dit » pour une phrase que personne n'a articulée.
+    if (!unseen && (!pending || decision === "other")) voiceUI.transcript(text, false, gptLive);
     const refusal = /^(?:non|no|لا)(?:[\s,.،!]|$)/iu.test(text);
     if (pending) {
       if (uncertain && decision === "yes") return fail("noSpeech");
@@ -691,6 +770,10 @@ export function createConversation({
       answer ??= await preview(text, cancel.signal, wasCorrection ? null : included, correctionLanguage);
       if (id !== turnID || !active()) return;
       checking = false;
+      // Bouche immobile et rien de reconnu, ou télévision déjà repérée : se taire.
+      if (unseen && !answer.assist && (focus.scene.endless || answer.approximate || !shortRequest(answer, windowState())))
+        return fail(focus.scene.endless ? "background" : "noSpeech");
+      if (unseen) voiceUI.transcript(text, false, gptLive);
       if (cut && ["blocked", "rephrase"].includes(answer.intent)) falseInterruption(false);
       else suspicious = 0;
       // Ne retenir la langue que sur une transcription acceptée, jamais
@@ -707,7 +790,7 @@ export function createConversation({
       onRequest?.();
       // Un autre lieu ne peut pas être accepté par le seul silence.
       const alternative = answer.intent === "pharmacy" && answer.poi === "poi.help";
-      pending = { question: text, expected: answer, explicit: uncertain || noisyTurn || alternative || heardInGroup || focus?.active() };
+      pending = { question: text, expected: answer, explicit: uncertain || (unseen && focus.scene.foreign > .9) || noisyTurn || alternative || heardInGroup || focus?.active() };
       const prompt = alternative ? answer.message : (answer.lang === "es" ? "¿" : "") + title +
         (["ar", "ma"].includes(answer.lang) ? "؟" : answer.lang === "fr" ? " ?" : "?");
       if (wasCorrection && previousTitle === prompt && (refusal || /^(?:pas |je (?:ne )?veux pas)/iu.test(text)))
@@ -753,6 +836,7 @@ export function createConversation({
     checking = correcting = false;
     failure = null;
     status(t("guideQuiet"));
+    overhear(150);
   }
   function release() {
     if (stopped || phase !== "guiding") return;
@@ -766,6 +850,11 @@ export function createConversation({
     let tail;
     function check() {
       if (stopped || phase !== expectedPhase) return;
+      // La visite se termine au milieu de sa phrase : ne pas la perdre.
+      if (discreet && overheard && focus?.scene.talked && performance.now() < deadline) {
+        resumeTimer = setTimeout(check, 120);
+        return;
+      }
       if (speaking() && performance.now() < deadline) {
         tail = performance.now() + 180;
         resumeTimer = setTimeout(check, 80);
@@ -777,6 +866,8 @@ export function createConversation({
         return;
       }
       if (!continuous) return stop();
+      clearTimeout(overhearTimer);
+      discreet = overheard = false;
       setPhase("held");
       resume();
     }
@@ -785,6 +876,8 @@ export function createConversation({
   // Annoncer un virage entre deux questions, sans couper une dictée en cours.
   function guide(announce) {
     if (stopped || !["listening", "guiding"].includes(phase) || pending || checking || correcting || speaking()) return false;
+    // Ne pas couvrir la voix du passager par une consigne.
+    if (discreet && overheard && focus?.scene.talked) return false;
     const standalone = phase === "listening";
     if (standalone) protect();
     announce();

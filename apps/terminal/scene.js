@@ -1,4 +1,5 @@
 import { mouthLevel, welcomePortrait } from "./portrait.js";
+import * as live from "./portrait-live.js";
 
 // La caméra navigateur reste réservée aux commandes explicites. Le réveil
 // ne reçoit que l'état stabilisé de la source choisie par l'exploitant.
@@ -55,7 +56,7 @@ export function watchPresence(kiosk, arrive, depart, onComfort, onJersey) {
 
 export function scene(stage) {
   const canvas = stage.querySelector("canvas");
-  const portrait = welcomePortrait(stage);
+  const portrait = welcomePortrait(stage, live);
   let avatar,
     pose = "idle",
     zone = null,
@@ -95,8 +96,9 @@ export function scene(stage) {
   }
   // Le suivi pilote la posture de fond. Un geste de guidage, la réflexion
   // ou l'écoute restent prioritaires sur le salut à distance.
+  // Renvoie la durée du lever, pour dire bonjour une fois debout.
   function approach(next = null) {
-    if (zone === next) return;
+    if (zone === next) return portrait.standing();
     zone = next;
     if (zone) stage.dataset.approach = zone;
     else delete stage.dataset.approach;
@@ -111,6 +113,7 @@ export function scene(stage) {
       if (zone === "near") waved = true;
       if (pose === "wave") act("idle");
     }
+    return portrait.standing();
   }
   function speak(value, info) {
     speaking = value;

@@ -18,11 +18,16 @@ def moving_preview(page):
     }""", arg=preview.evaluate("v => v.currentTime"), timeout=6500)
 
 
-def personal_focus(page, host):
-    """Le vrai Worker YuNet reste local et filtre la même voix sur trois scènes."""
-    from services.main import app
-    page.add_init_script("""{
+def wait_for_someone(page, notice="Micro coupé"):
+    """La mire de Chrome ne montre personne : micro éteint, aucune conversation."""
+    expect(page.locator("#voiceStatus")).to_contain_text(notice, timeout=12000)
+    expect(page.locator("#mic")).not_to_have_attribute("data-phase", "listening")
+
+
+# Un passager simulé : son visage, ses lèvres et sa voix dans les mêmes pistes.
+ACTOR = """{
       window.moving = window.mask = false;
+      window.person = 'near'; // 'far' ou 'none'
       window.calls = 0;
       navigator.mediaDevices.getUserMedia = async () => {
         calls++;
@@ -49,6 +54,11 @@ def personal_focus(page, host):
         let open = false;
         const timer = setInterval(() => {
           if (!video.active) return clearInterval(timer);
+          ctx.fillStyle = '#8a8f96';
+          ctx.fillRect(0, 0, 224, 224);
+          if (person === 'none') return;
+          // Le même visage, deux fois plus loin.
+          if (person === 'far') return ctx.drawImage(image, 72, 60, 80, 100);
           ctx.drawImage(image, 0, 0, 224, 280);
           if (mask) {
             ctx.fillStyle = 'rgb(90,175,205)';
@@ -59,9 +69,57 @@ def personal_focus(page, host):
             ctx.fillRect(106, 91, 16, open ? 6 : 1);
           }
         }, 50);
+        window.voice = dest.stream.getAudioTracks()[0];
         return new MediaStream([...video.getTracks(), ...dest.stream.getTracks()]);
       };
-    }""")
+}"""
+
+
+def presence(page, host):
+    """Micro éteint sans personne à 1 m, NourIA assise ; à l'approche elle se lève et salue."""
+    from services.main import app
+    page.add_init_script(ACTOR + "\nwindow.person = 'none';")
+    ui = page.locator
+    silent = "window.voice && !voice.enabled && voice.readyState === 'live'"
+    with patch.object(app.state, "protected", True), patch.dict(os.environ, RIHLA_PREVIEW_FOCUS="1"), \
+            patch.object(speech, "recognize", return_value="Où sont les toilettes ?") as decode:
+        page.goto(host)
+        moving_preview(page)
+        if ui("#resumeAudio").is_visible():
+            ui("#resumeAudio").click()
+        else:
+            page.mouse.click(10, 10)
+        wait_for_someone(page)
+        expect(ui("#stage")).to_have_attribute("data-approach", "away")
+        page.evaluate("person = 'far'; talk()")
+        page.wait_for_timeout(1800)
+        assert page.evaluate(silent) and not decode.called
+        expect(ui("#stage")).to_have_attribute("data-approach", "away")
+        page.evaluate("person = 'near'")
+        expect(ui("#stage")).to_have_attribute("data-approach", "near", timeout=6000)
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        expect(ui("#voiceStatus")).to_contain_text("Parlez face", timeout=9000)
+        assert page.evaluate("voice.enabled")
+        # Départ : la piste s'éteint, sans fermer la conversation ni le périphérique.
+        page.evaluate("person = 'none'")
+        page.wait_for_function("() => " + silent, timeout=7000)
+        expect(ui("#stage")).to_have_attribute("data-approach", "away")
+        page.evaluate("talk()")
+        page.wait_for_timeout(1500)
+        assert not decode.called
+        page.evaluate("person = 'near'")
+        page.wait_for_function("() => voice.enabled", timeout=6000)
+        page.wait_for_timeout(600)
+        page.evaluate("talk()")
+        expect(ui("#intentTitle")).to_contain_text("toilettes", timeout=8000)
+        assert page.evaluate("calls === 1")
+        ui("#end").click()
+
+
+def personal_focus(page, host):
+    """Le vrai Worker YuNet reste local et filtre la même voix sur trois scènes."""
+    from services.main import app
+    page.add_init_script(ACTOR)
     frames = []
     page.on("request", lambda r: frames.append(r.url) if "/vision/" in r.url and r.method == "POST" else None)
     ui = page.locator
@@ -131,13 +189,17 @@ def recover_permissions(page, host):
         assert page.evaluate("calls.length === 1")
         ui("#retryMedia").click()
         moving_preview(page)
+        wait_for_someone(page)
+        assert page.evaluate("mediaTracks.filter(t => t.kind === 'audio').every(t => !t.enabled)")
+        # Le bouton reste une commande explicite, sans ouvrir la piste.
+        ui("#mic").click()
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
         expect(ui("#retryMedia")).to_be_hidden()
         expect(ui("#error")).to_be_hidden()
         ui("#mic").click()
         expect(ui("#retryMedia")).to_have_text("Réactiver le micro")
         ui("#retryMedia").click()
-        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        wait_for_someone(page)
         assert page.evaluate("calls") == [[True, True], [True, True], [True, False]]
         page.evaluate("visibility(true)")
         assert page.evaluate("mediaTracks.every(t => t.readyState === 'ended')")
@@ -146,6 +208,10 @@ def recover_permissions(page, host):
         assert page.evaluate("calls.length === 3")
         ui("#retryMedia").click()
         moving_preview(page)
+        wait_for_someone(page)
+        assert page.evaluate("mediaTracks.filter(t => t.kind === 'audio').every(t => !t.enabled)")
+        # Le bouton reste une commande explicite, sans ouvrir la piste.
+        ui("#mic").click()
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
         ui("#end").click()
         assert page.evaluate("calls.length === 4 && mediaTracks.every(t => t.readyState === 'ended')")
@@ -175,6 +241,10 @@ def realtime_only(page, host):
             patch.object(api, "face_available", return_value=True), patch.dict(os.environ, OPENAI_API_KEY="test"):
         page.goto(host)
         expect(page.locator("#localVideo")).to_be_visible()
+        # Personne devant la borne : aucune session distante n'est ouverte.
+        wait_for_someone(page)
+        assert not page.evaluate("window.testChannel")
+        page.locator("#mic").click()
         expect(page.locator("#webNotice")).to_have_attribute("data-engine", "live", timeout=12000)
         page.locator("#handsFree").click()
         expect(page.locator("#liveNear")).not_to_be_checked()
@@ -205,9 +275,9 @@ def delayed(page, host):
         page.locator('[data-lang=en]').click()
         page.evaluate("authorize()")
         moving_preview(page)
-        expect(page.locator("#mic")).to_have_attribute("data-phase", "listening", timeout=12000)
+        wait_for_someone(page, "Mic off")
         expect(page.locator("html")).to_have_attribute("lang", "en")
-        assert page.evaluate("calls === 1 && tracks.length === 2 && tracks.every(t => t.readyState === 'live')")
+        assert page.evaluate("calls === 1 && tracks.length === 2 && tracks.every(t => t.enabled === (t.kind === 'video')) && tracks.every(t => t.readyState === 'live')")
         page.locator('#end').click()
         assert page.evaluate("tracks.every(t => t.readyState === 'ended')")
 
@@ -265,7 +335,7 @@ if __name__ == '__main__':
             pw.chromium.launch(executable_path=os.getenv('RIHLA_BROWSER'), args=[
                 '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-webgl']) as browser:
         failed = []
-        for case in (delayed, flow_only, handoff, recover_permissions, realtime_only, personal_focus):
+        for case in (delayed, flow_only, handoff, recover_permissions, realtime_only, presence, personal_focus):
             page = browser.new_page(viewport={'width': 390, 'height': 844}, reduced_motion='reduce')
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))

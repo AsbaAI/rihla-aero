@@ -84,6 +84,8 @@ export function createProximity({ api, lang, onZone, onError, onStop, onFocus })
     let lastSide, streak = 0, nearFrames = 0, missing = 0;
     function report(next, side, framing = {}, lost = false) {
       if (!live()) return;
+      // L'accueil et l'écoute commencent à la même distance, environ 1 m.
+      if (next === "near" && framing.close === false && !(zone === "near" && framing.distance <= 1.25)) next = "middle";
       const single = next === "focus" && validFrame(framing.frame);
       const several = next === "group" && framing.candidates?.some(t => t.close && validFrame(t.frame, false));
       if (next === "near" || single || several) {

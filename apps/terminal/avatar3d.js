@@ -556,7 +556,7 @@ export function createAvatar(canvas) {
     look += (Number(think) - look) * fade;
     // À distance, le robot salue depuis sa position basse. Il redresse
     // le buste avant de se pencher légèrement vers son interlocuteur.
-    const resting = (zone === "away" || zone === "far") && (state === "idle" || state === "wave");
+    const resting = ["away", "far", "middle"].includes(zone) && (state === "idle" || state === "wave");
     const approachFade = reduce.matches || hold ? 1 : 1 - Math.exp(-elapsed * 5.4);
     seated += (Number(resting) - seated) * approachFade;
     attentive += (Number(zone === "near") - attentive) * approachFade;

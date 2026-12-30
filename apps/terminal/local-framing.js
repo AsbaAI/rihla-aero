@@ -68,7 +68,8 @@ function framing(face, pixels, size, scale) {
   const height = Math.min(size, y + h, mid + (mid - top) * .55) - top;
   const frame = [left, top, width, height].map(n => rounded(n / size));
   const close = w * 1.10 >= scale;
-  const result = { frame, close, covered: close && covered(pixels, size, face) };
+  const distance = Math.round(Math.min(9.95, scale / w) * 20) / 20;
+  const result = { frame, close, distance, covered: close && covered(pixels, size, face) };
   const span = rx - lx, cx = ((lx + rx) / 2 - left) / width, cy = (mid - top) / height;
   if (score >= .90 && span >= 7 && span >= width * .20 && span <= width * .52 &&
       Math.abs(ly - ry) <= .35 * span && cx >= .35 && cx <= .65 && cy >= .62 && cy <= .86) {

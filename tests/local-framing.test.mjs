@@ -24,7 +24,7 @@ assert.equal(observe(face(41)).close, true);
 assert.equal(localFraming([face(41)], pixels, size, .25).close, false);
 assert.deepEqual(observe(center), {
   zone: "near", frame: [.375, .3125, .25, .3125], mouth: [.275, .625, .45, .25],
-  close: true, covered: false,
+  close: true, distance: .8, covered: false,
 });
 assert.deepEqual(observe(center, face(17)), observe(center));
 assert.equal(observe(face(120, 112, 0)).close, true);

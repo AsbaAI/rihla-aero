@@ -51,12 +51,18 @@ def _foreground(faces, width, height, scale):
             return "away", None, []
         x, y, w, h, lx, ly, rx, ry = map(float, face[:8])
         cx, cy = (x + w / 2) / width, (y + h / 2) / height
-        if not (0 < w <= width and 0 < h <= height and .10 <= cy <= .90):
+        # À 30 cm le visage déborde du cadre. Garder une boîte coupée par le
+        # bord tant que les yeux et la bouche, vérifiés plus bas, restent visibles.
+        if not (0 < w <= 1.35 * width and 0 < h <= 1.6 * height and .10 <= cy <= .90):
             continue
         # Une seconde personne proche compte même de profil ou en bord de cadre.
         if w >= scale / 1.75 and .04 <= cx <= .96:
             nearby.append((cx, w))
-        if not (0 <= x <= width - w and 0 <= y <= height - h and .50 <= w/h <= 1.40):
+        inside = 0 <= x <= width - w and 0 <= y <= height - h
+        if not (.50 <= w/h <= 1.40 and (inside or (
+                w * _SPEECH_RANGE >= scale and len(face) == 15 and
+                all(0 <= float(face[i]) <= width for i in (4, 6, 10, 12)) and
+                all(0 <= float(face[i]) <= height for i in (5, 7, 11, 13))))):
             continue
         if not (.27 <= cx <= .73 and .26 * w <= rx - lx <= .70 * w
                 and abs(ry - ly) <= .25 * w and abs((lx + rx - 2*x) / 2 - w/2) <= .18 * w):
@@ -172,11 +178,18 @@ def _covered(frame, face):
 
 def _framing(frame, face, scale):
     """Informations minimales nécessaires au filtre, relatives à la vignette."""
+    distance = scale / float(face[2])
     height, width = frame.shape[:2]
     close = float(face[2]) * _SPEECH_RANGE >= scale
+    # Rester dans la vignette, y compris si le front ou le menton dépassent.
+    left, top = max(0., float(face[0])), max(0., float(face[1]))
+    right, bottom = min(width, float(face[0] + face[2])), min(height, float(face[1] + face[3]))
+    face = np.array([left, top, right - left, bottom - top, *face[4:]], dtype=np.float32)
     info = {
         "frame": [round(float(n) / dim, 4) for n, dim in zip(face[:4], (width, height, width, height))],
         "close": close,
+        # Repère arrondi en mètres. Sert à éteindre le micro au-delà de 1 m.
+        "distance": round(min(9.95, distance) * 20) / 20,
         "covered": close and _covered(frame, face),
     }
     if mouth := _mouth_window(face):
@@ -203,7 +216,7 @@ def detect_zone(raw, kits=None, *, framing=False):
         extra = {}
         if palette or zone == "focus":
             extra["side"] = None
-            if zone == "near" and box and len(faces) == 1:
+            if zone == "near" and box and len(faces) == 1 and min(box[:2]) >= 0:
                 from .jersey import jersey_side
                 extra["side"] = jersey_side(frame, box, palette)
         if framing:

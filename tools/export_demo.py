@@ -34,7 +34,7 @@ def script(name):
 def export():
     css = read("portrait.css") + "\n" + read("demo/presentation.css")
     css = re.sub(r"url\((/[^)]+)\)", lambda m: f"url({asset(m[1])})", css)
-    images = {p.stem: asset(str(p.relative_to(APP))) for p in sorted((APP / "portrait").glob("*.webp"))}
+    images = {p.stem: asset(str(p.relative_to(APP))) for p in sorted((APP / "portrait").glob("??.webp"))}
     parts = ["const assets = " + json.dumps(images) + ";"]
     for name, symbol in MODULES.items():
         parts.append(f"const {symbol} = (() => {{\n{script(name + '.js')}\nreturn {symbol};\n}})();")

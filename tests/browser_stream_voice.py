@@ -16,7 +16,14 @@ SIGNAL = """
   window.delta = (item_id,delta) => emit("conversation.item.input_audio_transcription.delta",{item_id,delta});
   window.done = (item_id,transcript) => emit("conversation.item.input_audio_transcription.completed",{item_id,transcript});
   window.ack = item_id => emit("input_audio_buffer.committed",{item_id});
-  window.endAudio = () => emit('output_audio_buffer.stopped',{response_id:'test'});
+  // Une phrase d'attente peut précéder la réponse : terminer les deux lectures.
+  window.endAudio = async () => {
+    for (let i = 0; i < 2; i++) {
+      emit('output_audio_buffer.stopped',{response_id:'test'});
+      await new Promise(done => setTimeout(done, 60));
+    }
+  };
+  window.spoken = () => sent.filter(x => x.type === 'response.create').map(x => x.response.instructions);
   const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
   navigator.mediaDevices.getUserMedia = async ({video,audio}) => {
     const stream = await capture({video});
@@ -110,6 +117,8 @@ def exercise(page, host, recovery=False):
     page.evaluate("speak(490)")
     wait("mic", timeout=2200)
     wait(1, timeout=2100)
+    # Une liaison lente : les demandes suivantes reçoivent un mot d'attente.
+    page.wait_for_timeout(1000)
     page.evaluate("() => { ack('unfinished'); done('unfinished','La salle de prière ou la…'); }")
     expect(ui("#intentTitle")).to_contain_text("prière")
     page.evaluate("endAudio()")
@@ -140,12 +149,21 @@ def exercise(page, host, recovery=False):
     page.evaluate("delta('a','… no, la farmacia')")
     wait(2, timeout=2600)
     assert page.evaluate("!micTrack.enabled")
+    # Dès la fin de la phrase, un mot d'attente comble le silence, une seule fois.
+    page.wait_for_timeout(60)
+    waiting = page.evaluate("spoken().at(-1)")
+    assert "hôtesse qui réfléchit" in waiting, waiting
+    count = page.evaluate("spoken().length")
     # La finale arrive avant la notification de commit.
     page.evaluate("""() => {
         done("retard","Les toilettes"); done("a","¿Dónde está la farmacia?");
         ack("a"); done("a","Les toilettes"); done("retard","Les toilettes");
     }""")
     expect(ui("#intentTitle")).to_contain_text("farmacia")
+    # La réponse attend la fin de ce mot au lieu de le couper.
+    assert page.evaluate("spoken().length") == count
+    page.evaluate("emit('output_audio_buffer.stopped',{response_id:'test'})")
+    page.wait_for_function("n => spoken().length === n + 1 && spoken().at(-1).includes('farmacia')", arg=count)
     expect(ui("#capturedText")).to_have_text("¿Dónde está la farmacia?")
     expect(ui("#gptLive")).to_be_visible()
     assert ui("#capturedText").get_attribute("aria-busy") is None

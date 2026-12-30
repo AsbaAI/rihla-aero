@@ -3,6 +3,7 @@
 import { realtime } from "./realtime.js";
 import { LISTEN_MS, microphone } from "./microphone.js";
 import { label } from "./labels.js";
+import { isSerious, phraseLanguage, waitingLine } from "./waiting.js";
 
 const names = {
   toilet: "voiceToilet", coffee: "voiceCoffee", coffee_flight: "voiceCoffee",
@@ -163,6 +164,36 @@ export function createConversation({
   // Écoute discrète pendant le guidage : elle n'interrompt rien tant qu'une
   // vraie demande n'est pas reconnue.
   let discreet = false, overheard = false, overhearTimer;
+  // Une phrase d'attente au plus par demande, quand des mots ont été entendus.
+  let heardWords = "", hearingSince = 0, patienceTimer;
+  // Attente réelle entre la fin de parole et la réponse, sur les derniers tours.
+  // Sous 0,8 s aucune phrase, sous 1,6 s une très courte.
+  let endedAt = 0, patience = 1200;
+  function measureWait() {
+    if (endedAt) patience += .5 * (Math.min(4000, performance.now() - endedAt) - patience);
+    endedAt = 0;
+  }
+  function fillSilence() {
+    clearTimeout(patienceTimer);
+    if (pending || discreet || !["transcribing", "checking"].includes(phase) || focus?.unseen() || hearingSince === Infinity) return;
+    const voice = input?.voice ? input.voice() : "local";
+    if (!voice) return;
+    const live = voice === "live";
+    if (live ? !heardWords : performance.now() - hearingSince < 600) return;
+    if (patience < 800 || isSerious(heardWords)) return;
+    const language = heardWords ? phraseLanguage(heardWords, lang()) : lang();
+    const line = waitingLine(language, patience > 1600);
+    // La voix en ligne met environ une demi-seconde à partir : la demander
+    // tout de suite. La voix de l'appareil est immédiate : patienter un peu.
+    const speakLine = () => {
+      if (stopped || pending || !["transcribing", "checking"].includes(phase)) return;
+      hearingSince = Infinity;
+      if (live) input.wait(line, language);
+      else voiceUI.wait?.(line, language);
+    };
+    if (live) speakLine();
+    else patienceTimer = setTimeout(speakLine, 450);
+  }
   let resolving;
   let failure, quiet = 0, silentInput = false;
   let lastPacket = 0, resumeTimer, noisyPackets = 0, noisyTurn = false;
@@ -288,6 +319,7 @@ export function createConversation({
     if (stopped) return;
     stopped = true;
     clearTimeout(overhearTimer);
+    clearTimeout(patienceTimer);
     unsubscribe?.();
     clearTurn();
     cancel.abort();
@@ -345,7 +377,9 @@ export function createConversation({
       failure = key;
       if (key === "noSpeech") voiceUI.transcript();
       status(t(key), true);
-      listen();
+      // Finir la phrase d'attente avant de rouvrir l'écoute normale.
+      if (speaking()) afterReply(4000);
+      else listen();
       return;
     }
     stop(key);
@@ -420,6 +454,8 @@ export function createConversation({
       if (phase === "reply" || speaking()) silence();
       interrupt();
       setPhase("hearing");
+      heardWords = "";
+      hearingSince = performance.now();
       capture(true, "listening");
     }
     interact();
@@ -462,6 +498,8 @@ export function createConversation({
       $("mic").style.removeProperty("--mic-level");
       disarm();
       setPhase("transcribing");
+      endedAt = pending ? 0 : performance.now();
+      fillSilence();
     }
     capture(true, key);
     if (key !== "listening") return status(t(key));
@@ -500,6 +538,10 @@ export function createConversation({
     if (current()) input?.hint?.(pauseHint(text, !!pending));
     if (phase !== "transcribing") onVoice();
     metric?.("delta");
+    if (!pending) {
+      heardWords = text;
+      if (phase === "transcribing") fillSilence();
+    }
     const version = partialVersion;
     const valid = () => !stopped && version === partialVersion &&
       (phase === "hearing" || phase === "transcribing") && (current() || repeated);
@@ -801,6 +843,7 @@ export function createConversation({
       drawCard(prompt, answer.lang);
       $("checkHint").textContent = t("repeatConfirm");
       metric?.("card");
+      measureWait();
       say(intro ? intro + " " + prompt : prompt, answer.lang);
       afterReply();
     } catch (error) {
@@ -917,6 +960,6 @@ export function createConversation({
   return { stop, start, decide, ask, guide, hold, resume, protect, release, farewell, held: () => phase === "held",
     speak: (text, fallback, language) => input?.speak?.(text, fallback, language),
     speaking: () => input?.speaking?.(),
-    cancelSpeech: () => input?.cancelSpeech?.(),
+    cancelSpeech: keepWaiting => input?.cancelSpeech?.(keepWaiting),
     prime: () => device().prime(), busy: () => checking || !!pending || phase === "answer" };
 }

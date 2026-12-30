@@ -72,7 +72,8 @@ def run(page, host):
     page.on("request", lambda r: sent.append(r.url) if r.method == "POST" and
             any(key in r.url for key in ("/vision/", "/transcribe", "/realtime")) else None)
     page.goto(host)
-    expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=14000)
+    # La mire ne montre personne : la voix attend quelqu'un à un mètre.
+    expect(ui("#voiceStatus")).to_contain_text("Micro coupé", timeout=14000)
     assert page.evaluate("live('audio') === 1 && live('video') === 1")
     capture(page, "home")
     ui("#signs").click()
@@ -195,7 +196,7 @@ def run(page, host):
     with patch.object(api, "face_available", return_value=True), \
             patch.object(proximity, "detect_zone", return_value="near"):
         page.goto(host + "/?view=passenger")
-        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=14000)
+        expect(ui("#voiceStatus")).to_contain_text("Micro coupé", timeout=14000)
         ui("#moreActions").click()
         ui("#handsFree").click()
         ui("#content .major").click()

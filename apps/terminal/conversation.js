@@ -110,12 +110,27 @@ export function pauseHint(text, confirmation) {
 }
 const samePhrase = text => text.normalize("NFC").trim().replace(/\s+/gu, " ").replace(/[.!?؟]+$/u, "").trim();
 
+// Une borne au son fort s'entend elle-même malgré l'annulation d'écho. Dès
+// que c'est établi, ne plus écouter pendant qu'elle parle, le temps que
+// l'installation change éventuellement (volume, casque).
+const ECHO_MS = 10 * 60 * 1000;
+let echoUntil = 0;
+const spokenWords = text => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
+  .match(/[\p{L}\p{N}]+/gu) || [];
+// Trois mots au moins : un passager peut répéter le nom d'un lieu proposé.
+export function isEcho(heard, said) {
+  const words = spokenWords(heard);
+  if (words.length < 3 || !said) return false;
+  const known = new Set(spokenWords(said));
+  return words.filter(word => known.has(word)).length / words.length >= .7;
+}
+
 const WAIT = 3000;
 // Laisser passer le dernier paquet AudioWorklet avant de conclure au silence.
 const DRAIN = 120;
 
 export function createConversation({
-  session, lang, locale, slow, ready, speaking, say, silence, capture, preview, execute,
+  session, lang, locale, slow, ready, speaking, say, lastSaid = () => "", replay = () => {}, silence, capture, preview, execute,
   interrupt, onRequest, onEnd, interact, continuous, handsFree, focus, paired, windowState, initialDevice, voiceUI, allowRealtime = !handsFree,
 }) {
   const metric = voiceUI.metric;
@@ -125,9 +140,24 @@ export function createConversation({
   let input, clock, pending, stopped = false, phase = "idle";
   const t = (key) => label(key, pending?.expected.lang || lang());
   let checking = false, response, correcting = false, awaiting = false;
-  // Durée maximale d'écoute pendant une réponse, au-delà de laquelle la
-  // borne se tait pour rendre la parole.
-  const ANSWER_MS = 60000;
+  // Au-delà, une fin de réponse jamais signalée ne doit pas laisser le micro
+  // sur le seuil d'interruption. Même limite que resumeAfterAudio.
+  const ANSWER_MS = 16000;
+  // Texte que la borne prononçait quand une voix l'a coupée, et nombre
+  // d'interruptions de suite qui n'ont donné aucune demande.
+  let interrupted = "", suspicious = 0;
+  function falseInterruption(certain) {
+    suspicious += certain ? 2 : 1;
+    if (suspicious >= 2) echoUntil = performance.now() + ECHO_MS;
+  }
+  // La borne s'est coupée seule : redire la phrase au lieu de se répondre.
+  function repeatReply() {
+    interrupted = "";
+    checking = false;
+    failure = null;
+    replay(!pending);
+    afterReply();
+  }
   let limit, partialTimer, candidate, partialVersion = 0, turnID = 0;
   let resolving;
   let failure, quiet = 0, silentInput = false;
@@ -275,6 +305,11 @@ export function createConversation({
   function fail(key) {
     if (stopped || protectedTurn()) return;
     metric?.("reject");
+    if (interrupted && key === "noSpeech" && active()) {
+      pause();
+      falseInterruption(false);
+      return repeatReply();
+    }
     if (pending && (key === "noSpeech" || key === "voiceBusy")) {
       // L'annonce d'un vol ou un « oui » douteux n'est ni un accord ni un refus.
       pause();
@@ -310,6 +345,7 @@ export function createConversation({
       if (!pending) voiceUI.transcript();
       status(t("hearing"));
       response?.abort();
+      interrupted = phase === "reply" && (speaking() || awaiting) ? lastSaid() : "";
       awaiting = false;
       if (phase === "reply" || speaking()) silence();
       interrupt();
@@ -472,6 +508,10 @@ export function createConversation({
   }
   function afterReply(maxDuration = 14500) {
     if (protectedTurn() || !active()) return;
+    if (performance.now() < echoUntil) {
+      setPhase("answer");
+      return resumeAfterAudio("answer");
+    }
     setPhase("reply");
     // Le salut et les demandes de confirmation acceptent la parole.
     // Le compte à rebours ne commence qu'après la voix.
@@ -553,6 +593,12 @@ export function createConversation({
     text = text.trim();
     if (isNoise(text)) return fail("noSpeech");
     const decision = spokenDecision(text);
+    if (interrupted && decision === "other" && isEcho(text, interrupted)) {
+      falseInterruption(true);
+      return repeatReply();
+    }
+    const cut = !!interrupted;
+    interrupted = "";
     // Même une finale du décodeur peut être incomplète (« la salle de
     // prière ou la… »). Ne pas déduire l'accord du silence qui suit.
     if (decision === "other" && pauseHint(text) === "unfinished") uncertain = true;
@@ -591,6 +637,8 @@ export function createConversation({
       answer ??= await preview(text, cancel.signal, wasCorrection ? null : included, correctionLanguage);
       if (id !== turnID || !active()) return;
       checking = false;
+      if (cut && ["blocked", "rephrase"].includes(answer.intent)) falseInterruption(false);
+      else suspicious = 0;
       // Ne retenir la langue que sur une transcription acceptée, jamais
       // sur un fragment de préécoute périmé ou sur un oui/non.
       if (answer.intent === "rephrase") return correct(answer.lang);

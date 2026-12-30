@@ -87,11 +87,9 @@ def personal_focus(page, host):
         moving_preview(page)
         expect(ui("#voiceStatus")).to_contain_text("Parlez face", timeout=9000)
         frames.clear()
+        # Lèvres immobiles à l'image : la personne seule est quand même écoutée.
         page.evaluate("window.moving = false")
         page.evaluate("talk()")
-        page.wait_for_timeout(1600)
-        assert not decode.called
-        page.evaluate("window.moving = true; talk()")
         expect(ui("#intentTitle")).to_contain_text("toilettes", timeout=6000)
         ui("#checkNo").click()
         expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=10000)

@@ -16,7 +16,7 @@ Le cadre **Vous avez dit** affiche la phrase reçue avant la proposition de Nour
 
 ## Privilégier la personne au centre
 
-[Voice Focus Standard](proximite.md#voice-focus-standard) fonctionne en **Mains libres** et en mode personnel avec caméra. Placer le visage au centre à environ 1 m et parler normalement. Sans mouvement de lèvres en rythme avec la voix, la transcription reste en attente. Un masque détecté sur deux observations rapprochées autorise la détection acoustique seule. En groupe ou avec un masque, confirmer explicitement le trajet par la voix ou au toucher. En mode personnel, fermer l’aperçu pour utiliser le micro seul.
+[Voice Focus Standard](proximite.md#voice-focus-standard) fonctionne en **Mains libres** et en mode personnel avec caméra. Placer le visage au centre à environ 1 m et parler normalement. Une personne seule est écoutée jusqu’à environ 1,5 m, même si ses lèvres se voient mal. À plusieurs, le mouvement des lèvres désigne la personne qui parle. En groupe ou avec un masque, confirmer explicitement le trajet par la voix ou au toucher. En mode personnel, fermer l’aperçu pour utiliser le micro seul.
 
 ## Repères pendant le trajet
 

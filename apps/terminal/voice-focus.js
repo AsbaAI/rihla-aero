@@ -66,10 +66,21 @@ function sameBox(frame, next) {
   });
 }
 
+// Une tête tournée, un reflet ou une image ratée ne doivent pas couper une
+// phrase. Au-delà, la personne est considérée comme partie.
+const GRACE = 2500;
+// Un téléphone chargé peut figer l'aperçu un instant pendant la parole.
+const FROZEN = 1200;
+
 export function createVoiceFocus(onChange) {
   let video, ctx, interval, expires = 0, time = -1, last = 0, revision = 0;
   let stalled = -1;
   let targets = [], group = false, mobile = false, waiting = "wait";
+  let lips = 0, seen = -Infinity, leaving;
+  // Une personne seule face à l'écran est écoutée. Ses lèvres peuvent être
+  // peu visibles (barbe, contre-jour, distance) : elles aident le détecteur
+  // de parole sans jamais bloquer le son. Elles ne départagent qu'un groupe.
+  const alone = () => !group && targets.length === 1;
   const listeners = new Set(), meters = new Set();
   const masked = () => targets.some(t => t.covered >= 2);
   const mode = () => !video ? "off" : !targets.length ? waiting : masked() ? "mask" : group ? "group" : "solo";
@@ -81,17 +92,20 @@ export function createVoiceFocus(onChange) {
       t.previous = null;
       t.sync.reset();
     }
-    expires = 0;
+    expires = lips = 0;
     time = -1;
     revision++;
     notify();
   }
   function reset() {
     if (!video) return;
+    clearTimeout(leaving);
+    seen = -Infinity;
     clearInterval(interval);
     interval = video = ctx = null;
     targets = [];
     group = false;
+    waiting = "wait";
     discard();
     onChange?.();
   }
@@ -112,7 +126,7 @@ export function createVoiceFocus(onChange) {
     const now = performance.now();
     const track = video.srcObject?.getVideoTracks?.()[0];
     if (document.hidden || video.readyState < 2 || video.paused || track?.muted || track?.readyState === "ended" ||
-        (time !== -1 && now - last > 300)) {
+        (time !== -1 && now - last > (alone() ? FROZEN : 300))) {
       stalled = video.currentTime;
       if (time !== -1) discard();
       return;
@@ -141,6 +155,8 @@ export function createVoiceFocus(onChange) {
       // Deux bouches actives sont ambiguës. Un masque stable ne prouve
       // aucune activité : si les lèvres manquent, laisser le VAD décider.
       if (count > 1) deadline = 0;
+      lips = deadline;
+      if (alone()) deadline = last + FROZEN;
       else if (!count && masked()) deadline = last + 300;
       if (deadline !== expires) {
         expires = deadline;
@@ -161,9 +177,21 @@ export function createVoiceFocus(onChange) {
     const restricted = data.zone === "focus" || data.zone === "group";
     const candidates = data.zone === "group" ? (Array.isArray(data.candidates) ? data.candidates : []) :
       data.zone === "near" || data.zone === "focus" ? [data] : [];
-    const boxes = candidates.filter(t => t?.close === true && validFrame(t.frame, data.zone === "focus"));
+    // Seule, une personne est écoutée dès la distance d'accueil (1,5 m).
+    const boxes = candidates.filter(t => (t?.close === true || data.zone === "near") &&
+      validFrame(t.frame, data.zone === "focus"));
     if (boxes.length > 3) boxes.length = 0;
+    clearTimeout(leaving);
+    const remains = seen + GRACE - performance.now();
+    if (data.zone === "away" && video === sensor && alone() && remains > 0) {
+      leaving = setTimeout(() => observe(sensor, data, personal), remains);
+      return;
+    }
+    if (data.zone === "near" && boxes.length) seen = performance.now();
     const before = mode();
+    // Se pencher ou bouger la tête ne change pas d'interlocuteur : garder le
+    // son en transit et le même circuit audio.
+    const follow = video === sensor && mobile === personal && alone() && !restricted && boxes.length === 1;
     const previousMask = targets.map(t => t.covered >= 2);
     waiting = ["paused", "unavailable"].includes(data.zone) ? data.zone : "wait";
     const stable = video === sensor && group === restricted && mobile === personal &&
@@ -183,7 +211,14 @@ export function createVoiceFocus(onChange) {
       t.covered = b.covered === true ? Math.min(2, t.covered + 1) : 0;
       return t;
     });
-    if (stable && mode() === before && targets.every((t, i) => previousMask[i] === (t.covered >= 2))) return;
+    if (follow || (stable && mode() === before &&
+        targets.every((t, i) => previousMask[i] === (t.covered >= 2)))) {
+      if (mode() !== before) {
+        notify();
+        onChange?.();
+      }
+      return;
+    }
     if (targets.length && !ctx) {
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = N;
@@ -195,16 +230,20 @@ export function createVoiceFocus(onChange) {
     start();
     onChange?.();
   }
-  const aligned = () => performance.now() < expires;
+  const aligned = () => performance.now() < lips;
+  const open = () => performance.now() < expires;
+  // Un détecteur en panne ne doit pas rendre la borne sourde. Sans lui, la
+  // proposition exige une confirmation explicite (voir active).
+  const guarded = () => !!video && !(waiting === "unavailable" && !targets.length);
   return {
     observe, reset, aligned, mode,
     watch: (sensor, frame, mouth, restricted = true) => observe(sensor, {
       zone: restricted ? "focus" : "near", frame, mouth, close: true,
     }),
-    guarded: () => !!video,
+    guarded,
     // La validation par silence reste réservée à l'interlocuteur seul et visible.
     active: () => group || masked() || (!!video && !targets.length),
-    permits: () => !video || aligned(),
+    permits: () => !guarded() || open(),
     revision: () => revision,
     attach(read) {
       meters.add(read);

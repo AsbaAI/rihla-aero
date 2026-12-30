@@ -102,6 +102,15 @@ class Forget(Strict):
     code: PassCode
 
 
+class VisitorKey(Strict):
+    visitor: str = Field(pattern=r"^[A-Za-z0-9_-]{24}$", repr=False)
+
+
+class VisitorAnswer(VisitorKey):
+    kiosk: Kiosk
+    accepted: bool
+
+
 class Match(Strict):
     team: Label
     opponent: Label

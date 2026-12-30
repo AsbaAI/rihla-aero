@@ -64,6 +64,18 @@ class Handoff:
 
 
 @dataclass
+class Visitor:
+    """Profil accepté par le voyageur. En mémoire seulement, une heure au plus."""
+
+    expires: float
+    until: float
+    session: str
+    saved: Handoff
+    look: object = field(repr=False)
+    seen: set = field(default_factory=set)
+
+
+@dataclass
 class Journey:
     kiosk: str
     lang: str
@@ -120,6 +132,7 @@ class Lab:
         path = os.getenv("NOURIA_HANDOFF_DB")
         self.handoffs = HandoffStore(path) if path else None
         self.passes = self.handoffs.load(Handoff) if self.handoffs else {}
+        self.visitors = {}
         self.coupons = {}
         self.route_links = {}
         # Erreurs de code par borne : une faute de frappe à B02 ne bloque pas B03.
@@ -153,6 +166,9 @@ class Lab:
             for key, (expiration, saved) in list(self.passes.items()):
                 if now >= expiration or time.time() >= saved.until:
                     self._remove(key)
+            for key, visitor in list(self.visitors.items()):
+                if now >= visitor.expires or time.time() >= visitor.until:
+                    del self.visitors[key]
             for key, item in list(self.requests.items()):
                 if now - item["since"] > 1800:
                     del self.requests[key]
@@ -233,6 +249,86 @@ class Lab:
                 colors and sum(p.colors == colors for _, p in self.passes.values()) == 1
             )
 
+    def _snapshot(self, s, ttl, lang=None, **options):
+        return Handoff(**{
+            "until": time.time() + ttl, "lang": lang or s.lang,
+            "flight": s.flight_code, "flight_id": s.flight_id, "poi": s.poi,
+            "accessible": s.accessible, "origin": s.kiosk,
+            "nodes": tuple(s.route_memo[3]["node_ids"]) if s.route_memo else (),
+            "large": False, "slow": False, "contrast": False, "seated": False, "audio": False,
+            "remember": False, "colors": None, "qr_key": None, **options})
+
+    # Une heure suffit pour rejoindre la porte. Au-delà, le profil disparaît.
+    VISITOR_TTL = 3600
+    VISITORS = 64
+
+    def enrol(self, sid, lang, look):
+        """Associer un profil accepté au trajet en cours. Un seul profil par personne."""
+        from services.vision.visitor import same_face
+
+        with self.lock:
+            self.clean()
+            s = self.get(sid)
+            if s.kiosk == "B03" or not (s.flight_code or s.poi):
+                raise HTTPException(409, "NO_TRANSFER")
+            # Un nouveau trajet remplace l'ancien, y compris depuis une autre borne.
+            for key, visitor in list(self.visitors.items()):
+                if visitor.session == sid or same_face(visitor.look, look):
+                    del self.visitors[key]
+            if len(self.visitors) >= self.VISITORS:
+                raise HTTPException(429, "CAPACITY")
+            key = secrets.token_urlsafe(18)
+            self.visitors[key] = Visitor(
+                time.monotonic() + self.VISITOR_TTL, time.time() + self.VISITOR_TTL, sid,
+                self._snapshot(s, self.VISITOR_TTL, lang, demo_minutes=s.demo_arrivals()), look)
+            self.count("visitors_saved")
+            # Effacer à l'heure dite, même si plus aucune borne n'appelle le serveur.
+            timer = threading.Timer(self.VISITOR_TTL + 1, self.clean)
+            timer.daemon = True
+            timer.start()
+            return {"visitor": key, "expires_in": self.VISITOR_TTL}
+
+    def expected(self, kiosk):
+        """Profils venant d'une borne précédente et pas encore accueillis ici."""
+        with self.lock:
+            self.clean()
+            return {key: v.look for key, v in self.visitors.items()
+                    if v.saved.origin < kiosk and kiosk not in v.seen}
+
+    def visitor_trip(self, key):
+        with self.lock:
+            visitor = self.visitors.get(key)
+            if not visitor:
+                return None
+            saved = visitor.saved
+            self.count("visitors_recognised")
+            return {"visitor": key, "from": saved.origin, "lang": saved.lang, "poi": saved.poi,
+                    "flight_code": saved.flight}
+
+    def visitor_answer(self, key, kiosk, accepted, **options):
+        with self.lock:
+            self.clean()
+            visitor = self.visitors.get(key)
+            if not visitor or visitor.saved.origin >= kiosk or kiosk in visitor.seen:
+                raise HTTPException(404, "UNKNOWN_VISITOR")
+            if not accepted:
+                del self.visitors[key]
+                self.count("visitors_refused")
+                return {"ok": True}
+            from .schemas import Resume
+
+            # Même reprise qu'avec un code, à usage unique et jamais affiché.
+            code = f"{secrets.randbelow(10**12):012d}"
+            self.passes[self._index(code)] = (time.monotonic() + 30, visitor.saved)
+            result = self.resume(Resume(kiosk=kiosk, code=code), **options)
+            visitor.seen.add(kiosk)
+            return {**result, "visitor_expires_in": max(0, int(visitor.expires - time.monotonic()))}
+
+    def forget_visitor(self, key):
+        with self.lock:
+            self.visitors.pop(key, None)
+            return {"ok": True}
+
     def issue(self, req):
         from .commerce import png
 
@@ -256,13 +352,8 @@ class Lab:
                 key = self._index(code)
                 if key not in self.passes and all(key not in j.consumed for j in self.sessions.values()):
                     break
-            saved = Handoff(
-                until=time.time() + ttl,
-                lang=req.lang or s.lang,
-                flight=s.flight_code,
-                flight_id=s.flight_id,
-                poi=s.poi,
-                accessible=s.accessible,
+            saved = self._snapshot(
+                s, ttl, req.lang,
                 large=req.remember and req.large,
                 slow=req.remember and req.slow,
                 contrast=req.remember and req.contrast,
@@ -270,8 +361,6 @@ class Lab:
                 audio=req.remember and req.audio and self.settings.voice,
                 remember=req.remember,
                 colors=s.colors if req.outfit and self.settings.vision else None,
-                origin=s.kiosk,
-                nodes=tuple(s.route_memo[3]["node_ids"]) if s.route_memo else (),
                 qr_key=self._index(qr) if qr else None,
                 demo_minutes=s.demo_arrivals() if req.journey else {},
             )
@@ -484,6 +573,8 @@ class Lab:
                         self.handoffs.clear()
                     self.sessions.clear()
                     self.passes.clear()
+                if cfg.alert != previous.alert or not cfg.vision:
+                    self.visitors.clear()
                 reset = any(
                     getattr(previous, k) != getattr(cfg, k)
                     for k in (

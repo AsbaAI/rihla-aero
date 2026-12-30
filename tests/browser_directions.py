@@ -18,7 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 @contextmanager
 def demo(*, tls=None):
     with patch.dict(os.environ, RIHLA_SETTINGS_PATH=":memory:", RIHLA_USB_KIOSK="",
-                    RIHLA_LLM_URL="", RIHLA_FIDS_URL=""), socket.socket() as sock:
+                    RIHLA_LLM_URL="", RIHLA_FIDS_URL="",
+                    # Question supplémentaire, vérifiée par browser_visitor.py seulement.
+                    RIHLA_RECOGNITION=os.getenv("RIHLA_RECOGNITION", "0")), socket.socket() as sock:
         from services.main import app
 
         sock.bind(("127.0.0.1", 0))

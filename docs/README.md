@@ -9,7 +9,7 @@
 | Produit et parcours | [Version 2](rihla-v2.md) · [Accueil](accueil.md) · [Parcours](parcours.md) · [Cas utilisateurs](user-stories.md) · [Borne immersive](borne-immersive.md) · [Commerce](commerce.md) |
 | Guidage | [Itinéraires et films](guidage-v2.md) · [Références visuelles CMN et droits](references-3d/cmn/README.md) · [Catalogue des parcours simulés](../fixtures/guidage/catalogue.json) |
 | Voix et langage | [Périmètre des réponses](contexte-nouria.md) · [Recette vocale](recette-voix.md) · [Mesures de dialogue](performances-dialogue.md) · [Agents](agents.md) · [Orchestration](orchestration.md) |
-| Vidéo et inclusion | [Vision](vision.md) · [Proximité](proximite.md) · [Âge et limites](age.md) · [Gestes et maillots](gestes-et-maillots.md) · [Signes](signes.md) · [Recherche](recherche-signes.md) · [Essais vidéo](../benchmarks/video/README.md) |
+| Vidéo et inclusion | [Vision](vision.md) · [Proximité](proximite.md) · [Reconnaissance entre bornes](reconnaissance.md) · [Âge et limites](age.md) · [Gestes et maillots](gestes-et-maillots.md) · [Signes](signes.md) · [Recherche](recherche-signes.md) · [Essais vidéo](../benchmarks/video/README.md) |
 | Opérations du laboratoire | [Procédures historiques](exploitation.md) · [Console](console.md) · [Centre de contrôle simulé](../control-center/README.md) · [Composants et licences](../apps/terminal/vendor/README.md) |
 | Qualité et décisions passées | [Revue](revue.md) · [Audit du parcours](audit-parcours.md) · [Architecture initiale](conception/architecture.md) · [Contrats proposés](conception/contrats-proposes.md) · [Backlog initial](conception/backlog.md) |
 

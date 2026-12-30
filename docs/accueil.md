@@ -54,7 +54,7 @@ Exemple de réponse à B02 avant saisie du code, lorsque deux couleurs concorden
 {"state":"ready","elapsed_ms":4000,"ready":true,"hint":true,"outfit":false}
 ```
 
-Le visiteur peut changer de vêtement, refuser la caméra ou ignorer la suggestion. Le code reste utilisable. Une tenue identique à celle d’un inconnu peut produire une invitation inutile. Même dans ce cas, aucune donnée du trajet ne peut être restaurée par la couleur. Aucune comparaison faciale entre les postes. Les [essais d’âge](age.md) sont réservés au laboratoire privé et ne participent jamais à la reprise.
+Le visiteur peut changer de vêtement, refuser la caméra ou ignorer la suggestion. Le code reste utilisable. Une tenue identique à celle d’un inconnu peut produire une invitation inutile. Même dans ce cas, aucune donnée du trajet ne peut être restaurée par la couleur. Cette option ne fait aucune comparaison faciale entre les postes, contrairement à la [reconnaissance volontaire](reconnaissance.md) du service privé. Les [essais d’âge](age.md) sont réservés au laboratoire privé et ne participent jamais à la reprise.
 
 ## Conservation et limites
 

@@ -68,6 +68,9 @@ body[data-ui="passenger"] #resume {
 body[data-ui="passenger"] #resume.suggest { background: var(--primary); color: #fff; }
 #move { flex: none; background: var(--mint); color: var(--primary); margin-top: .3rem; }
 #schedule { color: var(--primary); padding: .4rem .2rem; justify-content: flex-start; }
+#visitorNote { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .8rem; margin-top: .6rem; }
+#visitorText { flex: 1 1 14rem; font-size: .9rem; line-height: 1.4; color: var(--muted); }
+#visitorButton { min-height: 2.75rem; }
 #continuation { font-size: .97rem; color: var(--primary); font-weight: 780; line-height: 1.35; margin-top: .55rem; }
 #guide #advice.warning { order: 1; }
 #guide:has(#advice.warning) :is(#move, #schedule, #stats) { order: 2; }

@@ -44,6 +44,8 @@ from .schemas import (
     Source,
     TicketCode,
     Transfer,
+    VisitorAnswer,
+    VisitorKey,
 )
 
 router = APIRouter(prefix="/v2")
@@ -81,6 +83,17 @@ def face_available():
     except (OSError, ValueError):
         return False
     return True
+
+
+def recognition_enabled(request):
+    """Réservé au service privé protégé. RIHLA_RECOGNITION=0 le désactive."""
+    from services.vision.visitor import available
+
+    state = request.app.state
+    return bool(getattr(state, "interactive", False) and getattr(state, "protected", False)
+                and os.getenv("RIHLA_RECOGNITION", "1") == "1"
+                and lab.settings.vision and lab.settings.alert == "off"
+                and face_available() and available())
 
 
 def _age_demo(settings):
@@ -155,6 +168,7 @@ def status(request: Request, kiosk: Kiosk = "B01"):
         "vision": c.vision,
         "front_pair": interactive and os.getenv("RIHLA_MIC_PROFILE") == "front_pair",
         "proximity": interactive and c.vision and c.alert == "off" and face_available(),
+        "recognition": recognition_enabled(request),
         "attention": c.vision and not interactive and face_available(),
         "jersey_camera": jersey_camera,
         **({"kit_codes": list(KITS)} if interactive and c.vision and c.alert == "off" else {}),
@@ -487,6 +501,87 @@ async def resume_qr(request: Request):
     except (ValueError, RuntimeError):
         raise HTTPException(422, "BAD_JPEG") from None
     return {"code": code}
+
+
+async def _visitor_image(request):
+    if not recognition_enabled(request):
+        raise HTTPException(404)
+    if request.headers.get("content-type", "").split(";")[0] != "image/jpeg":
+        raise HTTPException(415, "JPEG_ONLY")
+    raw = bytearray()
+    async for part in request.stream():
+        if len(raw) + len(part) > 262144:
+            raise HTTPException(413, "FRAME_SIZE")
+        raw.extend(part)
+    return bytes(raw)
+
+
+async def _visitor_vision(work, *args):
+    try:
+        return await run_in_threadpool(work, *args)
+    except BlockingIOError:
+        raise HTTPException(429, "FRAME_PENDING") from None
+    except ValueError:
+        raise HTTPException(422, "INVALID_IMAGE") from None
+    except RuntimeError:
+        raise HTTPException(503, "FACE_MODEL") from None
+
+
+@router.post("/visitor/save")
+async def visitor_save(request: Request, consent: Literal["yes"], lang: Lang = "fr",
+                       x_session_id: str | None = Header(None)):
+    """Après un accord distinct du trajet. L'image sert au calcul puis disparaît."""
+    from services.vision.visitor import enrol
+
+    raw = await _visitor_image(request)
+    if not x_session_id:
+        raise HTTPException(401, "SESSION_REQUIRED")
+    lab.get(x_session_id)
+    look = await _visitor_vision(enrol, raw)
+    if look is None:
+        return {"visitor": None}
+    with lab.lock:
+        running()
+        return lab.enrol(x_session_id, lang, look)
+
+
+@router.get("/visitor/expected")
+def visitor_expected(request: Request, kiosk: Kiosk):
+    """Éviter d'envoyer une image quand personne n'est attendu à cette borne."""
+    check_kiosk(kiosk)
+    return {"expected": recognition_enabled(request) and bool(lab.expected(kiosk))}
+
+
+@router.post("/visitor/recognise")
+async def visitor_recognise(request: Request, kiosk: Kiosk):
+    from services.vision.visitor import recognise
+
+    check_kiosk(kiosk)
+    raw = await _visitor_image(request)
+    match = await _visitor_vision(recognise, raw, lab.expected(kiosk))
+    running()
+    trip = lab.visitor_trip(match[0]) if match else None
+    if trip:
+        lab.count("visitors_by_" + match[1])
+    return trip or {"visitor": None}
+
+
+@router.post("/visitor/answer")
+def visitor_answer(req: VisitorAnswer, request: Request):
+    check_kiosk(req.kiosk)
+    if not recognition_enabled(request):
+        raise HTTPException(404)
+    source, data = feed() if req.accepted else (None, None)
+    with lab.lock:
+        running()
+        return lab.visitor_answer(
+            req.visitor, req.kiosk, req.accepted, data=data if source != "unavailable" else None,
+            simulation=source == "simulation", interactive=request.app.state.interactive)
+
+
+@router.post("/visitor/forget")
+def visitor_forget(req: VisitorKey):
+    return lab.forget_visitor(req.visitor)
 
 
 @router.post("/vision/reset")

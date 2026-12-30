@@ -1,7 +1,9 @@
 """Installer explicitement YuNet. Le serveur se limite à verify(), hors ligne."""
 
 import os
+import sys
 import tempfile
+from collections import namedtuple
 from hashlib import sha256
 from pathlib import Path
 from urllib.request import urlopen
@@ -15,6 +17,17 @@ URL = (
 DIGEST = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
 SIZE = 232_589
 DEFAULT = Path(__file__).resolve().parent / "local" / "modeles" / NAME
+
+# Reconnaissance facultative d'une borne à l'autre. Version INT8 de SFace,
+# 10 Mo au lieu de 39, pour tenir sur une petite machine.
+Model = namedtuple("Model", "path url size digest")
+FACE_ID = Model(
+    DEFAULT.with_name("face_recognition_sface_2021dec_int8.onnx"),
+    "https://media.githubusercontent.com/media/opencv/opencv_zoo/"
+    f"{REVISION}/models/face_recognition_sface/face_recognition_sface_2021dec_int8.onnx",
+    9_896_933,
+    "2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a",
+)
 
 
 def verify(dest=DEFAULT):
@@ -44,5 +57,13 @@ def prepare(dest=DEFAULT):
     return dest
 
 
+def prepare_recognition():
+    from preparer_yolo import prepare_verified
+
+    prepare()
+    return prepare_verified(FACE_ID.path, FACE_ID.url, FACE_ID.size, FACE_ID.digest,
+                            "SFace INT8 · Yaoyao Zhong, Apache 2.0")
+
+
 if __name__ == "__main__":
-    print(prepare())
+    print(prepare_recognition() if "--reconnaissance" in sys.argv[1:] else prepare())

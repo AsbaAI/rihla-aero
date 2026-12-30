@@ -14,6 +14,7 @@ import { directMedia } from "./direct.js";
 import { createLocalFocus } from "./local-focus.js";
 import { createCamera } from "./camera.js";
 import { createProximity } from "./proximity.js";
+import { createVisitor } from "./visitor.js";
 import { createConversation, isNoise, spokenDecision } from "./conversation.js";
 import { LISTEN_MS, microphone } from "./microphone.js";
 import { renderMap } from "./map.js";
@@ -216,24 +217,107 @@ function personalPresence() {
     if (!plan && !presenting) robot.approach("away");
     return;
   }
+  if (next === "near") visitor.look();
   const delay = robot.approach(next) || 0;
   if (next === null && !waitingDevice) return;
   const away = previous === "away" ? performance.now() - absentSince : 0;
   arrival = setTimeout(() => {
     // Caméra prêtée au lecteur de carte : reprendre l'accueil à son retour.
     if (waitingDevice) return personal.focus.mode() !== "paused" && greetPersonal();
-    if (away > 15000 && !plan && !modal.open) conversation?.guide(() => {
-      robot.act("wave");
-      say(t("greet"), "greet");
-    });
+    if (away <= 15000 || plan || modal.open) return;
+    const greet = known => {
+      if (plan || modal.open || personalZone !== "near") return;
+      if (known) conversation?.ask(knownQuestion(known));
+      else conversation?.guide(() => {
+        robot.act("wave");
+        say(t("greet"), "greet");
+      });
+    };
+    if (visitor.searching()) visitor.found().then(greet);
+    else greet();
   }, delay);
 }
 function greetPersonal() {
   const device = waitingDevice;
-  waitingDevice = null;
-  if (!device || direct.borrow() !== device || conversation) return;
-  show("voiceStatus");
-  startConversation(true, device);
+  if (!device || direct.borrow() !== device || conversation) return void (waitingDevice = null);
+  const begin = known => {
+    if (waitingDevice !== device || direct.borrow() !== device || conversation) return;
+    waitingDevice = null;
+    show("voiceStatus");
+    startConversation(true, device, false, null, known);
+  };
+  // Repartie pendant la recherche : la prochaine approche reprendra l'accueil.
+  if (visitor.searching()) visitor.found().then(known => { if (personalZone !== "away") begin(known); });
+  else begin();
+}
+// D'une borne à la suivante, uniquement pour un voyageur qui l'a accepté.
+const visitor = createVisitor({
+  api, kiosk, session: () => session(), lang: () => lang,
+  camera: () => {
+    const video = handsFree ? proximity.video() : $("localVideo");
+    return video?.srcObject?.getVideoTracks()[0]?.readyState === "live" ? video : null;
+  },
+  enabled: () => !!state?.recognition && !signing && !state.alert,
+});
+function visitorConsent(expected) {
+  if (expected.assist || !(expected.poi || expected.flight_code) || !visitor.shouldAsk()) return;
+  visitor.keep();
+  return { text: t("rememberMe"), hint: t("rememberHint"), lang, answer: visitor.answer };
+}
+function drawVisitor(key = visitor.saved() ? "rememberDone" : "rememberInfo") {
+  const saved = visitor.saved();
+  const offer = !saved && key === "rememberInfo";
+  $("visitorNote").hidden = !plan || (offer && !visitor.shouldAsk());
+  $("visitorText").textContent = t(key).replace("{time}", saved
+    ? new Date(saved.until).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "");
+  $("visitorButton").hidden = !saved && !offer;
+  $("visitorButton").textContent = t(saved ? "visitorForget" : "rememberButton");
+}
+async function saveVisitor() {
+  if (!visitor.consented()) return drawVisitor();
+  drawVisitor("rememberSaving");
+  const current = plan;
+  await visitor.save();
+  if (plan === current) drawVisitor(visitor.saved() ? "rememberDone" : "rememberFailed");
+}
+$("visitorButton").onclick = async () => {
+  if (visitor.saved()) {
+    await visitor.forget().catch(() => {});
+    $("visitorNote").hidden = true;
+  } else {
+    visitor.keep();
+    visitor.answer(true);
+    saveVisitor();
+  }
+};
+function knownQuestion(known) {
+  if (!selectedLanguage) {
+    detectedLanguage = known.lang;
+    translate(known.lang, true);
+  }
+  const flight = known.flight_code && byCode(known.flight_code);
+  const place = known.poi ? service(known.poi)
+    : t("voiceFlight") + " " + known.flight_code + (flight ? " · " + t(flight.city) : "");
+  return {
+    lang, open: true, hint: t("knownHint"),
+    text: t("knownVisitor").replace("{n}", +known.from.slice(1)).replace("{place}", place),
+    yes: async () => {
+      try {
+        const data = await visitor.reply(known.visitor, true);
+        await creating?.catch(() => {});
+        retire(sid);
+        adoptSession(data);
+        await navigate(data.poi ? { poi: data.poi } : { flight_code: data.flight_code, flight_id: data.flight_id },
+          undefined, { resumed: data });
+      } catch {
+        respond(t("destinationPrompt"));
+      }
+    },
+    no: async () => {
+      respond(t("knownErased"));
+      await visitor.reply(known.visitor, false);
+    },
+  };
 }
 let signing = false, signPanel, signLanguage = "mosl";
 const direct = directMedia({
@@ -507,6 +591,7 @@ function changeZone(next, side) {
   clearTimeout(resetDeparture);
   resetDeparture = null;
   // Se lever d'abord, dire bonjour ensuite. Repartir entre-temps annule.
+  if (!plan && !conversation) visitor.look();
   const standing = robot.approach("near");
   if (standing) {
     clearTimeout(arrival);
@@ -522,7 +607,12 @@ function welcomeNear(side) {
   if (!soundSuppressed) setAudio(true);
   if (first || sid) interact();
   const kit = side && kitPair ? kitPair.split(",")[side === "team" ? 0 : 1] : null;
-  startConversation(first && !plan && $("reply").hidden, undefined, false, kit);
+  const greeting = first && !plan && $("reply").hidden;
+  if (!greeting || !visitor.searching()) return startConversation(greeting, undefined, false, kit);
+  visitor.found().then(known => {
+    if (handsFree && !suspended && zone === "near" && !modal.open && !camera.active() && !autoMuted)
+      startConversation(true, undefined, false, kit, known);
+  });
 }
 // Une fin de trajet ne doit ni rouvrir le micro, ni couper le dernier mot.
 // Afficher le grand avatar pendant le souhait, puis libérer la session.
@@ -615,6 +705,7 @@ $("handsFree").onclick = () => {
   dialog("handsFree");
   content.append(element("p", t("autoPrivacy")), element("p", t("privateVoice")), element("p", t("checkNotice")),
     element("p", t("focusNotice")), element("p", t("autoData"), "privacyDetail"));
+  if (state.recognition) content.append(element("p", t("visitorPrivacy"), "privacyDetail"));
   const chosenKits = kitSelector();
   const enableLive = state.realtime && window.RTCPeerConnection && option("liveNear", "shareNearVoice");
   const voiceChoice = voiceSelector();
@@ -759,6 +850,7 @@ function newConversation(auto, initialDevice) {
       language: () => lang,
       languageMode,
       recognized: recognizeLanguage,
+      consent: visitorConsent,
       audible: () => audio && state.voice,
       animate: (active, text, level) => robot.speak(active, { text, rate: 1, level }),
       mode: (key, reason) => {
@@ -845,7 +937,7 @@ function resumeDirect() {
 $("question").addEventListener("blur", resumeDirect);
 $("question").addEventListener("input", direct.refresh);
 modal.addEventListener("close", resumeDirect);
-function startConversation(greeting = false, initialDevice, resume = false, kit = null) {
+function startConversation(greeting = false, initialDevice, resume = false, kit = null, known = null) {
   if (signing) return;
   if (presenting || conversation || (handsFree && (zone !== "near" || suspended))) return;
   if (!resume) {
@@ -861,6 +953,7 @@ function startConversation(greeting = false, initialDevice, resume = false, kit 
     greetedLanguage = lang;
     robot.act("wave");
   }
+  if (known) return conversation.start(null, "", false, knownQuestion(known));
   // Avant la première phrase, inviter brièvement à parler, sans figer la langue.
   const hello = kit ? t("warmIntro") + " " + t("kitHello").replace("{team}", teamName(kit))
     : conversationLanguage() ? t("greet") : t("warmIntro");
@@ -1151,6 +1244,18 @@ function session() {
   }
   return creating;
 }
+// Reprendre ici la session créée par le serveur à partir d'une autre borne.
+function adoptSession(data) {
+  sid = data.session_id;
+  resumedSession = true;
+  simulatedClock = data.simulated_clock;
+  if (updateTimer && state?.web_demo) {
+    clearTimeout(updateTimer);
+    updateTimer = setTimeout(update, 3000);
+  }
+  sessionUsed = performance.now();
+  accessible = data.accessible;
+}
 async function request(path, data = {}, onFirst, signal) {
   const session_id = await session();
   return api(path, { session_id, ...data }, null, signal, onFirst);
@@ -1196,6 +1301,7 @@ function reset(keepCamera = false, keepDirect = false, sameVisitor = false, keep
   journeyTimer = null;
   clearTimeout(resumeTimer);
   displayTranscript();
+  if (!sameVisitor) visitor.clear();
   if (!(keepDirect || sameVisitor))
     selectedLanguage = detectedLanguage = greetedLanguage = undefined;
   if (!keepDirect && !(keepCamera === true && zone === "near")) preferredVoice = undefined;
@@ -1966,6 +2072,8 @@ async function navigate(target, activity, { automatic = false, detail = "", resu
       ? "map" : priorView;
     renderGuide(samePath ? preferred : undefined, !automatic && !!p.coupon,
       samePath ? (resume || tourPosition) : null);
+    if (resumed) drawVisitor();
+    else if (!automatic) saveVisitor();
     const gateChanged = priorGate && priorGate !== p.gate_id;
     const urgent = p.timing === "TIGHT" || p.timing === "LATE";
     const withdrawn = activity && activity !== selection();
@@ -2940,15 +3048,7 @@ $("resume").onclick = () => {
       }
       reset(false, false, true);
       interact();
-      sid = data.session_id;
-      resumedSession = true;
-      simulatedClock = data.simulated_clock;
-      if (updateTimer && state?.web_demo) {
-        clearTimeout(updateTimer);
-        updateTimer = setTimeout(update, 3000);
-      }
-      sessionUsed = performance.now();
-      accessible = data.accessible;
+      adoptSession(data);
       if (data.remember) {
         slowVoice = !!data.slow;
         document.documentElement.classList.toggle("contrast", !!data.contrast);

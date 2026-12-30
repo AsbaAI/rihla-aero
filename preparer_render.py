@@ -8,7 +8,7 @@ WHISPER = YOLO.with_name("ggml-tiny-q5_1.bin")
 
 
 def prepare():
-    preparer_visage.prepare()
+    preparer_visage.prepare_recognition()
     preparer_yolo.prepare(YOLO)
     preparer_yolo.prepare_verified(
         WHISPER,

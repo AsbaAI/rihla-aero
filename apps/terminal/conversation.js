@@ -126,6 +126,7 @@ export function isEcho(heard, said) {
 }
 
 const WAIT = 3000;
+const SILENT = 9000;
 // Laisser passer le dernier paquet AudioWorklet avant de conclure au silence.
 const DRAIN = 120;
 
@@ -162,11 +163,12 @@ export function createConversation({
   let resolving;
   let failure, quiet = 0, silentInput = false;
   let lastPacket = 0, resumeTimer, noisyPackets = 0, noisyTurn = false;
+  const confirmHint = () => pending?.custom?.hint || t("repeatConfirm");
   function requireConfirmation() {
     if (!pending) return;
     pending.explicit = true;
     disarm();
-    $("checkHint").textContent = t("repeatConfirm");
+    $("checkHint").textContent = confirmHint();
   }
   const protectedTurn = () => phase === "guiding" || phase === "held";
   const receiving = () => !stopped && !protectedTurn() && phase !== "checking" && phase !== "answer";
@@ -361,7 +363,14 @@ export function createConversation({
       disarm();
       setPhase("listening");
       armLimit();
-      if (pending && (pending.explicit || focus?.active())) $("checkHint").textContent = t("repeatConfirm");
+      if (pending && (pending.explicit || focus?.active())) $("checkHint").textContent = confirmHint();
+      if (pending?.custom) {
+        // Le silence ne vaut jamais un accord à cette question.
+        const activeTurn = turnID;
+        clock = setTimeout(() => {
+          if (activeTurn === turnID && pending?.custom && phase === "listening") settle("silent");
+        }, SILENT);
+      }
       if (pending && !pending.explicit && !focus?.active()) {
         $("checkHint").textContent = t("checkSilence");
         $("voiceClock").hidden = false;
@@ -566,8 +575,44 @@ export function createConversation({
     if (speaking()) return listenDuringAnswer();
     resumeAfterAudio("answer");
   }
+  // Question annexe (être reconnu, reprendre un trajet). Elle partage la carte
+  // et les règles du oui/non, sans jamais passer par le moteur de demandes.
+  function propose(custom) {
+    if (!active() || pending || checking) return false;
+    pending = { custom, expected: { lang: custom.lang }, explicit: true };
+    correcting = false;
+    failure = null;
+    status("");
+    drawCard(custom.text, custom.lang);
+    $("checkHint").textContent = confirmHint();
+    say(custom.text, custom.lang);
+    afterReply();
+    return true;
+  }
+  async function settle(answer) {
+    const { custom } = pending;
+    pause();
+    hideCard();
+    silence();
+    if (answer !== "silent") interact();
+    setPhase("answer");
+    status(t("waiting"));
+    try {
+      await custom[answer]?.();
+    } catch { /* Le module appelant affiche son propre message. */ }
+    if (phase === "answer" && active()) resumeAfterAudio("answer");
+  }
+  function drawCard(prompt, language) {
+    card.lang = language === "ma" ? "ary" : language;
+    card.dir = ["ar", "ma"].includes(language) ? "rtl" : "ltr";
+    $("checkYes").textContent = label("spokenYes", language);
+    $("checkNo").textContent = label("spokenNo", language);
+    $("intentTitle").textContent = prompt;
+    card.hidden = false;
+  }
   function decide(yes) {
     if (!active() || !pending) return;
+    if (pending.custom) return settle(yes ? "yes" : "no");
     if (!yes) return correct();
     const { question, expected } = pending;
     // Une demande incertaine n'est retenue qu'après cet accord explicite.
@@ -576,7 +621,13 @@ export function createConversation({
     hideCard();
     silence();
     interact();
-    return accept(question, expected);
+    const consent = voiceUI.consent?.(expected);
+    const go = () => accept(question, expected);
+    if (consent) {
+      const then = answer => () => { consent.answer(answer); return go(); };
+      return propose({ ...consent, yes: then(true), no: then(false), silent: then(false) });
+    }
+    return go();
   }
   async function result(text, included, { uncertain = false, gptLive = false } = {}) {
     if (!receiving() || !active()) return;
@@ -608,13 +659,16 @@ export function createConversation({
     if (pending) {
       if (uncertain && decision === "yes") return fail("noSpeech");
       if (decision !== "other") return decide(decision === "yes");
+      // Une réponse hors sujet n'annule pas le trajet déjà validé.
+      if (pending.custom && !pending.custom.open &&
+          !matchesEnding(requestEnding(text.replace(/^(?:non|no|لا)[\s,.،!]+/iu, "")))) return decide(false);
       // « Non, la salle de prière » remplace la proposition, sans accepter la première.
       if (!/^(?:no\s+(?:quiero|necesito)\b|لا\s+(?:أريد|اريد|أحتاج|احتاج))/iu.test(text))
         text = text.replace(/^(?:non|no|لا)[\s,.،!]+/iu, "").trim();
-      if (!text) return correct();
+      if (!text) return pending.custom ? decide(false) : correct();
     }
-    const wasCorrection = !!pending;
-    const correctionLanguage = pending?.expected.lang;
+    const wasCorrection = !!pending && !pending.custom;
+    const correctionLanguage = wasCorrection ? pending.expected.lang : undefined;
     const previousTitle = $("intentTitle").textContent;
     hideCard();
     interrupt();
@@ -661,22 +715,21 @@ export function createConversation({
       status("");
       // Si la transcription est incertaine, traduire uniquement la carte
       // de confirmation en attendant que le passager valide sa demande.
-      card.lang = answer.lang === "ma" ? "ary" : answer.lang;
-      card.dir = ["ar", "ma"].includes(answer.lang) ? "rtl" : "ltr";
-      $("checkYes").textContent = t("spokenYes");
-      $("checkNo").textContent = t("spokenNo");
-      $("intentTitle").textContent = prompt;
+      drawCard(prompt, answer.lang);
       $("checkHint").textContent = t("repeatConfirm");
       metric?.("card");
-      card.hidden = false;
       say(intro ? intro + " " + prompt : prompt, answer.lang);
       afterReply();
     } catch (error) {
       if (id === turnID && !stopped) fail(error.status === 410 ? "expired" : "offline");
     }
   }
-  function start(greet, message, duringReply) {
+  function start(greet, message, duringReply, question) {
     $("mic").dataset.conversation = "";
+    if (question) {
+      device();
+      return propose(question);
+    }
     if (duringReply) {
       status(t("speakingNow"));
       return afterReply(ANSWER_MS);
@@ -767,7 +820,8 @@ export function createConversation({
     if (release) input = null;
     return release;
   }
-  return { stop, start, decide, guide, hold, resume, protect, release, farewell, held: () => phase === "held",
+  const ask = custom => phase === "listening" && !correcting && !speaking() && propose(custom);
+  return { stop, start, decide, ask, guide, hold, resume, protect, release, farewell, held: () => phase === "held",
     speak: (text, fallback, language) => input?.speak?.(text, fallback, language),
     speaking: () => input?.speaking?.(),
     cancelSpeech: () => input?.cancelSpeech?.(),

@@ -129,7 +129,7 @@ Les liens locaux fonctionnent sur l’ordinateur qui exécute le serveur. Le dé
 | [Connecteurs](examples/airport_feed.py) | Serveur MCP stdio, flux HTTP normalisé, sept scénarios de vols | Adaptateur et accès de l’exploitant pour le système d’information réel. |
 | [Supervision](docs/console.md) | Profils locaux, catalogue des matchs, QR, suggestion de maillot, réglages des agents, flux par zone et CSV | Un seul processus. Historique de 60 minutes en mémoire. Billetterie, scores et relais humain réels restent à raccorder. |
 
-La reprise ne compare aucun visage. L’option tenue se limite à deux couleurs. La borne ne déduit pas l’âge, l’origine ou le handicap. Le visiteur choisit ses préférences. L’aide écrite et les boutons complètent la voix. La traduction automatique de la langue des signes et la recherche de personnes par vidéo ne sont pas implémentées.
+La reprise par code ou QR ne compare aucun visage. Sur le service privé, un voyageur volontaire peut [être reconnu à la borne suivante](docs/reconnaissance.md) par sa tenue et son visage. L’option tenue du laboratoire se limite à deux couleurs. La borne ne déduit pas l’âge, l’origine ou le handicap. Le visiteur choisit ses préférences. L’aide écrite et les boutons complètent la voix. La traduction automatique de la langue des signes et la recherche de personnes par vidéo ne sont pas implémentées.
 
 ## Développement
 

@@ -335,6 +335,7 @@
           </div>
           <div id="signMeter" aria-hidden="true"><div></div></div>
           <p role="status" id="signStatus"></p>
+          <div id="signNear" role="group" aria-labelledby="signStatus" hidden></div>
           <button id="signRetry" class="minor" hidden data-t="signRestart"></button>
           <div id="signCheck" hidden>
             <strong id="signChoice" aria-live="polite"></strong>
@@ -354,6 +355,11 @@
           <div class="signOther">
             <button id="signText" class="minor"><i data-i="keyboard"></i><span data-t="signWrite"></span></button>
             <button id="signServices" class="minor"><i data-i="map"></i><span data-t="services"></span></button>
+          </div>
+          <div id="signLesson" class="signOther" hidden>
+            <button id="signForget" class="minor" data-t="signForget"></button>
+            <button id="signExport" class="minor" data-t="signExport"></button>
+            <label class="minor"><span data-t="signImport"></span><input id="signImport" type="file" accept="application/json" /></label>
           </div>
         </div>
       </div>

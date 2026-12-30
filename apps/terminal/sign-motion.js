@@ -135,7 +135,7 @@ function frameCost([a, b], [c, d], mirror) {
 
 // DTW à bande bornée. Un rythme différent est toléré sans réordonner les
 // mouvements. La même réflexion horizontale vaut pour toute la séquence.
-function dtw(a, b, mirror) {
+function dtw(a, b, mirror, lenient) {
   const twoHands = a.some(f => f.length === 2) && b.some(f => f.length === 2);
   let missed = 0;
   let old = new Float64Array(SAMPLES + 1).fill(Infinity);
@@ -155,13 +155,24 @@ function dtw(a, b, mirror) {
     }
     // Au-delà d'un quart des images sans voisin plausible avant écrêtage,
     // le fragment commun est insuffisant.
-    if (nearest > .45 && ++missed > SAMPLES / 4) return 1;
+    if (!lenient && nearest > .45 && ++missed > SAMPLES / 4) return 1;
     [old, row] = [row, old];
   }
   return old[SAMPLES] / (2 * SAMPLES);
 }
 
-export function recognizeSign(frames, library, aspect = 1) {
+// Ressemblance de 0 à 1. 80 % correspond à la distance maximale acceptée sans
+// hésiter. Ce n'est pas une probabilité : seuls des essais réels la donnent.
+const similarity = distance => Math.max(0, 1 - distance * .2 / MAX_DISTANCE);
+const NEAR = .6;
+
+export function usableSign({ frames, width, height }) {
+  return !!sequence(frames, width / height, true);
+}
+
+// En mode souple (choix au toucher), une main ou une amplitude différente
+// éloigne la référence sans l'exclure.
+function distances(frames, library, aspect, lenient = false) {
   if (library?.version !== 1 || !Array.isArray(library.signs) || library.signs.length > 100) return null;
   const input = sequence(frames, aspect);
   if (!input) return null;
@@ -169,14 +180,30 @@ export function recognizeSign(frames, library, aspect = 1) {
   for (const sign of library.signs) {
     if (typeof sign?.id !== "string" || !/^[a-z][a-z0-9._-]{0,47}$/.test(sign.id)) continue;
     const ref = sequence(sign.frames, sign.width / sign.height, true);
-    if (!ref || Math.abs(input.two - ref.two) > .3) continue;
-    if (Math.max(input.span, ref.span) > 2.25 * Math.min(input.span, ref.span) + .05) continue;
-    const score = Math.min(dtw(input.path, ref.path, 1), dtw(input.path, ref.path, -1));
+    if (!ref) continue;
+    const hands = Math.abs(input.two - ref.two) > .3;
+    const amplitude = Math.max(input.span, ref.span) > 2.25 * Math.min(input.span, ref.span) + .05;
+    if (!lenient && (hands || amplitude)) continue;
+    const score = Math.min(dtw(input.path, ref.path, 1, lenient), dtw(input.path, ref.path, -1, lenient)) +
+      (amplitude ? .05 : 0);
     if (score < (scores.get(sign.id) ?? Infinity)) scores.set(sign.id, score);
   }
+  return [...scores].sort((a, b) => a[1] - b[1]);
+}
+
+// Les demandes les plus proches quand aucune n'est assez nette.
+export function nearSigns(frames, library, aspect = 1) {
+  return (distances(frames, library, aspect, true) || [])
+    .map(([id, distance]) => ({ id, similarity: similarity(distance) }))
+    .filter(sign => sign.similarity >= NEAR).slice(0, 3);
+}
+
+export function recognizeSign(frames, library, aspect = 1) {
+  const ranked = distances(frames, library, aspect);
+  if (!ranked) return null;
   // Comparer des sens distincts, même si deux variantes du même signe
   // arrivent en tête. La marge exprime un écart de distance, pas un taux.
-  const [first, second] = [...scores].sort((a, b) => a[1] - b[1]);
+  const [first, second] = ranked;
   if (!first || first[1] > MAX_DISTANCE) return null;
   const [id, distance] = first, margin = (second?.[1] ?? 1) - distance;
   if (margin < Math.max(MIN_MARGIN, distance * .25)) return null;

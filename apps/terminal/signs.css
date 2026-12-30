@@ -72,6 +72,16 @@ body[data-signing] :is(#sound, #mic, #retryMedia, #handsFree, #resumeAudio, #voi
 .signOffline .signFrame { height: 4rem; }
 .signOffline :is(#signVideo,#signOverlay,#signMeter) { display: none; }
 #signRetry { margin: .55rem auto 0; width: 100%; }
+#signNear { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: .5rem; margin-top: .55rem; }
+#signNear[hidden], #signLesson[hidden] { display: none; }
+#signNear button { flex-direction: column; border-radius: .9rem; min-height: 5.2rem; }
+#signNear i { font-size: 1.6rem; color: var(--primary); }
+#signNear small, #signChoices small { font-weight: 500; opacity: .8; }
+#signLesson { flex-wrap: wrap; margin-top: .6rem; }
+#signLesson label { border: 1px solid #cfe3da; border-radius: 1.2rem; min-height: 2.8rem; background: var(--mint); color: var(--primary); font-weight: 750; position: relative; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex: 1; }
+#signLesson label:focus-within { outline: 3px solid var(--primary); outline-offset: 2px; }
+#signImport { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+#signChoices button[aria-pressed="true"] { outline: 3px solid var(--primary); }
 #signCheck { text-align: center; margin-top: .55rem; }
 #signChoice { display: block; font-size: 1.3rem; margin-bottom: .5rem; }
 #signCheck button, .signOther button { flex: 1; }

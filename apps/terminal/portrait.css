@@ -12,10 +12,35 @@
   transform: translateX(-50%);
   overflow: hidden;
   isolation: isolate;
-  border-radius: 49% 49% 7% 7% / 33% 33% 6% 6%;
-  box-shadow: 0 0 0 4px var(--paper), 0 0 0 5px #c29856, 0 12px 28px #153d3026;
+  clip-path: var(--window);
   background: #f5e7d0;
 }
+/* Fenêtre andalouse : un arc outrepassé, légèrement brisé, sur deux piédroits.
+   Forme seule, sans ornement. Le liseré suit le contour à distance constante. */
+#stage { --window: polygon(50.00% 0.00%, 45.16% 0.53%, 40.39% 1.40%, 35.74% 2.60%, 31.24% 4.14%, 26.93% 5.98%, 22.84% 8.12%, 19.00% 10.55%, 15.45% 13.24%, 12.22% 16.17%, 9.31% 19.32%, 6.78% 22.66%, 4.62% 26.17%, 2.86% 29.82%, 1.51% 33.58%, 0.58% 37.42%, 0.09% 41.31%, 0.03% 45.22%, 0.40% 49.12%, 1.21% 52.98%, 2.43% 56.76%, 4.08% 60.45%, 6.13% 64.00%, 6.13% 65.80%, 0.00% 65.80%, 0.00% 100.00%, 100.00% 100.00%, 100.00% 65.80%, 93.87% 65.80%, 93.87% 64.00%, 95.92% 60.45%, 97.57% 56.76%, 98.79% 52.98%, 99.60% 49.12%, 99.97% 45.22%, 99.91% 41.31%, 99.42% 37.42%, 98.49% 33.58%, 97.14% 29.82%, 95.38% 26.17%, 93.22% 22.66%, 90.69% 19.32%, 87.78% 16.17%, 84.55% 13.24%, 81.00% 10.55%, 77.16% 8.12%, 73.07% 5.98%, 68.76% 4.14%, 64.26% 2.60%, 59.61% 1.40%, 54.84% 0.53%); }
+#stage:not([data-portrait="unavailable"], .docked)::before,
+#stage:not([data-portrait="unavailable"], .docked)::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 50%;
+  height: 100%;
+  aspect-ratio: 4 / 5;
+  max-width: 100%;
+  transform: translateX(-50%);
+  --rim: 7px;
+  background: var(--line-color, #c29856);
+  box-shadow: 0 0 0 1rem var(--line-color, #c29856);
+  clip-path: polygon(calc(50.00% + var(--rim)*0.00) calc(0.00% + var(--rim)*-1.01), calc(45.16% + var(--rim)*-0.18) calc(0.53% + var(--rim)*-0.98), calc(40.39% + var(--rim)*-0.27) calc(1.40% + var(--rim)*-0.97), calc(35.74% + var(--rim)*-0.35) calc(2.60% + var(--rim)*-0.94), calc(31.24% + var(--rim)*-0.43) calc(4.14% + var(--rim)*-0.90), calc(26.93% + var(--rim)*-0.51) calc(5.98% + var(--rim)*-0.86), calc(22.84% + var(--rim)*-0.59) calc(8.12% + var(--rim)*-0.81), calc(19.00% + var(--rim)*-0.66) calc(10.55% + var(--rim)*-0.76), calc(15.45% + var(--rim)*-0.72) calc(13.24% + var(--rim)*-0.70), calc(12.22% + var(--rim)*-0.78) calc(16.17% + var(--rim)*-0.63), calc(9.31% + var(--rim)*-0.83) calc(19.32% + var(--rim)*-0.56), calc(6.78% + var(--rim)*-0.88) calc(22.66% + var(--rim)*-0.48), calc(4.62% + var(--rim)*-0.92) calc(26.17% + var(--rim)*-0.40), calc(2.86% + var(--rim)*-0.95) calc(29.82% + var(--rim)*-0.32), calc(1.51% + var(--rim)*-0.97) calc(33.58% + var(--rim)*-0.23), calc(0.58% + var(--rim)*-0.99) calc(37.42% + var(--rim)*-0.15), calc(0.09% + var(--rim)*-1.00) calc(41.31% + var(--rim)*-0.06), calc(0.03% + var(--rim)*-1.00) calc(45.22% + var(--rim)*0.03), calc(0.40% + var(--rim)*-0.99) calc(49.12% + var(--rim)*0.12), calc(1.21% + var(--rim)*-0.98) calc(52.98% + var(--rim)*0.21), calc(2.43% + var(--rim)*-0.96) calc(56.76% + var(--rim)*0.29), calc(4.08% + var(--rim)*-0.93) calc(60.45% + var(--rim)*0.38), calc(6.13% + var(--rim)*-1.00) calc(64.00% + var(--rim)*0.22), calc(6.13% + var(--rim)*-1.00) calc(65.80% + var(--rim)*-1.00), calc(0.00% + var(--rim)*-1.00) calc(65.80% + var(--rim)*-1.00), calc(0.00% + var(--rim)*-1.00) calc(100.00% + var(--rim)*1.00), calc(100.00% + var(--rim)*1.00) calc(100.00% + var(--rim)*1.00), calc(100.00% + var(--rim)*1.00) calc(65.80% + var(--rim)*-1.00), calc(93.87% + var(--rim)*1.00) calc(65.80% + var(--rim)*-1.00), calc(93.87% + var(--rim)*1.00) calc(64.00% + var(--rim)*0.22), calc(95.92% + var(--rim)*0.93) calc(60.45% + var(--rim)*0.38), calc(97.57% + var(--rim)*0.96) calc(56.76% + var(--rim)*0.29), calc(98.79% + var(--rim)*0.98) calc(52.98% + var(--rim)*0.21), calc(99.60% + var(--rim)*0.99) calc(49.12% + var(--rim)*0.12), calc(99.97% + var(--rim)*1.00) calc(45.22% + var(--rim)*0.03), calc(99.91% + var(--rim)*1.00) calc(41.31% + var(--rim)*-0.06), calc(99.42% + var(--rim)*0.99) calc(37.42% + var(--rim)*-0.15), calc(98.49% + var(--rim)*0.97) calc(33.58% + var(--rim)*-0.23), calc(97.14% + var(--rim)*0.95) calc(29.82% + var(--rim)*-0.32), calc(95.38% + var(--rim)*0.92) calc(26.17% + var(--rim)*-0.40), calc(93.22% + var(--rim)*0.88) calc(22.66% + var(--rim)*-0.48), calc(90.69% + var(--rim)*0.83) calc(19.32% + var(--rim)*-0.56), calc(87.78% + var(--rim)*0.78) calc(16.17% + var(--rim)*-0.63), calc(84.55% + var(--rim)*0.72) calc(13.24% + var(--rim)*-0.70), calc(81.00% + var(--rim)*0.66) calc(10.55% + var(--rim)*-0.76), calc(77.16% + var(--rim)*0.59) calc(8.12% + var(--rim)*-0.81), calc(73.07% + var(--rim)*0.51) calc(5.98% + var(--rim)*-0.86), calc(68.76% + var(--rim)*0.43) calc(4.14% + var(--rim)*-0.90), calc(64.26% + var(--rim)*0.35) calc(2.60% + var(--rim)*-0.94), calc(59.61% + var(--rim)*0.27) calc(1.40% + var(--rim)*-0.97), calc(54.84% + var(--rim)*0.18) calc(0.53% + var(--rim)*-0.98));
+}
+#stage:not([data-portrait="unavailable"], .docked)::after {
+  --rim: 5px;
+  --line-color: var(--paper);
+}
+#stage.speaking::before { --line-color: #178466; --rim: 8px !important; }
+#guideAvatar #stage::before, #modal #stage::before, #turnCue #stage::before { --rim: 4px; }
+#guideAvatar #stage::after, #modal #stage::after, #turnCue #stage::after { --rim: 2.5px; }
 .portrait img {
   position: absolute;
   inset: 0;
@@ -29,18 +54,14 @@
 #stage.docked .livePortrait { object-position: center 20%; }
 .portrait img.previous { opacity: 1; transition: none; }
 .portrait img.front { opacity: 1; z-index: 1; }
-#guideAvatar #stage .portrait, #modal #stage .portrait, #turnCue #stage .portrait {
-  max-width: 100%;
-  box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px #be9b64;
-}
+#guideAvatar #stage .portrait, #modal #stage .portrait, #turnCue #stage .portrait { max-width: 100%; }
 #stage.docked .portrait {
   width: 100%;
   border-radius: 50%;
+  clip-path: none;
 }
 #stage.docked .portrait img { object-position: center 20%; }
-#stage.speaking .portrait {
-  box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px #178466, 0 12px 32px #154e332b;
-}
+#stage.docked.speaking .portrait { box-shadow: 0 0 0 3px #178466; }
 @media (prefers-reduced-motion: reduce) {
   .portrait img { transition: none; }
 }
@@ -48,15 +69,24 @@
 /* Donner plus de place au visage sans déplacer les commandes du guidage. */
 @media (min-width: 961px) and (min-aspect-ratio: 4/5) {
   body:not([data-arrival]) #home #stage:not(.docked) {
-    width: min(111%, 72svh);
+    width: min(118%, 75svh);
   }
 }
 @media (max-width: 960px), (max-aspect-ratio: 4/5) {
   body:not([data-arrival]) #normal:not(:has(#cameraPanel:not([hidden]))) #home #stage:not(.docked) {
-    width: min(45svh, 91vw);
+    width: min(47svh, 100vw - 2rem);
   }
   body:not([data-arrival]) #normal:has(#mic[data-conversation]) #home #stage:not(.docked) {
-    width: min(39svh, 86vw);
+    width: min(41svh, 100vw - 2rem);
+  }
+}
+/* Borne verticale et tablette : la hauteur libre revient à la fenêtre. */
+@media (min-width: 700px) and (min-height: 1000px) and (max-aspect-ratio: 4/5) {
+  body:not([data-arrival]) #normal:not(:has(#cameraPanel:not([hidden]))) #home #stageSlot #stage:not(.docked) {
+    width: min(53svh, 100vw - 2rem);
+  }
+  body:not([data-arrival]) #normal:has(#mic[data-conversation]) #home #stageSlot #stage:not(.docked) {
+    width: min(48svh, 100vw - 2rem);
   }
 }
 @media (max-height: 670px) and (max-width: 735px) {

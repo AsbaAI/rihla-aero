@@ -122,8 +122,15 @@ function columnTexture() {
   return image;
 }
 
-// Maquette fictive. Projection perspective de surfaces 3D sur une toile 1120 × 490.
-function renderLeg(canvas, leg, locale, rtl, captions = true, marker = null) {
+// Maquette fictive. Projection perspective de surfaces 3D sur une toile de 1120
+// de large. La vue d'origine mesure 490 de haut ; un écran vertical montre en
+// plus le plafond et le sol, sans rien couper ni déformer.
+const VIEW = 490, TALLEST = 1400;
+export function sceneHeight(box) {
+  const ratio = box?.clientWidth ? box.clientHeight / box.clientWidth : 0;
+  return Math.round(Math.max(VIEW, Math.min(TALLEST, 1120 * ratio)) / 10) * 10;
+}
+function renderLeg(canvas, leg, locale, rtl, captions = true, marker = null, H = VIEW) {
   const gate = leg.to.slice(5),
     departure = leg.to.startsWith("gate.");
   const left = leg.turn === "left",
@@ -151,7 +158,8 @@ function renderLeg(canvas, leg, locale, rtl, captions = true, marker = null) {
   canvas.lang = tourLanguages[locale];
   const ctx = canvas.getContext("2d"),
     W = 1120,
-    H = 490,
+    // Part ajoutée au-dessus de la vue d'origine. Le reste prolonge le sol.
+    top = Math.round((H - VIEW) * .44),
     F = 705,
     pi = Math.PI;
   let camX, camZ, eye, cs, sn, cy;
@@ -161,15 +169,18 @@ function renderLeg(canvas, leg, locale, rtl, captions = true, marker = null) {
   const scale = width && width <= 540 ? .7 : 1;
   if (canvas.width !== W * scale) canvas.width = W * scale;
   if (canvas.height !== H * scale) canvas.height = H * scale;
+  // Le guide marche dans la vue d'origine, quelle que soit la hauteur affichée.
+  canvas.parentElement?.style.setProperty("--view-top", 100 * top / H + "%");
+  canvas.parentElement?.style.setProperty("--view-height", 100 * VIEW / H + "%");
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   const g = (a, b, stops) => {
     const v = ctx.createLinearGradient(0, a, 0, b);
     stops.forEach((s, i) => v.addColorStop(i / (stops.length - 1), s));
     return v;
   };
-  const ceiling = g(0, 230, ["#bd9d7f", "#ebd4b8", "#96806d"]);
-  const sky = g(60, 329, ["#69b6dc", "#a2d6e7", "#f5ead0", "#b49679"]);
-  const floor = g(208, 490, ["#c1a58b", "#f2dfc7", "#e0cdb4", "#b09984"]);
+  const ceiling = g(0, 230 + top, ["#bd9d7f", "#ebd4b8", "#96806d"]);
+  const sky = g(60, 329 + top, ["#69b6dc", "#a2d6e7", "#f5ead0", "#b49679"]);
+  const floor = g(208 + top, H, ["#c1a58b", "#f2dfc7", "#e0cdb4", "#b09984"]);
   function plane(points, color) {
     let src = [],
       out = [],
@@ -647,7 +658,7 @@ function renderLeg(canvas, leg, locale, rtl, captions = true, marker = null) {
     const h = Math.atan2(ahead[0] - camX, ahead[2] - camZ);
     sn = Math.sin(h);
     cs = Math.cos(h);
-    cy = 217 + 8 * t - 18 * Math.max(0, 1 - Math.abs(s - 28) / 7);
+    cy = top + 217 + 8 * t - 18 * Math.max(0, 1 - Math.abs(s - 28) / 7);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
     draw(ground);
@@ -660,6 +671,7 @@ function renderLeg(canvas, leg, locale, rtl, captions = true, marker = null) {
     else if (!straight && camX < 12) draw(afterTurn);
     else draw(arrivalSign);
     if (!captions) return;
+    if (captions === "demo") return drawDemo();
     const text = caption[progress > 0.91 ? 3 : s < 14 ? 0 : t <= .50 || straight ? 1 : 2];
     ctx.save();
     ctx.direction = rtl ? "rtl" : "ltr";
@@ -671,6 +683,13 @@ function renderLeg(canvas, leg, locale, rtl, captions = true, marker = null) {
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 23px Arial, sans-serif";
     legend(ctx, text, 183, 54, 292);
+    ctx.restore();
+    drawDemo();
+  }
+  function drawDemo() {
+    ctx.save();
+    ctx.direction = rtl ? "rtl" : "ltr";
+    ctx.textAlign = "center";
     ctx.fillStyle = "#102c32";
     ctx.fillRect(894, 20, 203, 33);
     ctx.fillStyle = "#c1f885";
@@ -748,7 +767,7 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}, re
   controls.lang = tourLanguages[i];
   controls.dir = rtl ? "rtl" : "ltr";
   controls.style.cssText = "display:flex;align-items:center;gap:8px;padding-block:7px;flex-wrap:wrap";
-  canvas.style.cssText = "width:100%;height:auto;display:block;border-radius:14px";
+  canvas.style.cssText = "width:100%;height:100%;object-fit:cover;display:block;border-radius:14px";
   const scene = document.createElement("div");
   scene.className = "tourScene";
   scene.append(canvas);
@@ -758,6 +777,7 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}, re
     last = 0,
     lastPaint = 0,
     frame = 0,
+    height,
     paint;
   let playing = resume ? resume.playing : !matchMedia("(prefers-reduced-motion: reduce)").matches;
   function button(text, action) {
@@ -808,7 +828,8 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}, re
     const leg = steps[index],
       name = namesById[leg.to]?.[i] || leg.to.slice(5);
     readout.textContent = index + 1 + " / " + steps.length + " · " + name;
-    paint = renderLeg(canvas, leg, i, rtl, true, simulated ? landmark(leg) : null);
+    height = sceneHeight(scene);
+    paint = renderLeg(canvas, leg, i, rtl, true, simulated ? landmark(leg) : null, height);
     paint(cameraAt(steps, timeline, index, t * (timeline.durations[index] - 1)));
     sync();
   }
@@ -833,8 +854,17 @@ export function mountTour(container, payload, lang = "fr", onStep = () => {}, re
     } else frame = requestAnimationFrame(tick);
   }
   show(resume?.index ?? 0, resume?.t);
+  // Rotation du téléphone, plein écran : recadrer sans changer d'étape.
+  const resize = new ResizeObserver(() => {
+    if (!canvas.isConnected || sceneHeight(scene) === height) return;
+    height = sceneHeight(scene);
+    paint = renderLeg(canvas, steps[index], i, rtl, true, simulated ? landmark(steps[index]) : null, height);
+    paint(cameraAt(steps, timeline, index, t * (timeline.durations[index] - 1)));
+  });
+  resize.observe(scene);
   const stop = () => {
     playing = false;
+    resize.disconnect();
     cancelAnimationFrame(frame);
     container.replaceChildren();
   };
@@ -867,18 +897,22 @@ export function filmCues(steps, onStep, holder, lang = "fr", simulated = false) 
   // bandeaux et la synchronisation de la vidéo. Aucun film opérateur ici.
   const canvas = holder && document.createElement("canvas");
   const locale = Math.max(0, tourLanguages.indexOf(lang === "ma" || lang === "ary" ? "ary-MA" : lang));
-  let lastIndex, lastFrame, paint;
+  let lastIndex, lastFrame, lastHeight, paint;
   return (seconds, playing) => {
+    if (canvas) holder.classList.add("immersive");
     let frame = Math.min(timeline.total - 1, Math.floor(seconds * 24 + .0001));
     let index = 0;
     while (frame >= timeline.durations[index]) frame -= timeline.durations[index++];
     reportFrame(steps, timeline, index, frame, playing, onStep, simulated, locale);
-    if (!canvas || (lastIndex === index && lastFrame === frame)) return;
-    if (lastIndex !== index) {
+    if (!canvas) return;
+    const height = sceneHeight(holder);
+    if (lastIndex === index && lastFrame === frame && lastHeight === height) return;
+    if (lastIndex !== index || lastHeight !== height) {
+      lastHeight = height;
       if (!canvas.parentNode) holder.querySelector(".walkLayer")?.prepend(canvas);
       canvas.className = "tourView";
-      paint = renderLeg(canvas, steps[index], locale, locale === 2 || locale === 4, false,
-        simulated ? landmark(steps[index]) : null);
+      paint = renderLeg(canvas, steps[index], locale, locale === 2 || locale === 4, "demo",
+        simulated ? landmark(steps[index]) : null, height);
       lastIndex = index;
     }
     lastFrame = frame;

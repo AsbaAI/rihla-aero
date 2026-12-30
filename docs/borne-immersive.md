@@ -25,7 +25,11 @@ La voix, le clavier et les boutons passent par le même calcul de trajet. Chaque
 
 ## Rendu et voix
 
-À l’accueil, [NourIA Live](../apps/terminal/portrait/01.webp) utilise 17 photos optimisées du [kit original de vingt poses](https://github.com/AsbaAI/rihla-aero/tree/cf616781c0ea487cd389c6af0919466ee81e974c/codex/rihla-live/kit/avatar). Le salut, la main sur le cœur et l’inclinaison de la tête suivent la conversation. Les formes de bouche sont tirées des poses 04, 05 et 06. Le lecteur pilote le rythme de l’accueil, et les frontières de mots de la synthèse vocale recalent l’articulation lorsqu’elles sont disponibles. Les pauses et interruptions arrêtent l’animation. La veille utilise également les prises en pied 17 à 20. La préférence de réduction des animations désactive les séquences et le clignement. Sans image principale, l’avatar de guidage prend le relais.
+À l’accueil, [NourIA Live](../apps/terminal/portrait/01.webp) utilise 17 photos optimisées du [kit original de vingt poses](https://github.com/AsbaAI/rihla-aero/tree/cf616781c0ea487cd389c6af0919466ee81e974c/codex/rihla-live/kit/avatar). Le salut, la main sur le cœur et l’inclinaison de la tête suivent la conversation. Les formes de bouche sont tirées des poses 04, 05 et 06. Le lecteur pilote le rythme de l’accueil, et les frontières de mots de la synthèse vocale recalent l’articulation lorsqu’elles sont disponibles. Les pauses et interruptions arrêtent l’animation. La veille utilise également les prises en pied 17 à 20. La préférence de réduction des animations désactive les séquences et le clignement. Sans image principale, l’avatar de guidage prend le relais : le module 3D n’est téléchargé que dans ce cas.
+
+Les photos mesurent 800 × 1000 pixels. Elles s’affichent dans une fenêtre andalouse, un arc outrepassé sur deux piédroits dessiné en CSS dans [portrait.css](../apps/terminal/portrait.css), sans image supplémentaire. Le liseré passe au vert quand NourIA parle.
+
+Le serveur compresse le code et les styles. Le navigateur garde les photos, les polices et les voix pendant un jour et revérifie le code à chaque visite ([assets.py](../services/assets.py)). Les pages et les réponses de l’API ne sont jamais conservées.
 
 En mode Realtime, le portrait et l’avatar 3D utilisent le niveau sonore de la réponse de NourIA. L’ouverture de la bouche s’adapte au volume récent et revient au repos pendant les silences. L’animation ne lit pas le micro du passager et n’ajoute aucun délai à la sortie audio.
 

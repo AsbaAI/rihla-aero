@@ -292,3 +292,67 @@ body:not([data-arrival]) #guide #stageSlot > #stage.docked {
   font-size: .92rem;
   flex: none;
 }
+
+/* Vue 3D et film simulé : occuper la hauteur libre au lieu d'une bande basse. */
+.tourScene, #film.immersive {
+  aspect-ratio: auto;
+  height: max(30.9vw, calc(100svh - 21.2rem));
+  max-height: 64vw;
+  overflow: hidden;
+  border-radius: .95rem;
+  background: #cbb49c;
+}
+#film.immersive video { opacity: 0; }
+#film.immersive .walkLayer { inset: 0; transform: none; aspect-ratio: auto; }
+#film.immersive .tourView { object-fit: cover; }
+.walkTrack { position: absolute; inset-inline: 0; top: var(--view-top, 0); height: var(--view-height, 100%); }
+#tour { position: relative; }
+#tour > .tourScene + div {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 1.6rem .8rem .7rem !important;
+  color: #fff;
+  background: linear-gradient(transparent, #0b2b25d9 70%);
+  border-radius: 0 0 .95rem .95rem;
+}
+#tour > .tourScene + div strong { text-shadow: 0 1px 3px #000a; font-size: clamp(.9rem, 1.7vw, 1.5rem) !important; }
+#tour > .tourScene + div button {
+  color: var(--primary);
+  background: #fffdf6f2;
+  font-size: clamp(.92rem, 1.7vw, 1.5rem) !important;
+  min-height: clamp(2.75rem, 4.4vw, 4.2rem) !important;
+}
+#tour > .tourScene + div button:disabled { opacity: .45; }
+#wideView { color: var(--primary); }
+#wideView i { width: 1.15rem; height: 1.15rem; }
+@media (max-width: 960px), (max-aspect-ratio: 4/5) {
+  .tourScene, #film.immersive { height: 74vw; max-height: 70svh; }
+  #guide #guideAvatar { width: min(27vw, 14rem); }
+  #guide .summary .boardHead, #guide #destination { margin-inline-start: min(29vw, 15rem); }
+  #guideAvatar #stage { width: 100%; }
+}
+@media (max-width: 600px) {
+  #tour > .tourScene + div strong { display: none; }
+  /* Une seule ligne d'onglets : la place gagnée revient à l'image. */
+  #guide .plan .row { flex-wrap: nowrap; gap: .1rem; }
+  #guide .plan .row > button { padding: .45rem .5rem; white-space: nowrap; }
+  #guide #filmTab i, #guide #wideView span { display: none; }
+  #guide #routeQr { font-size: 0; margin-inline-start: auto; min-width: 2.75rem; }
+  #guide #routeQr::after { content: "QR"; font-size: .95rem; }
+  #guide #replay { margin-inline-start: 0; }
+}
+body[data-wide] :is(header, #locationBar, footer, #firstTurn, #steps, #stats, #schedule, #advice, #options, #move, #visitorNote, #mobility, #continuation),
+body[data-wide] #guide .summary { display: none; }
+body[data-wide] { width: 100vw; padding-inline: 0; }
+body[data-wide] #guide {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+body[data-wide] #guide .plan { padding: .5rem; border: 0; }
+body[data-wide] :is(.tourScene, #film.immersive) { height: calc(100svh - 15.2rem); max-height: 125vw; }
+@media (min-width: 961px) and (min-aspect-ratio: 4/5) {
+  body[data-wide] :is(.tourScene, #film.immersive) { height: calc(100svh - 14.3rem); max-height: 100vw; }
+}
+body[data-wide] #normal { align-content: start; }

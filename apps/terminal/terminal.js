@@ -1300,6 +1300,7 @@ function releaseFilm() {
   stopFilm?.();
   stopFilm = null;
   $("film").hidden = $("replay").hidden = true;
+  $("film").classList.remove("immersive");
 }
 function clearPlan() {
   present(false);
@@ -1315,6 +1316,7 @@ function clearPlan() {
   stopTour?.();
   stopTour = null;
   plan = null;
+  widen(false);
   direct.refresh();
   $("guide").hidden = true;
   $("move").hidden = true;
@@ -1687,6 +1689,19 @@ function announceDirection(message, turn, afterTurn = false) {
   announce();
   return true;
 }
+// La vue 3D ou le film prend tout l'écran ; le micro et l'arrêt restent en bas.
+function widen(on) {
+  if (on === document.body.hasAttribute("data-wide")) return;
+  document.body.toggleAttribute("data-wide", on);
+  $("wideView").setAttribute("aria-pressed", on);
+  const text = $("wideView").querySelector("span");
+  text.dataset.t = on ? "reduce" : "enlarge";
+  text.textContent = $("wideView").title = t(text.dataset.t);
+  $("wideView").setAttribute("aria-label", text.textContent);
+  if (!on) $("wideView").scrollIntoView({ block: "nearest" });
+}
+$("wideView").onclick = () => widen(!document.body.hasAttribute("data-wide"));
+document.addEventListener("keydown", event => { if (event.key === "Escape") widen(false); });
 async function view(mode, resume) {
   cue.stop();
   silenceDirections();
@@ -1695,6 +1710,9 @@ async function view(mode, resume) {
   const simulated = plan.simulated && (!film || film.source === "simulation");
   if (mode === "film" && !film) mode = "map";
   currentView = mode;
+  $("wideView").hidden = mode === "map";
+  $("wideView").setAttribute("aria-label", t(document.body.hasAttribute("data-wide") ? "reduce" : "enlarge"));
+  if (mode === "map") widen(false);
   // Traduire un plan statique en pleine confirmation ne démarre pas un
   // nouveau guidage. Seule une animation de la carte suspend la voix.
   routeFinish.view(mode, resume?.redraw);

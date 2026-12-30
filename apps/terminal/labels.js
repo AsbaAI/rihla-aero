@@ -407,6 +407,8 @@ const words = {
   subtitle: ["Comment puis-je vous aider ?", "How can I help you?", "كيف يمكنني مساعدتك؟"],
   demo: ["Démonstration", "Demo", "عرض تجريبي"],
   tryWelcome: ["Simuler une arrivée", "Simulate arrival", "محاكاة وصول مسافر"],
+  enlarge: ["Agrandir", "Enlarge", "تكبير", "Ampliar", "كبّر"],
+  reduce: ["Réduire", "Reduce", "تصغير", "Reducir", "صغّر"],
   full: ["Plein écran", "Full screen", "ملء الشاشة"],
   exitFull: ["Quitter le plein écran", "Exit full screen", "مغادرة ملء الشاشة"],
   matchScan: [

@@ -24,7 +24,7 @@ export function mouthLevel(readLevel) {
 }
 
 // Le moteur animé est facultatif : la présentation hors ligne s'en passe.
-export function welcomePortrait(stage, engine) {
+export function welcomePortrait(stage, engine, missing) {
   const holder = stage.querySelector(".portrait");
   const main = holder.querySelector("img");
   const photos = new Map([["01", main]]);
@@ -60,7 +60,7 @@ export function welcomePortrait(stage, engine) {
   function prepare() {
     if (!main.naturalWidth) {
       stage.dataset.portrait = "unavailable";
-      return;
+      return missing?.();
     }
     display("01");
     for (const number of ["02", "03", "04", "11", "05", "06", "07", "08", "09", "10",

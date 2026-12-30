@@ -43,7 +43,7 @@ def exercise_immersive(page):
     expect(page.locator("#end")).to_be_hidden()
     expect(page.locator("#home .portrait img.front")).to_be_visible()
     expect(page.locator("#robot")).to_be_hidden()
-    expect(page.locator("#stage")).to_have_attribute("data-render", "webgl")
+    expect(page.locator("#stage")).to_have_attribute("data-portrait", "ready")
     # Source opérateur unique. Aucune interaction tactile avant le salut.
     auth = {"Authorization": "Bearer " + environ["RIHLA_ADMIN_TOKEN"], "X-Rihla": "1"}
     source = URL + "/v2/admin/source"

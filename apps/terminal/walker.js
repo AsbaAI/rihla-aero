@@ -44,14 +44,17 @@ export function mountWalker(container, film) {
   layer.className = "walkLayer";
   layer.setAttribute("aria-hidden", "true");
   sprite.className = "walker";
-  layer.append(sprite);
+  const track = document.createElement("div");
+  track.className = "walkTrack";
+  track.append(sprite);
+  layer.append(track);
   sprite.hidden = true;
   container.append(layer);
   // La vidéo et les consignes restent disponibles si la feuille manque.
   atlas.decode().then(() => { sprite.hidden = false; }).catch(() => {});
   // Le nom est incrusté dans les anciens films de simulation (1152 × 648).
   // Recouvrir seulement le cartouche, sans toucher au trajet ou aux vidéos locales.
-  const brand = film && document.createElement("canvas");
+  const brand = film && !container.classList.contains("immersive") && document.createElement("canvas");
   if (brand) {
     brand.width = 240;
     brand.height = 100;
@@ -74,7 +77,7 @@ export function mountWalker(container, film) {
     brand.style.left = (container.clientWidth - width) / 2 + "px";
     brand.style.top = (container.clientHeight - width * 9 / 16) / 2 + "px";
   }
-  const resize = film ? new ResizeObserver(fit) : null;
+  const resize = brand ? new ResizeObserver(fit) : null;
   if (resize) {
     fit();
     resize.observe(container);

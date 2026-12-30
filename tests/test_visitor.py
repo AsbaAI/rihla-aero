@@ -25,7 +25,7 @@ def vector(*values):
 
 
 def photo(tint=(1, 1, 1), size=1.0):
-    image = cv.imread(str(PORTRAIT)).astype(np.float32) * tint
+    image = cv.resize(cv.imread(str(PORTRAIT)), (480, 600)).astype(np.float32) * tint
     frame = np.full((600, 900, 3), 150, np.uint8)
     image = cv.resize(np.clip(image, 0, 255).astype(np.uint8), None, fx=size, fy=size)
     h, w = min(600, image.shape[0]), image.shape[1]

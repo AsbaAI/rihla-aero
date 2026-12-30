@@ -91,7 +91,7 @@ body[data-ui="passenger"] #guide #schedule[aria-expanded="true"] ~ #advice small
 @media (max-width: 960px), (max-aspect-ratio: 4/5) {
   body[data-ui="passenger"] #normal #guide[hidden] ~ .dialogue { width: min(100%, 36rem); gap: .6rem; }
   body[data-ui="passenger"]:not([data-arrival]) #normal #home #stageSlot #stage:not(.docked) {
-    width: min(37svh, 80vw);
+    width: min(43svh, 100vw - 2rem);
   }
   body[data-ui="passenger"] #prompt { font-size: clamp(1.55rem, 5.3vw, 2.4rem); }
   body[data-ui="passenger"] #locationBar { font-size: .78rem; }
@@ -152,4 +152,8 @@ body[data-ui="passenger"] #schedule[aria-expanded="true"]::after { transform: ro
   border-radius: .75rem;
   max-width: 65rem;
   font-weight: 700;
+}
+@media (min-width: 700px) and (min-height: 1000px) and (max-aspect-ratio: 4/5) {
+  body[data-ui="passenger"]:not([data-arrival]) #normal #home #stageSlot #stage:not(.docked) { width: min(53svh, 100vw - 2rem); }
+  body[data-ui="passenger"]:not([data-arrival]) #normal:has(#mic[data-conversation]) #home #stageSlot #stage:not(.docked) { width: min(48svh, 100vw - 2rem); }
 }

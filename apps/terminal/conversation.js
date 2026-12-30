@@ -119,10 +119,15 @@ export function createConversation({
   interrupt, onRequest, onEnd, interact, continuous, handsFree, focus, paired, windowState, initialDevice, voiceUI, allowRealtime = !handsFree,
 }) {
   const metric = voiceUI.metric;
-  const persistent = handsFree || !!initialDevice?.shared;
+  // Une conversation continue garde le micro ouvert : un silence, un bruit ou
+  // une coupure réseau relancent l'écoute au lieu de fermer la conversation.
+  const persistent = handsFree || !!initialDevice?.shared || !!continuous;
   let input, clock, pending, stopped = false, phase = "idle";
   const t = (key) => label(key, pending?.expected.lang || lang());
-  let checking = false, response, correcting = false;
+  let checking = false, response, correcting = false, awaiting = false;
+  // Durée maximale d'écoute pendant une réponse, au-delà de laquelle la
+  // borne se tait pour rendre la parole.
+  const ANSWER_MS = 60000;
   let limit, partialTimer, candidate, partialVersion = 0, turnID = 0;
   let resolving;
   let failure, quiet = 0, silentInput = false;
@@ -305,6 +310,7 @@ export function createConversation({
       if (!pending) voiceUI.transcript();
       status(t("hearing"));
       response?.abort();
+      awaiting = false;
       if (phase === "reply" || speaking()) silence();
       interrupt();
       setPhase("hearing");
@@ -473,7 +479,8 @@ export function createConversation({
     let tail;
     listen(() => {
       const now = performance.now();
-      if (speaking() && now < until) return true;
+      // Entre deux fragments de la réponse, la borne n'a pas fini de parler.
+      if ((speaking() || awaiting) && now < until) return true;
       if (speaking()) silence();
       tail ??= now + 60;
       return now < tail;
@@ -493,18 +500,30 @@ export function createConversation({
   async function accept(question, expected) {
     if (!active()) return;
     metric?.("action");
-    // La piste reste ouverte, mais la dictée est suspendue de la validation
-    // jusqu’à la fin effective de la réponse, y compris entre deux fragments.
+    // Le passager peut couper la parole : dès que la réponse commence, la
+    // piste écoute avec le seuil d'interruption, plus exigeant que l'écoute
+    // normale pour ne pas réagir à la voix de la borne elle-même.
     setPhase("answer");
     status(t("waiting"));
     const current = response = new AbortController();
     const valid = () => phase === "answer" && !current.signal.aborted && active();
-    await execute(question, current.signal, () => {
-      if (valid()) status(t("speakingNow"));
-    }, expected);
+    let listening = false;
+    const listenDuringAnswer = () => {
+      if (listening || !continuous || !valid()) return;
+      listening = true;
+      status(t("speakingNow"));
+      afterReply(ANSWER_MS);
+    };
+    awaiting = true;
+    try {
+      await execute(question, current.signal, listenDuringAnswer, expected);
+    } finally {
+      if (response === current) awaiting = false;
+    }
+    if (listening) return;
     if (!valid()) return;
     if (!continuous) return stop();
-    if (speaking()) status(t("speakingNow"));
+    if (speaking()) return listenDuringAnswer();
     resumeAfterAudio("answer");
   }
   function decide(yes) {
@@ -611,9 +630,8 @@ export function createConversation({
   function start(greet, message, duringReply) {
     $("mic").dataset.conversation = "";
     if (duringReply) {
-      setPhase("answer");
       status(t("speakingNow"));
-      return resumeAfterAudio("answer");
+      return afterReply(ANSWER_MS);
     }
     if (greet) {
       device();
@@ -692,9 +710,8 @@ export function createConversation({
     if (phase !== "held" || !active()) return;
     setPhase("starting");
     if (speaking()) {
-      setPhase("answer");
       status(t("speakingNow"));
-      resumeAfterAudio("answer");
+      afterReply(ANSWER_MS);
     } else listen();
   }
   function farewell(text, done) {

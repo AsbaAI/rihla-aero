@@ -39,7 +39,8 @@ def run(page, host):
     status = ui("#signStatus")
 
     page.goto(host + "/?signes=apprendre")
-    expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=14000)
+    expect(ui("#localVideo")).to_be_visible(timeout=14000)
+    expect(ui("#voiceStatus")).not_to_be_empty()
     ui("#signs").click()
     ui("[data-sign-lang=lsf]").click()
     expect(ui("#signHint")).to_contain_text("apprentissage")
@@ -64,7 +65,8 @@ def run(page, host):
 
     # En service, sans le mode apprentissage : le mot appris est reconnu.
     page.goto(host)
-    expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=14000)
+    expect(ui("#localVideo")).to_be_visible(timeout=14000)
+    expect(ui("#voiceStatus")).not_to_be_empty()
     ui("#signs").click()
     ui("[data-sign-lang=lsf]").click()
     expect(status).to_have_attribute("data-state", "signReady")

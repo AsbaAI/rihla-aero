@@ -719,6 +719,12 @@ function newConversation(auto, initialDevice) {
     },
     silence: cancelVoice,
     say: (message, language) => say(message, null, "", undefined, language || lang),
+    lastSaid: () => lastSaid?.text || "",
+    replay: (visible) => {
+      if (!lastSaid) return;
+      if (visible) show("reply", lastSaid.text);
+      say(lastSaid.text, null, "", undefined, lastSaid.language);
+    },
     capture: (active, key) => {
       if (conversation !== current) return;
       listening = active;
@@ -876,12 +882,15 @@ function cancelVoice() {
 }
 const localVoices = new Map();
 let preferredVoice;
+// Dernière phrase prononcée, pour reconnaître son écho dans le micro.
+let lastSaid;
 function say(text, line, directions = "", fallback, language = lang) {
   cancelVoice();
   if (signing) return;
   if ((!audio && line !== "goodbye") || !state?.voice || !text || listening) return;
   text = spokenMinutes(text, language);
   directions = spokenMinutes(directions, language);
+  lastSaid = { text, language };
   const style = preferredVoice || state.voice_style;
   const original = style === "original";
   const useSystem = style !== "male" && !original;

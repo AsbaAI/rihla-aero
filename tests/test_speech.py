@@ -214,6 +214,8 @@ class SpeechTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "Node.js nécessaire pour la synchronisation simulée")
     def test_speaker_sync(self):
+        subprocess.run(["node", str(Path(__file__).with_name("echo.test.mjs"))],
+                       check=True, capture_output=True, text=True)
         subprocess.run(["node", str(Path(__file__).with_name("speaker-sync.test.mjs"))],
                        check=True, timeout=20)
 

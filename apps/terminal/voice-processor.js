@@ -1,7 +1,7 @@
 import { noiseFilter } from "./noise-processor.js";
 
-// Les mêmes échantillons filtrés alimentent la VAD, le repli Whisper et
-// la piste WebRTC. La sortie locale des haut-parleurs reste silencieuse.
+// Une seule acquisition alimente la VAD, le repli Whisper et la piste WebRTC,
+// cette dernière avec un filtrage plus léger. La sortie locale des haut-parleurs reste silencieuse.
 class VoiceProcessor extends AudioWorkletProcessor {
   constructor({ processorOptions } = {}) {
     super();
@@ -24,11 +24,13 @@ class VoiceProcessor extends AudioWorkletProcessor {
   process([[input]], [[out]]) {
     if (this.stopped) return false;
     if (!input) return true;
+    let sent;
     if (this.filter) {
       try {
-        this.filter.process(input, out);
+        if (this.transmit) sent = this.sent ??= new Float32Array(out.length);
+        this.filter.process(input, out, sent);
       } catch {
-        this.filter = null;
+        this.filter = sent = null;
       }
     }
     if (!this.filter) out.set(input);
@@ -40,6 +42,7 @@ class VoiceProcessor extends AudioWorkletProcessor {
       }
     }
     if (!this.transmit) out.fill(0);
+    else if (sent) out.set(sent);
     return true;
   }
 }

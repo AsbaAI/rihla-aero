@@ -239,6 +239,51 @@ def exercise(page, host, recovery=False):
     expect(ui("#voiceMetrics")).not_to_contain_text("toilettes")
 
 
+def exercise_check(page, host):
+    """Mode ?voiceTest=1 : la phrase lue est notée et ne lance aucune action."""
+    asked = []
+    page.context.add_init_script(INPUTS)
+    page.add_init_script(SIGNAL)
+    # Le son encore dans la ligne à retard doit partir avant la clôture du tour.
+    page.add_init_script("""
+      window.watchEnd = () => new MutationObserver((_, watch) => {
+        if (document.querySelector('#mic').dataset.phase !== 'transcribing') return;
+        watch.disconnect();
+        const start = performance.now(), before = commits();
+        const tick = () => commits() > before ? window.flush = [performance.now() - start, window.open]
+          : (window.open = micTrack.enabled, setTimeout(tick, 5));
+        tick();
+      }).observe(document.querySelector('#mic'), {attributes: true, attributeFilter: ['data-phase']});
+    """)
+    page.add_locator_handler(page.locator("#resumeAudio"), resume_if_needed, no_wait_after=True)
+    page.route("**/vendor/audio/rnnoise.wasm", lambda r: r.abort())
+    page.on("request", lambda req: asked.append(req.post_data_json)
+            if req.url.endswith("/v2/ask") and not req.post_data_json.get("preview") else None)
+    mock_realtime(page)
+    page.goto(host + "/?voiceTest=1")
+    ui = page.locator
+    expect(ui("#voiceCheck")).to_contain_text("Où sont les toilettes ?", timeout=12000)
+    page.evaluate("endAudio()")
+    for turn, (heard, mark) in enumerate((("Où sont les toilettes", "✓"), ("Je cherche la porte", "≈"))):
+        expect(ui("#mic")).to_have_attribute("data-phase", "listening", timeout=8000)
+        page.wait_for_timeout(350)
+        page.evaluate("() => { watchEnd(); speak(700); }")
+        page.wait_for_function("n => commits() > n", arg=turn, timeout=5000)
+        page.wait_for_function("() => window.flush")
+        delay, opened = page.evaluate("window.flush")
+        assert delay >= 220 and opened, (delay, opened)
+        page.evaluate("([id, text]) => { flush = null; ack(id); done(id, text); }", [f"t{turn}", heard])
+        expect(ui("#voiceCheck")).to_contain_text(mark + " Entendu : " + heard)
+    expect(ui("#voiceCheck")).to_contain_text("(3/12)")
+    expect(ui("#checkRequest")).to_be_hidden()
+    expect(ui("#guide")).to_be_hidden()
+    for _ in range(10):
+        page.get_by_role("button", name="Passer").click()
+    expect(ui("#voiceCheck")).to_contain_text("1/12 phrases exactes")
+    assert not asked, asked
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 if __name__ == "__main__":
     engine = sys.argv[1] if len(sys.argv) > 1 else "chromium"
     options = ({"executable_path": os.getenv("RIHLA_WEBKIT")} if engine == "webkit" else
@@ -249,15 +294,17 @@ if __name__ == "__main__":
         from services.main import app
         with patch.object(app.state, "protected", True), patch.dict(os.environ, OPENAI_API_KEY="test"), \
                 patch("services.terminal.api.social_options", return_value=None):
-            for recovery in (False, True):
+            for recovery in (False, True, None):
                 page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True,
                                         has_touch=True, reduced_motion="reduce")
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 try:
-                    exercise(page, host, recovery)
+                    exercise_check(page, host) if recovery is None else exercise(page, host, recovery)
+                    if shot := os.getenv("RIHLA_SHOT"):
+                        page.screenshot(path=shot)
                 finally:
                     page.close()
                     assert not errors, errors
-                print(engine, "OK", "secours et reconnexion" if recovery else
+                print(engine, "OK", "contrôle du transcript" if recovery is None else "secours et reconnexion" if recovery else
                       "5 tours, un seul micro, correction, finale anticipée, guidage protégé", flush=True)

@@ -4,6 +4,9 @@ import { captureOptions } from "./direct.js";
 import { api } from "./network.js";
 
 export const LISTEN_MS = 10000;
+// Retard de la piste envoyée : il garde l'attaque des mots, le temps que la
+// voix soit confirmée. En fin de phrase, ce reste doit partir avant la clôture.
+export const SEND_DELAY = .22;
 
 // Une seule compilation par contexte. Une perte réseau au démarrage ne
 // doit pas bloquer le micro ni forcer un second accès au périphérique.
@@ -389,7 +392,9 @@ export function microphone(session, lang, progress, result, fail, device) {
       }
       disconnectFocus?.();
       node?.disconnect();
-      delay?.disconnect();
+      // Les derniers mots sont encore dans cette ligne : la laisser se vider.
+      if (delay) setTimeout(line => line.disconnect(), SEND_DELAY * 1000 + 120, delay);
+      delay = null;
       filter?.disconnect();
       lowpass?.disconnect();
       source?.disconnect();
@@ -659,7 +664,7 @@ export function microphone(session, lang, progress, result, fail, device) {
         // Le micro brut reste sur l’appareil. Le léger décalage garde l’attaque
         // des mots même quand la voix n’est confirmée qu’après plusieurs trames.
         delay = context.createDelay(.3);
-        delay.delayTime.value = .22;
+        delay.delayTime.value = SEND_DELAY;
         node.connect(delay).connect(transmit);
       } else node.connect(transmit || context.destination);
     } catch {

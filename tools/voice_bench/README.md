@@ -29,6 +29,28 @@ Le score indique, par bruit et rapport signal/bruit : `ok`, `faux départ` (le t
 
 Si les lèvres ne se voient pas du tout, l'écart de volume suffit jusqu'à 15 dB, pas au-delà.
 
+## Du micro au serveur
+
+`chain/` mesure ce qui arrive vraiment au service de transcription. La borne tourne dans Chrome, le son passe par une vraie liaison WebRTC et un faux serveur garde ce qu'il reçoit entre `clear` et `commit`. Whisper Small le relit ensuite. Télécharger dans `chain/out` les voix Piper et `sherpa-onnx-whisper-small` depuis les [publications sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases), puis :
+
+```sh
+pip install "sherpa-onnx<1.13" scipy soundfile
+python chain/corpus.py                      # 49 phrases, 4 langues
+python chain/chain.py proche hall           # aussi : faible, hall_fort
+python chain/score.py proche hall
+```
+
+Résultats du 31 décembre 2026, erreurs en caractères et fins de phrase amputées de plus de 10 ms :
+
+| Situation | Avant | Après |
+| --- | --- | --- |
+| Voix proche | 19,0 % · 13 fins coupées | 12,3 % · 0 |
+| Voix faible | 16,7 % · 8 | 13,2 % · 0 |
+| Hall bruyant | 20,9 % · 12 | 19,4 % · 1 |
+| Hall très bruyant | 36,6 % · 8 | 25,9 % · 1 |
+
+Deux corrections expliquent l'écart : la ligne à retard se vide avant la clôture du tour, et le service reçoit 60 % de la voix d'origine au lieu de 22 %. Whisper Small sert de règle commune. Le taux d'erreur de `gpt-live-transcribe` se mesure avec un vrai micro, sur la borne ouverte avec `?voiceTest=1`.
+
 ## Limites
 
 - La voix espeak est robotique. Pour un pilote, remplacer `tts()` par de vrais enregistrements de passagers, et les bruits par des prises de son du hall.

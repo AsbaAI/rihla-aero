@@ -336,3 +336,16 @@ body:has(#routeFinish[data-phase]) #captured { display: none; }
   color: inherit; font: inherit; background: var(--paper); padding: .7rem .9rem;
   border: 1px solid currentColor; border-radius: 1rem; width: 100%; min-height: 48px;
 }
+
+/* Contrôle du transcript, seulement avec ?voiceTest=1. */
+#voiceCheck {
+  display: grid; grid-template-columns: 1fr auto auto; gap: .35rem .6rem; align-items: center;
+  position: fixed; z-index: 60; inset: auto .75rem .75rem; max-width: 40rem; margin-inline: auto;
+  box-shadow: 0 .5rem 2rem #0003; padding: .8rem 1rem; text-align: start;
+  background: #fffdf6; color: var(--primary); border: 2px solid currentColor; border-radius: 1rem;
+}
+#voiceCheck strong, #voiceCheck p { grid-column: 1 / -1; margin: 0; }
+#voiceCheck p:empty { display: none; }
+#voiceCheck strong + p { font-size: 1.35rem; font-weight: 700; }
+#voiceCheck[data-done] strong + p { font-size: .95rem; font-weight: 400; white-space: pre-line; max-height: 34svh; overflow: auto; }
+#voiceCheck button { grid-row: auto; min-height: 44px; padding-inline: 1rem; border: 1px solid currentColor; border-radius: 1rem; background: none; color: inherit; font: inherit; }

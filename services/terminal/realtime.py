@@ -11,18 +11,18 @@ from services.agents import dialogue, router
 
 
 # Rester en détection automatique tant que le passager n'a choisi aucune
-# langue. Une énumération de services peut être récitée pendant un silence.
+# langue. Décrire la scène, sans répéter la tâche (conseil du fournisseur) ni
+# énumérer les services : une liste peut être récitée pendant un silence.
 TRANSCRIPTION_PROMPT = (
-    "Transcris fidèlement la voix au premier plan, dans la langue parlée "
-    "(français, darija, arabe, English ou español), sans traduire ni répondre. "
-    "Ignore les annonces de fond et les conversations éloignées. "
-    "Garde les négations, corrections, réponses brèves, lettres et chiffres. "
-    "Préserve les passages entre darija et français. Si aucune parole n'est "
-    "intelligible, laisse la transcription vide. Contexte : borne d'aéroport au Maroc."
+    "Un voyageur parle à NourIA, la borne d'accueil d'un aéroport au Maroc. Il demande son chemin, "
+    "un service ou des nouvelles de son vol, en une phrase courte. Il parle français, darija, arabe, "
+    "anglais ou espagnol, et mélange parfois darija et français. Un numéro de vol s'écrit avec deux "
+    "lettres et des chiffres, une porte avec une lettre et des chiffres. Des annonces et d'autres "
+    "conversations s'entendent au loin."
 )
 # Aide orthographique limitée aux noms propres. Les destinations et les
 # intentions doivent venir du voyageur, jamais d'un catalogue de réponses.
-TRANSCRIPTION_KEYWORDS = ["NourIA", "Mohammed V", "Royal Air Maroc", "ONCF"]
+TRANSCRIPTION_KEYWORDS = ["NourIA", "RX", "Mohammed V", "Royal Air Maroc", "ONCF"]
 
 
 def enabled(request):

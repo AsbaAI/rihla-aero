@@ -107,6 +107,9 @@ export function pauseHint(text, confirmation) {
     return "greeting";
   if (/(?:^| )(?:euh+|heu+|hum+|uh+|um+|je cherche|je voudrais|plutot|en fait|sans|mais|ou|et|a la|les|le|la|non|not|and|or|but|instead|looking for|the|quiero|busco|pero|sin|y|o|no|بغيت|ماشي|فين|اين|اريد|بدون|او|و|bghit|fin|machi)$/u.test(words))
     return "unfinished";
+  // « Porte A… », « vol RX 1… » : le numéro arrive, ne pas clore la phrase.
+  if (/(?:^| )(?:(?:porte|gate|puerta|بوابه|بوابة)(?: [a-z])?|(?:vol|flight|vuelo|رحلة)(?: [a-z]{1,2})?(?: ?[0-9])?)$/u.test(words))
+    return "unfinished";
   return matchesEnding(requestEnding(text)) ? "complete" : null;
 }
 const samePhrase = text => text.normalize("NFC").trim().replace(/\s+/gu, " ").replace(/[.!?؟]+$/u, "").trim();
@@ -763,6 +766,10 @@ export function createConversation({
     failure = null;
     text = text.trim();
     if (isNoise(text)) return fail("noSpeech");
+    if (!pending && voiceUI.check?.(text)) {
+      voiceUI.transcript(text, false, gptLive);
+      return listen();
+    }
     const decision = spokenDecision(text);
     if (interrupted && decision === "other" && isEcho(text, interrupted)) {
       falseInterruption(true);

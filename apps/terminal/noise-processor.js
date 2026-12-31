@@ -1,5 +1,8 @@
 // RNNoise traite 480 échantillons à 48 kHz. Une instance par prise de
-// parole. Les deux voies (WebRTC et repli PCM) partagent la même sortie.
+// parole. La détection et le repli PCM reçoivent la version la plus filtrée.
+// Le décodeur en ligne a déjà son propre filtre : lui laisser plus de la voix
+// d'origine réduit ses erreurs (voir tools/voice_bench/README.md).
+const DETECT = .22, SEND = .6;
 export function noiseFilter(module, rate) {
   if (rate !== 48000 && rate !== 44100) throw Error("sample rate");
   const { exports: lib } = new WebAssembly.Instance(module, { env: {
@@ -20,6 +23,7 @@ export function noiseFilter(module, rate) {
   const frame = new Float32Array(count);
   const previous = new Float32Array(count);
   const output = new Float32Array(count);
+  const natural = new Float32Array(count);
   let cursor = 0, probability = 0;
   function at(data, position) {
     const i = Math.floor(position);
@@ -31,15 +35,18 @@ export function noiseFilter(module, rate) {
     // Garder une part de la source pour les consonnes et les mots brefs.
     // Le signal non traité doit avoir le même retard que la sortie du réseau.
     for (let i = 0; i < count; i++) {
-      output[i] = .22 * previous[i] + .78 * at(pcm, i * size / count) / 32768;
+      const clean = at(pcm, i * size / count) / 32768;
+      output[i] = DETECT * previous[i] + (1 - DETECT) * clean;
+      natural[i] = SEND * previous[i] + (1 - SEND) * clean;
     }
     previous.set(frame);
   }
   return {
     probability: () => probability,
-    process(input, out) {
+    process(input, out, sent) {
       for (let i = 0; i < out.length; i++) {
         frame[cursor] = input[i];
+        if (sent) sent[i] = natural[cursor];
         out[i] = output[cursor++];
         if (cursor === count) {
           cursor = 0;
@@ -53,6 +60,7 @@ export function noiseFilter(module, rate) {
       frame.fill(0);
       previous.fill(0);
       output.fill(0);
+      natural.fill(0);
     },
   };
 }

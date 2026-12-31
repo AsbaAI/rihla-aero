@@ -1,5 +1,6 @@
 import { api } from "./network.js";
 import { captureOptions } from "./direct.js";
+import { SEND_DELAY } from "./microphone.js";
 
 // Les logprobs sont des indices de décodage par token et non un taux
 // de précision. Ne pas diluer un mot incertain dans toute une phrase.
@@ -14,11 +15,11 @@ export function transcriptionRisk(tokens) {
 }
 
 const hints = {
-  fr: "Français. Conserve les mots en darija et les codes de vol.",
-  en: "Transcribe English speech as spoken. Preserve corrections and flight codes.",
-  es: "Transcribe el español sin traducir. Conserva las correcciones y los números de vuelo.",
-  ar: "انقل الكلام بالعربية كما قيل، من دون ترجمة. حافظ على النفي وأرقام الرحلات.",
-  ma: "دارجة مغربية. كتب الكلام كيف تقال، حتى إلا تخلطات الدارجة والفرنسية. ما تترجمش.",
+  fr: "Le voyageur parle français, parfois avec des mots en darija.",
+  en: "The traveller speaks English.",
+  es: "El viajero habla español.",
+  ar: "المسافر يتحدث بالعربية.",
+  ma: "المسافر كيهضر بالدارجة المغربية، وكيخلط معاها كلمات بالفرنسية.",
 };
 export function transcriptionOptions(base, language, confirming) {
   const config = { model: base.model };
@@ -32,12 +33,15 @@ export function transcriptionOptions(base, language, confirming) {
     config.languages = !language ? ["fr", "en", "ar", "es"] :
       language === "ma" ? ["ar", "fr"] : [language];
   } else if (language) config.language = language === "ma" ? "ar" : language;
+  // La consigne décrit la scène. Le fournisseur déconseille d'y répéter la tâche.
   const task = confirming ?
-    "Transcris exactement la réponse brève. Garde les négations et corrections. Ne devine aucun mot." :
+    "Le voyageur répond brièvement à une question de la borne. Il peut accepter, refuser ou corriger sa demande." :
     base.prompt;
   config.prompt = [hints[language], task].filter(Boolean).join(" ");
   return config;
 }
+
+const FLUSH_MS = SEND_DELAY * 1000 + 40;
 
 function voiceIssue(error) {
   const codes = [error?.code, error?.type];
@@ -249,16 +253,17 @@ export function realtime(session, device, local, progress, result, ui, fail) {
       const turn = options;
       ending = true;
       clearInterval(poll);
-      sender.enabled = false;
       progress("transcribing");
-      // Les paquets RTP et les messages de contrôle n'ont pas la même latence.
+      // Laisser partir la fin de la phrase, encore dans la ligne à retard, puis
+      // les paquets RTP, moins rapides que les messages de contrôle.
       grace = setTimeout(() => {
         if (options !== turn || !ending || replaying) return;
+        sender.enabled = false;
         if (commits.length >= 4 || !send({ type: "input_audio_buffer.commit" })) return recover();
         commits.push(turn);
         committedAt = performance.now();
         waitForFinal(turn, 1600);
-      }, 60);
+      }, FLUSH_MS);
       return;
     }
     if (suggestion?.decision) {

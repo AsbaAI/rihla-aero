@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { microphone, utterance } from "../apps/terminal/microphone.js";
 import { spokenDecision, isNoise, pauseHint } from "../apps/terminal/conversation.js";
+import { closeness } from "../apps/terminal/voice-check.js";
 import { noiseFilter } from "../apps/terminal/noise-processor.js";
 import { transcriptionOptions, transcriptionRisk } from "../apps/terminal/realtime.js";
 
@@ -23,8 +24,12 @@ for (const phrase of ["Bonjour NourIA !", "Hello", "¡Hola!", "مَرْحَبً�
   assert.notEqual(pauseHint(phrase, true), "greeting");
 }
 assert.equal(pauseHint("Bonjour, les toilettes ?"), "complete");
+for (const phrase of ["Vol RX 101", "Je cherche la porte A03"]) assert.equal(pauseHint(phrase), "complete", phrase);
+assert.equal(closeness("Je cherche la porte A03", "je cherche la porte A3."), 1);
+assert.equal(closeness("Oui", ""), 0);
+assert.ok(closeness("Vol RX101", "Vol Ericsson") < .7);
 for (const phrase of ["Je voudrais…", "La salle de prière ou la…", "The pharmacy or…", "The pharmacy but", "Busco la…",
-  "Los baños o…", "أريد", "الصيدلية أو…", "بغيت", "La gare… non…"])
+  "Los baños o…", "Je cherche la porte A", "Où est la porte", "Vol RX", "Vol RX 1", "Gate B", "أريد", "الصيدلية أو…", "بغيت", "La gare… non…"])
   assert.equal(pauseHint(phrase), "unfinished", phrase);
 
 function endpoint(hint, { slow, continuing, pause, confirmation, floor = .01, frames = 44, gated = true } = {}) {
@@ -79,7 +84,8 @@ assert.equal(transcriptionOptions(base, null, false).language, undefined);
 for (const lang of ["fr", "ma", "ar", "es", "en"]) {
   const settings = transcriptionOptions(base, lang, true);
   assert.equal(settings.language, lang === "ma" ? "ar" : lang);
-  assert.match(settings.prompt, /négations/);
+  assert.match(settings.prompt, /corriger/);
+  assert.doesNotMatch(settings.prompt, /transcri|devine/i);
 }
 assert.notEqual(transcriptionOptions(base, "ma").prompt, transcriptionOptions(base, "ar").prompt);
 assert.equal(base.language, "fr");

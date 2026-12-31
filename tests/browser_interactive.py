@@ -662,7 +662,7 @@ def check_language_turns(page):
           e.session.instructions.includes('espagnol')) &&
         sent.some(e => e.session?.audio?.input?.transcription?.language === "es")""")
     assert page.evaluate("""sent.some(e => e.session?.audio?.input?.turn_detection?.threshold === .52 &&
-        e.session.audio.input.transcription?.prompt?.includes("négations"))""")
+        e.session.audio.input.transcription?.prompt?.includes("corriger sa demande"))""")
     page.evaluate("turn('es-2', 'No, la pharmacie')")
     expect(ui("#intentTitle")).to_contain_text("farmacia. ¿Quiere ir al mostrador de información?")
     page.evaluate("emit('output_audio_buffer.stopped', {response_id:'test'})")

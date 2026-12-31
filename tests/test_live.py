@@ -115,7 +115,7 @@ class FirstExchange(unittest.TestCase):
                 source = config["audio"]["input"]
                 self.assertEqual(source["transcription"]["model"], "gpt-live-transcribe")
                 self.assertNotIn("language", source["transcription"])
-                self.assertIn("négations", source["transcription"]["prompt"])
+                self.assertNotRegex(source["transcription"]["prompt"].lower(), "transcri|traduire|ignore")
                 self.assertIn("darija", source["transcription"]["prompt"])
                 self.assertNotIn(self.sid, source["transcription"]["prompt"])
                 self.assertEqual(source["transcription"]["languages"], ["fr", "en", "ar", "es"])

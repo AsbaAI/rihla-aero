@@ -468,17 +468,21 @@ _DIGITS.update({word: str(i) for i, word in enumerate("cero uno dos tres cuatro 
 _DIGITS["oh"] = "0"
 _COMMON_WORDS = frozenset("le la de du en il un el on in is it to my me we no so do go he be by of or an as up us es mi yo lo se si te".split())
 _DIGIT = "(?:[0-9]|" + "|".join(_DIGITS) + ")"
+_HUNDRED = "(?:cent|ciento|one hundred(?: and)?)"
 
 
 def spoken_references(text: str) -> str:
     """Joindre les chiffres dictés uniquement derrière un préfixe de vol ou de porte."""
     def digits(m):
         parts = m["number"].split()
-        if parts[0] == "cent":
-            return "10" + _DIGITS.get(parts[1], parts[1])
+        if re.match(_HUNDRED + r"\b", m["number"]):
+            return "10" + _DIGITS.get(parts[-1], parts[-1])
         return "".join(_DIGITS.get(part, part) for part in parts)
 
     text = re.sub(r"\b(?:air|ere|er|r) (?:ix|iks|x) (?=cent |\d|zero |un )", "rx ", text)
+    # « RX » entendu comme un prénom, seulement devant un numéro complet.
+    text = re.sub(rf"\b(?:erix|erics?|eriks?|ericsson|erixon) (?={_HUNDRED} {_DIGIT}\b|\d{{3}}\b|{_DIGIT} {_DIGIT} {_DIGIT}\b)",
+                  "rx ", text)
     text = re.sub(r"\bporte (?:d embarquement |numero )(?=[a-z]{1,2}\b|[a-z]\d)", "porte ", text)
     text = re.sub(rf"\bporte (be|ce|de) (?=(?:{_DIGIT}|[0-9]{{2}})\b)",
                   lambda m: "porte " + m[1][0] + " ", text)
@@ -500,10 +504,10 @@ def spoken_references(text: str) -> str:
         return prefix + number
 
     text = re.sub(
-        rf"\b(?P<prefix>[a-z] ?[a-z]) (?P<number>cent {_DIGIT}|{_DIGIT}(?: {_DIGIT}){{1,3}}|[0-9]{{2,4}})\b",
+        rf"\b(?P<prefix>[a-z] ?[a-z]) (?P<number>{_HUNDRED} {_DIGIT}|{_DIGIT}(?: {_DIGIT}){{1,3}}|[0-9]{{2,4}})\b",
         flight, text)
-    return re.sub(rf"\bporte (?P<letter>[a-z]) (?P<number>{_DIGIT}(?: {_DIGIT})?)\b",
-                  lambda m: "porte " + m["letter"] + digits(m), text)
+    return re.sub(rf"\b(?P<gate>porte|gate|puerta) (?P<letter>[a-z]) (?P<number>{_DIGIT}(?: {_DIGIT})?)\b",
+                  lambda m: m["gate"] + " " + m["letter"] + digits(m), text)
 
 
 CITY_ALIASES = {"seoul": ("سيول", "seul"), "paris": ("باريس", "باريز"), "dakar": ("داكار", "دكار")}
@@ -994,6 +998,8 @@ def answer(text: str, lang: str, data: dict, flight_code: str | None = None, llm
         r"(?:guidez?|conduis|conduisez|accompagnez?|emmenez?|montrez?) moi(?: a| vers| le chemin pour)?|"
         r"(?:tu peux|pouvez vous|vous pouvez|peux tu) (?:me guider|me conduire|m accompagner|m emmener) (?:a|vers)|"
         r"donde esta|como llego a|como llegar a|quiero ir a|donde queda|donde se encuentra|"
+        r"busco|estoy buscando|necesito ir a|(?:i m |i am )?looking for|i need(?: to (?:find|go to|get to))?|i want to go to|"
+        r"ابحث عن|كنقلب على|بغيت(?: نمشي)?(?: ل)?|اريد الذهاب الى|"
         r"where is|show me|take me to|how do i get to|how can i get to|فين كاين[ةا]?|فين|كيفاش نمشي|كيفاش نوصل|اين|كيف اصل الى) )?"
         r"(?:(?:la |the )?(?:porte|gate|puerta(?: de embarque)?|بوابة|البوابة|لبوابة) )?([a-z]) ?([0-9]{1,2})"
         r"(?: s il vous plait| svp| please| por favor| من فضلك| عا?فاك)?", norm)

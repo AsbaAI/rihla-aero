@@ -6,6 +6,7 @@ import { languages, label, routeMinutes, spokenMinutes } from "./labels.js";
 import { icon } from "./icons.js";
 import { api } from "./network.js";
 import { voiceMetrics } from "./voice-metrics.js";
+import { voiceCheck } from "./voice-check.js";
 import { closePanels, kiosk, kioskUrl, origins, renderProfile, simplified } from "./passenger.js";
 import { scanJourney } from "./journey.js";
 import { prepareDialogue, closeDialogue, refineReply, forgetDialogue } from "./live.js";
@@ -752,7 +753,7 @@ function micLabel() {
   $("mic").setAttribute("aria-label", text);
 }
 let directionVoice, voiceMode = "", voiceIssue, activeVoice;
-let metric, reconnectTimer, networkRetries = 0;
+let metric, checker, reconnectTimer, networkRetries = 0;
 const retryVoice = element("button", "", "retryVoice");
 retryVoice.type = "button";
 retryVoice.onclick = () => {
@@ -834,6 +835,8 @@ function recognizeLanguage(answer, text) {
 function newConversation(auto, initialDevice) {
   if (!metric && state?.interactive && new URLSearchParams(location.search).get("voiceDebug") === "1")
     metric = voiceMetrics($("webNotice"));
+  if (!checker && state?.interactive && new URLSearchParams(location.search).get("voiceTest") === "1")
+    checker = voiceCheck($("question").closest("form") || $("webNotice"), () => lang);
   const current = createConversation({
     session, lang: () => lang, locale, slow: () => slowVoice, windowState: () => state, handsFree: auto,
     focus: auto ? proximity.focus : state?.preview_focus ? personal.focus : null, paired: auto && state?.front_pair,
@@ -844,6 +847,7 @@ function newConversation(auto, initialDevice) {
     speaking: () => !!(playback || utterance || waitingVoice || current.speaking()),
     voiceUI: {
       metric,
+      check: checker,
       localAvailable: () => !!state?.transcription,
       voice: () => preferredVoice,
       slow: () => slowVoice,
